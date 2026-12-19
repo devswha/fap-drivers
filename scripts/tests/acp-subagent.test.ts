@@ -297,6 +297,9 @@ test("child-scoped state closes each ACP v2 turn once and reports it to the pare
     child({ sessionUpdate: "state_update", state: "running" }),
     childMessage("second"),
     childIdle("cancelled"),
+    child({ sessionUpdate: "state_update", state: "running" }),
+    childMessage("third"),
+    child({ sessionUpdate: "state_update", state: "idle", error: { message: "failed" } }),
   ]);
   const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
     .thread;
@@ -309,9 +312,17 @@ test("child-scoped state closes each ACP v2 turn once and reports it to the pare
   ).toEqual([
     ["success", "first"],
     ["canceled", "second"],
+    ["error", "third"],
   ]);
-  expect(events.filter((line) => line["kind"] === "turn_started")).toHaveLength(2);
-  expect(rows.map((line) => line["state"])).toEqual(["running", "idle", "running", "cancelled"]);
+  expect(events.filter((line) => line["kind"] === "turn_started")).toHaveLength(3);
+  expect(rows.map((line) => line["state"])).toEqual([
+    "running",
+    "idle",
+    "running",
+    "cancelled",
+    "running",
+    "failed",
+  ]);
 }, 60_000);
 
 test("interrupting the parent cannot cancel a child after its own ACP v2 idle", async () => {
