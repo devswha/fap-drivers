@@ -4,13 +4,8 @@ let runner = "answering";
 let marker = "first";
 let signal = "aborted";
 let caller = "waiting";
-export function publish() {
-  if (runner !== "answering") return;
-  runner = "published";
-  caller = "answered";
-}
 export function remove() {
-  if (runner !== "published") return;
+  if (runner !== "answering") return;
   marker = "none";
   runner = "removed";
 }
@@ -18,6 +13,11 @@ export function rearm() {
   if (runner !== "removed") return;
   signal = "fresh";
   runner = "ready";
+}
+export function publish() {
+  if (runner !== "ready") return;
+  runner = "published";
+  caller = "answered";
 }
 export function retry() {
   if (caller !== "answered") return;
@@ -28,4 +28,4 @@ export function observe() {
   if (signal === "fresh" && marker === "second") signal = "second";
 }
 export const retrySurvives = () => caller !== "retried" || marker === "second";
-export const distinctSignal = () => caller !== "retried" || signal !== "second" || runner === "ready";
+export const distinctSignal = () => caller === "waiting" || signal !== "aborted";
