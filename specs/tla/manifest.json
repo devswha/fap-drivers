@@ -314,6 +314,16 @@
         "scripts/src/link/pipe.ts",
         "scripts/src/link/frames.ts"
       ]
+    },
+    {
+      "id": "listener-handoff",
+      "spec": "specs/tla/listener-handoff.tla.ts",
+      "watch": [
+        "scripts/src/core/thread-store/inbox-bell.ts",
+        "scripts/src/core/requests/controls.ts",
+        "scripts/src/core/turn-runner/inbox.ts",
+        "scripts/src/core/turn-runner/turn.ts"
+      ]
     }
   ]
 }
