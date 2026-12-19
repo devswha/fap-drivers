@@ -45,12 +45,14 @@ const git = async (cwd: string, ...args: string[]): Promise<string> => {
   return stdout.trim();
 };
 
-// The far machine: its git reaches no repository (ls-remote fails there as it does without a
-// credential), while the caller's reaches its own; bun adds packages without a registry.
+// Git can reach the local fixture and read bundles, but cannot use any network
+// transport, even when the installer prepends credential options to ls-remote.
+// Ignore any Git config injected by the outer runner into the test process.
 const farPath = (): string => {
   reach.program(
     "git",
-    `if [ "$1" = ls-remote ] && [ "$HOME" = '${reach.far}' ]; then echo "could not read Username" >&2; exit 128; fi
+    `unset GIT_CONFIG_COUNT
+export GIT_ALLOW_PROTOCOL=file
 PATH=$(printf '%s' "$PATH" | sed "s|$(dirname "$0"):||")
 exec git "$@"`,
   );

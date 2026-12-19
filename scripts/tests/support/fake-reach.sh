@@ -111,6 +111,8 @@ remote() {
     OMO_HARNESS_DRIVERS=$FAP_DRIVERS_PATH
     export OMO_HARNESS_DRIVERS
   fi
+  # A remote shell does not inherit the caller's command-scoped Git configuration.
+  unset GIT_CONFIG_COUNT
   HOME="$FAKE_REMOTE_HOME"
   FAKE_REACH_HOPS=$((hops + 1))
   export HOME FAKE_REACH_HOPS
