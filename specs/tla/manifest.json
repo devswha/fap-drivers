@@ -343,6 +343,14 @@
       ]
     },
     {
+      "id": "writer-journal",
+      "spec": "specs/tla/writer-journal.tla.ts",
+      "watch": [
+        "scripts/tests/writer-ledger-journal.test.ts",
+        "scripts/src/core/process/writer-ledger.ts"
+      ]
+    },
+    {
       "id": "listener-handoff",
       "spec": "specs/tla/listener-handoff.tla.ts",
       "watch": [
