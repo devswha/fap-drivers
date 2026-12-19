@@ -1,6 +1,7 @@
 // Separate entry point for trusted local terminal applications. These calls
 // are never exposed as FAP operations, agent tools or remote Link methods.
 import type { Json } from "./src/core/disk/files.ts";
+import { borrowedObserver } from "./src/bridges/borrowed-terminal.ts";
 import { isThreadId } from "./src/core/primitives/ids.ts";
 import type { TerminalRef } from "./src/core/views/views.ts";
 import { notifications, type TerminalFrame } from "./src/core/fleet/hc-channel.ts";
@@ -49,6 +50,7 @@ const identity = (t: Terminal) =>
 /** Connect to a running core. The caller chooses the socket and owns the session lifetime. */
 export async function connectHc(socketPath: string, options: HcRpcOptions = {}) {
   const session = await openSession(socketPath, options);
+  const core = session.info.core.id;
   const automatic = session.info.features.includes("automatic_input");
 
   async function call<M extends HcCall>(
@@ -146,12 +148,15 @@ export async function connectHc(socketPath: string, options: HcRpcOptions = {}) 
       throw new Error("A local hc terminal reference is required");
     const { terminal_id: address, instance_id: instance } = ref;
     const current = await call("terminal.get", { terminal: address });
-    if (
-      current.address !== address ||
-      current.state !== "live" ||
-      current.labels["fap.thread"] !== thread ||
-      current.labels["fap.instance"] !== instance
-    )
+    const grant =
+      ref.ownership === "borrowed"
+        ? await borrowedObserver(thread, core, instance, current)
+        : undefined;
+    const matches =
+      ref.ownership === "borrowed"
+        ? grant !== undefined && !grant.aborted
+        : current.labels["fap.thread"] === thread && current.labels["fap.instance"] === instance;
+    if (current.address !== address || current.state !== "live" || !matches)
       throw new Error("Stale hc terminal reference");
     const { result, frames, closed, close } = await attach(
       {
@@ -163,6 +168,18 @@ export async function connectHc(socketPath: string, options: HcRpcOptions = {}) 
       },
       identity(current),
     );
+    if (grant) {
+      const verified = await borrowedObserver(thread, core, instance, result.terminal);
+      if (verified !== grant || grant.aborted) {
+        await close();
+        throw new Error("Stale borrowed terminal");
+      }
+      const detach = () => {
+        void close().catch(() => undefined);
+      };
+      grant.addEventListener("abort", detach, { once: true });
+      void closed.then(() => grant.removeEventListener("abort", detach));
+    }
     return { result, frames, closed, close };
   }
 
