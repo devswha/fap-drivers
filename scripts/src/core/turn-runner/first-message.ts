@@ -48,8 +48,8 @@ export const firstMessage = async (
   let delivered = before.length === 0 || record.adopt === true;
   let lost = false;
   for (const state of before) {
-    // A queued cancellation never reached the agent or consumed its replacement notice.
-    if (state.status === "canceled") continue;
+    // A turn stopped before dispatch consumed neither the header nor a replacement notice.
+    if (state.status === "canceled" || state.result?.undispatched) continue;
     lost = state.result?.error_kind === SESSION_LOST;
     if (lost) delivered = false;
     else if (reached(state)) delivered = true;

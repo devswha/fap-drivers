@@ -43,6 +43,8 @@ export type TurnRequest = {
 };
 
 export type TurnResult = {
+  /** Known to have been interrupted before the prompt was sent. */
+  readonly undispatched?: true;
   readonly warning?: string;
   readonly turn_id: TurnId;
   readonly status: FinalStatus;
@@ -138,6 +140,7 @@ const parseResult = (json: Json, path: string): TurnResult => {
     turn_id: TurnId(turn),
     status,
     response: asText(json["response"]) ?? "",
+    ...(status === "interrupted" && json["undispatched"] === true && { undispatched: true }),
     ended_at: asText(json["ended_at"]) ?? "",
     ...(harness_status === undefined ? {} : { harness_status }),
     ...(error === undefined ? {} : { error }),

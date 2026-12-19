@@ -232,7 +232,7 @@ for (const probe of ["allowed", "refused", "silent"] as const) {
       await running;
       expect(methodsSent(child)).not.toContain("turn/start");
       expect(methodsSent(child)).not.toContain("turn/interrupt");
-      expect(outcome).toMatchObject({ status: "interrupted" });
+      expect(outcome).toMatchObject({ status: "interrupted", undispatched: true });
       const next = await conversation.run({ ...input, turn_id: "t0002" }, ioWith(child));
       expect(next.status).toBe("success");
       expect(methodsSent(child).filter((method) => method === "turn/start")).toHaveLength(1);

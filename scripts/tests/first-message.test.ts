@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { isRecord } from "../src/core/disk/files.ts";
+import { isRecord, waitForFile } from "../src/core/disk/files.ts";
 import { renderNative } from "../src/handover/context.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { openTurn } from "../src/core/thread-store/turns.ts";
-import { ok, quietAll, testEnv } from "./support/client.ts";
+import { openTurn, turnFiles } from "../src/core/thread-store/turns.ts";
+import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // The skills a create asks for reach the agent with the first message it really receives, once:
@@ -302,4 +302,54 @@ test("a resumed ACP session does not receive its parent twice", async () => {
   await quietAll(client);
   ok(await client.thread_send({ thread, content: [{ type: "text", text: "next" }] }));
   expect((await turnOf(thread))?.response).toBe("acp: next");
+});
+
+for (const boundary of ["hello", "prompt"] as const) {
+  test(`interrupt at ${boundary} consumes the first header only after dispatch`, async () => {
+    const marker = join(rig.base, "seen");
+    writeFileSync(
+      join(drivers, "boundary.json"),
+      JSON.stringify({
+        fap: 1,
+        id: "boundary",
+        label: "boundary",
+        wire: "fap",
+        command: [
+          "bun",
+          join(import.meta.dir, "support", "interrupt-boundary.ts"),
+          boundary,
+          marker,
+        ],
+      }),
+    );
+    configure(JSON.stringify({ preamble: "Start here." }));
+    const { thread } = ok(
+      await client.thread_create({ harness: "boundary", skills: ["demo"], prompt: "first" }),
+    ).thread;
+    expect(await waitForFile(marker, WAIT_MS)).toBe(true);
+    ok(await client.thread_interrupt({ thread }));
+    expect((await turnOf(thread))?.status).toBe("interrupted");
+    await quietAll(client);
+    configure("not read on retry");
+    ok(await client.thread_send({ thread, message: "retry" }));
+    expect((await turnOf(thread))?.response).toBe(
+      boundary === "hello" ? `Start here.\n\n${line()}\n\nretry` : "retry",
+    );
+    ok(await client.thread_send({ thread, message: "again" }));
+    expect((await turnOf(thread))?.response).toBe("again");
+  });
+}
+
+test("an interrupt marker before a queued retry does not consume its header", async () => {
+  const { thread } = ok(
+    await client.thread_create({ harness: "dying", skills: ["demo"], prompt: "die" }),
+  ).thread;
+  expect((await turnOf(thread))?.status).toBe("error");
+  await quietAll(client);
+  const dir = join(client.settings.stateDir, "threads", thread);
+  const queued = await openTurn(dir, { message: "never sent", model: "test" });
+  writeFileSync(turnFiles(dir, queued.turn_id).interrupt, "{}");
+  ok(await client.thread_send({ thread, message: "retry" }));
+  await quietAll(client);
+  expect((await turnOf(thread))?.response).toBe(`${line()}\n\nretry`);
 });

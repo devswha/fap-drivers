@@ -25,6 +25,8 @@ const configText = (input: TurnInput): string | undefined =>
 /** Why a child cannot serve the turn, and what kind of failure that is when the spec says so. */
 type Unready = { readonly error: string; readonly kind?: string; readonly next_action?: string };
 
+const beforeDispatch: TurnOutcome = { status: "interrupted", response: "", undispatched: true };
+
 const open =
   <State>(spec: RpcSpec<State>, clock: Clock) =>
   (thread: ThreadContext): Conversation => {
@@ -113,18 +115,17 @@ const open =
       const got = await ready(input, io);
       // A session the agent no longer has is not asked for again: the next child opens a new one.
       if ("error" in got && got.kind === "session_lost" && thread.adopted !== true) ref = undefined;
-      if ("error" in got)
-        return failed(got.error, io.interrupted.aborted, got.kind, got.next_action);
-      if (io.interrupted.aborted) return { status: "interrupted", response: "" };
+      if (io.interrupted.aborted) return beforeDispatch;
+      if ("error" in got) return failed(got.error, false, got.kind, got.next_action);
       // Admission has no running turn to interrupt or steer. A late reply must not start one.
       if (spec.admit !== undefined) {
         try {
           await untilInterrupted(spec.admit(input, askOf(got)), io.interrupted);
         } catch (error) {
           if (!(error instanceof StartRefused)) throw error;
-          return failed(error.message, io.interrupted.aborted, error.kind);
+          return io.interrupted.aborted ? beforeDispatch : failed(error.message, false, error.kind);
         }
-        if (io.interrupted.aborted) return { status: "interrupted", response: "" };
+        if (io.interrupted.aborted) return beforeDispatch;
       }
       const id = Bun.randomUUIDv7();
       const turn: Turn<State> = { state: spec.init(input, id, ref), ref };

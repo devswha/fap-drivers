@@ -234,7 +234,7 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
         conversation = lifetime.driver.open(again);
       }
       lifetime.setLock({ turn_id: request.turn_id });
-      await runTurn({ lifetime, conversation, record, request, json_schema }, conversation.run);
+      await runTurn({ lifetime, conversation, record, request, json_schema });
     }
     await conversation.close();
     await killChildren(lifetime);
