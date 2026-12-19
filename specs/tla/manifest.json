@@ -199,6 +199,16 @@
         "scripts/src/core/thread-store/steers.ts",
         "scripts/src/core/turn-runner/turn.ts"
       ]
+    },
+    {
+      "id": "control-lifetime",
+      "spec": "specs/tla/control-lifetime.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/requests/controls.ts",
+        "scripts/src/core/turn-runner/inbox.ts",
+        "scripts/src/core/thread-store/inbox-bell.ts"
+      ]
     }
   ]
 }

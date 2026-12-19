@@ -61,7 +61,7 @@ const readRecorded = async (threadDir: string, turn: TurnId): Promise<Recorded> 
   return { lines: raw.split("\n").filter((line) => line !== ""), stderr, steps };
 };
 
-async function* noSteers(): AsyncGenerator<SteerOffer> {}
+async function* empty<T>(): AsyncGenerator<T> {}
 
 // The runner, not the child, runs the thread's checks once the turn ended, whatever its status;
 // the receipts sit beside that status and never change it.
@@ -138,13 +138,16 @@ export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
   const inbox = openSteers(job);
   // Opened by the first reader: only a driver whose harness raises requests reads its controls.
   let controls: Controls | undefined;
+  let acceptingControls = true;
   const posted: AsyncIterable<Control> = {
-    [Symbol.asyncIterator]: () =>
-      (controls ??= openControls({
+    [Symbol.asyncIterator]: () => {
+      if (!acceptingControls) return empty<Control>();
+      return (controls ??= openControls({
         threadDir: lifetime.threadDir,
         turn: turn_id,
         rescan_ms: rescanOf(lifetime.env),
-      })).items[Symbol.asyncIterator](),
+      })).items[Symbol.asyncIterator]();
+    },
   };
   let sessions: Promise<void> = Promise.resolve();
   // A session ref is stored, named in the lineage and handed back on a resume: one holding a
@@ -202,7 +205,7 @@ export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
       await interrupt.answered(answer);
     },
     interruptTaken: interrupt.taken,
-    steers: inbox?.steers ?? noSteers(),
+    steers: inbox?.steers ?? empty<SteerOffer>(),
     controls: posted,
   };
   // The skills line and, after a lost session, a notice: what the first message an agent really
@@ -232,12 +235,16 @@ export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
   } finally {
     // The interrupt's and the inbox's watches and the inbox's bell end with the turn, however the
     // step ended.
+    acceptingControls = false;
     lifetime.turn = undefined;
     try {
       await interrupt.disarm();
     } finally {
-      await inbox?.close();
-      await controls?.close();
+      try {
+        await inbox?.close();
+      } finally {
+        await controls?.close();
+      }
     }
   }
   if (!stopPublished && outcome.status === "interrupted") {
