@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as disk from "../src/core/disk/files.ts";
+import * as store from "../src/core/thread-store/store.ts";
 import { armInterrupt } from "../src/core/turn-runner/turn-interrupt.ts";
 import { systemWatching } from "../src/core/disk/tail.ts";
 import { systemChecks } from "../src/core/checks/check-exec.ts";
@@ -157,3 +158,59 @@ for (const reason of ["declined", "uncertain"]) {
     }
   });
 }
+
+test("a retained session callback cannot overwrite the successor's resume target", async () => {
+  const saved = Promise.withResolvers<TurnIo["session"]>();
+  await run((io) => saved.resolve(io.session));
+  await run((io) => io.session({ id: "current" }));
+  const late = await saved.promise;
+  const writes: Promise<void>[] = [];
+  const save = store.saveSession;
+  const spy = spyOn(store, "saveSession").mockImplementation((path, ref) => {
+    const writing = save(path, ref);
+    writes.push(writing);
+    return writing;
+  });
+  try {
+    late({ id: "stale" });
+    // The old chain is already resolved. Join any write it admits on the next microtask.
+    await Promise.resolve();
+    await Promise.all(writes);
+    expect(await store.readSession(dir)).toEqual({ id: "current" });
+    expect(writes).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("a session write failure and a bell failure both reach the turn owner", async () => {
+  const pointer = join(dir, "turns", ".inbox");
+  const failed = new Error("session write failed");
+  const spy = spyOn(store, "saveSession").mockRejectedValue(failed);
+  try {
+    const error: unknown = await run((io) => {
+      io.session({ id: "first" });
+      unlinkSync(pointer);
+      mkdirSync(pointer);
+    }).catch((cause: unknown) => cause);
+    if (!(error instanceof AggregateError)) throw new Error("expected both cleanup failures");
+    expect(error.errors).toContain(failed);
+    expect(error.errors).toHaveLength(2);
+    expect(String(error.errors.find((cause: unknown) => cause !== failed))).toMatch(
+      /directory|EISDIR|EPERM/i,
+    );
+  } finally {
+    spy.mockRestore();
+    rmdirSync(pointer);
+  }
+});
+
+test("the outcome reference is persisted after callback updates before exit", async () => {
+  const job = await jobFor(() => undefined);
+  await runTurn(job, async (_, io) => {
+    io.session({ id: "first" });
+    io.session({ id: "second" });
+    return { status: "success", response: "ok", session_ref: { id: "last" } };
+  });
+  expect(await store.readSession(dir)).toEqual({ id: "last" });
+});
