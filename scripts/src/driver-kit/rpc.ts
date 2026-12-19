@@ -216,9 +216,12 @@ const open =
               clock,
             );
         } finally {
-          await child?.stop();
-          live = undefined;
-          await peers.close();
+          try {
+            await child?.stop();
+          } finally {
+            live = undefined;
+            await peers.close();
+          }
         }
       },
     };

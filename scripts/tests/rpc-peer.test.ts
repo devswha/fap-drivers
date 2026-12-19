@@ -346,3 +346,40 @@ for (const when of ["before launch", "while silent", "with ready"] as const) {
     }
   });
 }
+
+test("a failed child drain retires the peer before the next turn", async () => {
+  const seen: Seen = { made: 0, closed: 0 };
+  const child = scriptedChild(() => {});
+  const failure = new Error("output sink failed");
+  const handle = {
+    ...child.handle,
+    exited: child.handle.exited.then(() => {
+      throw failure;
+    }),
+  };
+  const conversation = rpcDriver(
+    { ...spec(seen), answer: () => undefined },
+    manualClock().clock,
+  ).open(THREAD);
+  const hello = child.wrote("hello");
+  const running = conversation.run(turn("t1"), ioFor(handle, []));
+  await hello;
+  child.handle.stdin?.end();
+  const [result] = await Promise.allSettled([running]);
+  expect(result.status === "rejected" && result.reason === failure).toBe(true);
+  expect(seen.io?.ended.aborted).toBe(true);
+  expect(seen.closed).toBe(1);
+  const next = scriptedChild((frame, out) => {
+    if (frame["type"] === "hello") out({ type: "ready" });
+    if (frame["type"] === "prompt") out({ type: "done", answer: "ok" });
+  });
+  try {
+    expect(await conversation.run(turn("t2"), ioFor(next.handle, []))).toMatchObject({
+      status: "success",
+    });
+  } finally {
+    await conversation.close();
+  }
+  expect(seen.made).toBe(2);
+  expect(seen.closed).toBe(2);
+});

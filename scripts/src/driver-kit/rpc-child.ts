@@ -33,10 +33,17 @@ export type RpcChild = {
   readonly flush: () => Promise<void>;
 };
 
+// A drain failure rejects exited only after the process is gone. Cleanup observes
+// either result; callers still read the original failure from child.exited.
+export const onChildEnd = (
+  child: ChildHandle,
+  cleanup: () => void | Promise<void>,
+): Promise<void> => child.exited.then(cleanup, cleanup);
+
 export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild => {
   const listeners = new Set<(frame: Frame) => void>();
   let alive = true;
-  const gone = child.exited.then(() => {
+  const gone = onChildEnd(child, () => {
     alive = false;
   });
   let read = 0;
@@ -93,12 +100,16 @@ export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild 
   // The harness ends its session when its input closes; one that does not is killed with its
   // whole group, so no child outlives the conversation.
   const stop = async (): Promise<void> => {
-    if (alive) child.stdin?.end();
+    if (!alive) return;
+    child.stdin?.end();
     const timer = setTimeout(() => {
       signalGroup(child.pid, "SIGKILL");
     }, CLOSE_GRACE_MS);
-    await child.exited;
-    clearTimeout(timer);
+    try {
+      await child.exited;
+    } finally {
+      clearTimeout(timer);
+    }
   };
   const flush = async (): Promise<void> => {
     const count = await child.flush?.();
