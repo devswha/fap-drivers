@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, watch } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, watch } from "node:fs";
 import { dirname } from "node:path";
 import { endGroup } from "../core/process/group-ending.ts";
 import { WAIT_MS } from "./waits.ts";
@@ -12,6 +12,8 @@ export type KitServer = {
   readonly env?: Readonly<Record<string, string>>;
   /** A path that exists once the server takes calls, such as its socket. */
   readonly ready: string;
+  /** Client key for the trimmed contents of an atomically published ready file. */
+  readonly readyEnv?: string;
 };
 
 type Served = { readonly serving: Promise<void>; readonly stop: () => Promise<void> };
@@ -29,6 +31,12 @@ export const serverEnv = (home: string, server: KitServer | undefined): Record<s
   Object.fromEntries(
     Object.entries(server?.env ?? {}).map(([key, value]) => [key, serverFill(home)(value)]),
   );
+
+export const readyValue = (home: string, server: KitServer): string => {
+  const value = readFileSync(serverFill(home)(server.ready), "utf8").trim();
+  if (!value || value.includes("\0")) throw new Error(`invalid ready value for ${server.readyEnv}`);
+  return value;
+};
 
 const spawnServer = (
   home: string,

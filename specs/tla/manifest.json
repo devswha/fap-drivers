@@ -334,6 +334,15 @@
       ]
     },
     {
+      "id": "bench-address",
+      "spec": "specs/tla/bench-address.tla.ts",
+      "watch": [
+        "scripts/src/conformance/bench.ts",
+        "scripts/src/conformance/bench-server.ts",
+        "scripts/src/conformance/kit-client.ts"
+      ]
+    },
+    {
       "id": "listener-handoff",
       "spec": "specs/tla/listener-handoff.tla.ts",
       "watch": [

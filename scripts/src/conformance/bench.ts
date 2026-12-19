@@ -19,7 +19,7 @@ import { readResult, turnFiles, type TurnResult } from "../core/thread-store/tur
 import type { Env } from "../driver-kit/contract.ts";
 import { ClauseFailed } from "./clause.ts";
 import { kitClient } from "./kit-client.ts";
-import { serverEnv, startServer, type KitServer } from "./bench-server.ts";
+import { readyValue, serverEnv, startServer, type KitServer } from "./bench-server.ts";
 import {
   gone,
   holderOf,
@@ -153,11 +153,20 @@ export const openBench = (
     server === undefined ? undefined : mkdtempSync(join(realpathSync("/tmp"), "kit-"));
   const located = serverHome === undefined ? {} : serverEnv(serverHome, server);
   const env = present({ ...kitEnv, ...located, ...setup.env });
-  const client = kitClient(env, home, { [harness]: options.binary }, options.send);
+  const makeClient = () => kitClient(env, home, { [harness]: options.binary }, options.send);
+  let client = makeClient();
   const served =
     server === undefined || serverHome === undefined
       ? undefined
       : startServer(serverHome, server, present({ ...kitEnv, ...located }));
+  let bound = server?.readyEnv === undefined;
+  const serving = (served?.serving ?? Promise.resolve()).then(() => {
+    if (server?.readyEnv === undefined || serverHome === undefined) return;
+    env[server.readyEnv] = readyValue(serverHome, server);
+    client = makeClient();
+    bound = true;
+  });
+  void serving.catch(() => undefined);
   const dir = (thread: string): string => threadPath(stateDir, ThreadId(thread));
   const facts = (): Fact[] =>
     existsSync(record) ? parseFacts(finishedPart(readFileSync(record, "utf8"))) : [];
@@ -173,12 +182,15 @@ export const openBench = (
       options.watching,
     );
   return {
-    client,
+    get client() {
+      if (!bound) throw new Error("await bench.serving before using a dynamic server");
+      return client;
+    },
     create: {
       ...options.create,
       ...(options.surface === undefined ? {} : { surface: options.surface }),
     },
-    serving: served?.serving ?? Promise.resolve(),
+    serving,
     ...(served === undefined ? {} : { server_pid: served.pid }),
     ...(serverHome === undefined ? {} : { server_home: serverHome }),
     held: heldFile(hold),
