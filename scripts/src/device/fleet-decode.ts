@@ -53,31 +53,41 @@ const parseRunner = (value: unknown): FleetNode["runner"] => {
 
 const parseNode = (value: unknown): FleetNode | undefined => {
   if (!isRecord(value) || !isRecord(value["origin"])) return undefined;
-  const strings = ["id", "machine", "thread", "name", "harness", "workspace", "created_at"];
-  const [id, machine, thread, name, harness, workspace, created_at] = strings.map((key) =>
-    text(value, key),
-  );
+  const id = text(value, "id");
+  const machine = text(value, "machine");
+  const thread = text(value, "thread");
+  const name = text(value, "name");
+  const harness = text(value, "harness");
+  const workspace = text(value, "workspace");
+  const created_at = text(value, "created_at");
   const status = STATUSES.find((each) => each === value["status"]);
   const freshness = FRESHNESS.find((each) => each === value["freshness"]);
   const transport = TRANSPORTS.find((each) => each === value["transport"]);
   const age_s = asNumber(value["age_s"]);
   const model = orNull(value["model"], asText);
   const cwd = orNull(value["cwd"], asText);
-  const counts = ["turns", "queued", "cost_usd", "tokens"].map((key) =>
-    orNull(value[key], asNumber),
-  );
-  const [turns, queued, cost_usd, tokens] = counts;
+  const turns = orNull(value["turns"], asNumber);
+  const queued = orNull(value["queued"], asNumber);
+  const cost_usd = orNull(value["cost_usd"], asNumber);
+  const tokens = orNull(value["tokens"], asNumber);
   if (
-    [id, machine, thread, name, harness, workspace, created_at].some(
-      (each) => each === undefined,
-    ) ||
+    id === undefined ||
+    machine === undefined ||
+    thread === undefined ||
+    name === undefined ||
+    harness === undefined ||
+    workspace === undefined ||
+    created_at === undefined ||
     status === undefined ||
     freshness === undefined ||
     transport === undefined ||
     age_s === undefined ||
     model === undefined ||
     cwd === undefined ||
-    counts.some((each) => each === undefined)
+    turns === undefined ||
+    queued === undefined ||
+    cost_usd === undefined ||
+    tokens === undefined
   ) {
     return undefined;
   }
@@ -103,23 +113,23 @@ const parseNode = (value: unknown): FleetNode | undefined => {
   // A device from before watcher counts sends none: unknown, not unwatched.
   const watched = asNumber(value["watched"]) ?? null;
   return {
-    id: id ?? "",
-    machine: machine ?? "",
-    thread: thread ?? "",
-    name: name ?? "",
-    harness: harness ?? "",
-    workspace: workspace ?? "",
-    created_at: created_at ?? "",
+    id,
+    machine,
+    thread,
+    name,
+    harness,
+    workspace,
+    created_at,
     model,
     cwd,
     status,
     freshness,
     age_s,
-    updated_at: text(value, "updated_at") ?? created_at ?? "",
-    turns: turns ?? null,
-    queued: queued ?? null,
-    cost_usd: cost_usd ?? null,
-    tokens: tokens ?? null,
+    updated_at: text(value, "updated_at") ?? created_at,
+    turns,
+    queued,
+    cost_usd,
+    tokens,
     watched,
     origin,
     ancestors:
