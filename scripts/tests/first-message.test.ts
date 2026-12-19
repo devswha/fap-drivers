@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
+import { openTurn } from "../src/core/thread-store/turns.ts";
 import { ok, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -220,4 +221,26 @@ test("an adopted session the agent lost is never replaced unasked", async () => 
   expect(lost).toMatchObject({ status: "error", error_kind: "session_lost" });
   expect(lost?.next_action).toContain("never replaced");
   expect(again).toMatchObject({ status: "error", error_kind: "session_lost" });
+});
+
+test("a retracted follow-up cannot consume the next session replacement notice", async () => {
+  configure(JSON.stringify({ preamble: "Start here." }));
+  const { thread } = ok(
+    await client.thread_create({ harness: "losing", skills: ["demo"], prompt: "one" }),
+  ).thread;
+  expect((await turnOf(thread))?.status).toBe("success");
+  ok(await client.thread_send({ thread, message: "lose session" }));
+  expect((await turnOf(thread))?.error_kind).toBe("session_lost");
+  await quietAll(client);
+
+  // Publish without starting a runner so retract deterministically wins the claim.
+  const dir = join(client.settings.stateDir, "threads", thread);
+  const queued = await openTurn(dir, { message: "never delivered", model: "test" });
+  expect(ok(await client.thread_retract({ thread, turn_id: queued.turn_id })).retracted).toBe(true);
+  ok(await client.thread_send({ thread, message: "retry" }));
+  const renewed = await turnOf(thread);
+  expect(renewed?.status).toBe("success");
+  expect(renewed?.response).toContain(`Start here.\n\n${line()}`);
+  const events = readFileSync(join(dir, "events.ndjson"), "utf8");
+  expect(events).toContain("no longer had this thread's session");
 });

@@ -75,6 +75,17 @@
         "scripts/src/core/calls/follow.ts",
         "scripts/src/core/primitives/ids.ts"
       ]
+    },
+    {
+      "id": "session-recovery",
+      "spec": "specs/tla/session-recovery.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/thread-store/turns.ts",
+        "scripts/src/core/calls/retract.ts",
+        "scripts/src/core/create/activation.ts"
+      ]
     }
   ]
 }
