@@ -208,25 +208,31 @@ export const openBench = (
       );
     },
     close: async () => {
-      release();
-      const listed = await client.thread_list({
-        all_scope: true,
-        state: ["running", "idle", "archived"],
-      });
-      for (const { thread } of listed.kind === "ok" ? listed.threads : []) {
-        if (!(await idle(thread))) await endRunner(dir(thread));
+      try {
+        release();
+        const listed = await client.thread_list({
+          all_scope: true,
+          state: ["running", "idle", "archived"],
+        });
+        for (const { thread } of listed.kind === "ok" ? listed.threads : []) {
+          if (!(await idle(thread))) await endRunner(dir(thread));
+        }
+        const left: number[] = [];
+        for (const fact of facts()) {
+          const counted =
+            (fact.kind === "launch" && fact.in_process !== true) || fact.kind === "probe";
+          if (!counted || fact.pid === served?.pid || (await gone(fact.pid))) continue;
+          left.push(fact.pid);
+          if (await isSameProcess(fact.pid, fact.started_at)) await endGroup(fact.pid, "SIGKILL");
+        }
+        return left.length === 0 ? undefined : `left harness processes running: ${left.join(", ")}`;
+      } finally {
+        try {
+          await served?.stop();
+        } finally {
+          if (serverHome !== undefined) rmSync(serverHome, { recursive: true, force: true });
+        }
       }
-      const left: number[] = [];
-      for (const fact of facts()) {
-        const counted =
-          (fact.kind === "launch" && fact.in_process !== true) || fact.kind === "probe";
-        if (!counted || fact.pid === served?.pid || (await gone(fact.pid))) continue;
-        left.push(fact.pid);
-        if (await isSameProcess(fact.pid, fact.started_at)) await endGroup(fact.pid, "SIGKILL");
-      }
-      await served?.stop();
-      if (serverHome !== undefined) rmSync(serverHome, { recursive: true, force: true });
-      return left.length === 0 ? undefined : `left harness processes running: ${left.join(", ")}`;
     },
   };
 };

@@ -80,14 +80,17 @@ const spawnServer = (
     );
   });
   settled.promise.catch(() => undefined);
+  const shutdown = async (): Promise<void> => {
+    end(new Error("the bench closed before its server was ready"));
+    await endGroup(child.pid, "SIGKILL");
+    await child.exited;
+  };
+  // A bench can inspect facts more than once. Never signal a reaped group again.
+  let stopping: Promise<void> | undefined;
   return {
     pid: child.pid,
     serving: settled.promise,
-    stop: async () => {
-      end(new Error("the bench closed before its server was ready"));
-      await endGroup(child.pid, "SIGKILL");
-      await child.exited;
-    },
+    stop: () => (stopping ??= shutdown()),
   };
 };
 

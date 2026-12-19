@@ -325,6 +325,15 @@
       ]
     },
     {
+      "id": "bench-shutdown",
+      "spec": "specs/tla/bench-shutdown.tla.ts",
+      "watch": [
+        "scripts/src/conformance/bench.ts",
+        "scripts/src/conformance/bench-server.ts",
+        "scripts/src/core/process/group-ending.ts"
+      ]
+    },
+    {
       "id": "listener-handoff",
       "spec": "specs/tla/listener-handoff.tla.ts",
       "watch": [
