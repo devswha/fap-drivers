@@ -26,6 +26,7 @@ import {
   type ThreadRecord,
 } from "../thread-store/store.ts";
 import { checkNames, requireOpen, type Located } from "../thread-store/target.ts";
+import { liveThreadView } from "./reading.ts";
 import { threadView, type ThreadView } from "../views/views.ts";
 
 type Address = {
@@ -60,7 +61,7 @@ export const listThreads = async (settings: Settings, params: ListParams): Promi
     (record) => everywhere || record.workspace === settings.workspace,
   );
   const wanted = params.state ?? ["running", "idle"];
-  const views = await Promise.all(records.map((record) => threadView(settings.stateDir, record)));
+  const views = await Promise.all(records.map((record) => liveThreadView(settings, record)));
   return {
     threads: views.filter((view) => wanted.includes(view.status)),
     scope: everywhere ? "all" : "workspace",

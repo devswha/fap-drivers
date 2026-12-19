@@ -1,5 +1,5 @@
-// A terminal name is 1-32 of a-z 0-9 - _, and names the same terminal on every reconnect, so the
-// bridge finds the agent again and thread_close can end it.
+// A terminal name is 1-32 of a-z 0-9 - _, and the thread keeps this display name across
+// reconnects. Only the creation receipt and matching labels identify the terminal.
 export const terminalName = (thread: string): string =>
   `fap-${thread
     .toLowerCase()

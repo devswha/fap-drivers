@@ -13,6 +13,7 @@ import {
 } from "../core/fleet/hc-client.ts";
 import { existingHcSocket } from "../core/fleet/hc-socket.ts";
 import { readAnswer } from "./screen.ts";
+import { verifiedHc } from "./terminal-owner.ts";
 import { terminalName } from "./terminal-name.ts";
 import { json, startTerminal, statusOf, type Frame } from "./terminal-start.ts";
 
@@ -68,7 +69,7 @@ const hcViaSocket = async (
     switch (verb) {
       case "get": {
         const target = positionalArgs(rest)[0] ?? "";
-        const res = await hcTerminalGet(socket, target);
+        const res = await hcTerminalGet(socket, target, AbortSignal.timeout(5000));
         return { code: 0, out: JSON.stringify(res) };
       }
       case "read": {
@@ -84,7 +85,15 @@ const hcViaSocket = async (
         const argv = dash >= 0 ? rest.slice(dash + 1) : [];
         const cwd = stringFlag(flags, "--cwd");
         const target = stringFlag(flags, "--name") ?? "";
+        const labels: Record<string, string> = {};
+        for (const [at, word] of flags.entries()) {
+          if (word !== "--label") continue;
+          const pair = flags[at + 1] ?? "";
+          const sep = pair.indexOf("=");
+          if (sep > 0) labels[pair.slice(0, sep)] = pair.slice(sep + 1);
+        }
         const res = await hcTerminalRun(socket, {
+          labels,
           name: target,
           argv,
           ...(cwd === undefined ? {} : { cwd }),
@@ -126,8 +135,8 @@ const hcViaSocket = async (
   }
 };
 
-const hc = async (...args: string[]): Promise<{ code: number; out: string }> => {
-  const socket = existingHcSocket(process.env);
+const socket = existingHcSocket(process.env);
+const rawHc = async (...args: string[]): Promise<{ code: number; out: string }> => {
   if (socket !== undefined) return hcViaSocket(socket, args);
   const bin = Bun.which("hc");
   if (bin === null) return { code: 127, out: "hc is not on PATH.\n" };
@@ -139,6 +148,13 @@ const hc = async (...args: string[]): Promise<{ code: number; out: string }> => 
   ]);
   return { code, out: `${out}${err}` };
 };
+
+const hc = verifiedHc(
+  thread,
+  process.env["FAP_TERMINAL_DIR"],
+  rawHc,
+  process.env["FAP_TERMINAL_RESUME"] === "1",
+);
 
 type Waited = { readonly ended: boolean; readonly status: string; readonly failed?: string };
 
@@ -190,7 +206,7 @@ const turn = async (id: string, message: string): Promise<void> => {
   } else emit({ type: "turn_ended", status: "success", response });
 };
 
-// The terminal outlives this bridge: the next runner of the thread finds it by name and the agent
+// The terminal outlives this bridge: the next runner of the thread checks its receipt and the agent
 // keeps its conversation. thread_close ends it (fapDriver's close_thread).
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
   process.once(signal, () => process.exit(0));
