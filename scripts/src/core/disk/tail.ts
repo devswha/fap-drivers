@@ -130,30 +130,6 @@ export const lineReader = (path: string) => {
   };
 };
 
-// macOS reports a write to a file another process keeps open only when that process closes
-// it, so a harness's stdout log would be read only on the 5 s rescan. `tail -f` follows a file
-// with kqueue on macOS and inotify on Linux; its output is used only as a wake-up, the lines
-// are always read from the file. It is stopped through its stdin, which also ends it when this
-// process dies.
-const FOLLOW = 'tail -n 0 -f "$1" >&3 & read -r _; kill "$!"';
-
-const followGrowth = (path: string, poke: () => void) => {
-  const follower = Bun.spawn(["sh", "-c", `exec 3>&1; ${FOLLOW}`, "sh", path], {
-    env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin" },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const reading = (async () => {
-    for await (const chunk of follower.stdout) if (chunk.length > 0) poke();
-  })();
-  return async (): Promise<void> => {
-    void follower.stdin.end();
-    await follower.exited;
-    await reading;
-  };
-};
-
 export type Tail = {
   readonly lines: AsyncIterable<string>;
   /** Resolves once every line the writer left before `until` resolved has been read. */
@@ -166,13 +142,12 @@ export const tailFile = (
   path: string,
   until: Promise<unknown>,
   onLine: (line: string) => void,
-): Tail => {
+): Tail & { readonly poke: () => void } => {
   const queue: string[] = [];
   let ended = false;
   let wake: (() => void) | undefined;
   const read = lineReader(path);
   const changes = watchPaths([path]);
-  const unfollow = followGrowth(path, changes.poke);
   let stopped = false;
   void until.then(
     () => {
@@ -202,13 +177,7 @@ export const tailFile = (
       wake?.();
     }
   };
-  const drained = (async () => {
-    try {
-      await pump();
-    } finally {
-      await unfollow();
-    }
-  })();
+  const drained = pump();
   async function* lines(): AsyncGenerator<string> {
     for (;;) {
       const line = queue.shift();
@@ -223,5 +192,5 @@ export const tailFile = (
       wake = undefined;
     }
   }
-  return { lines: lines(), drained };
+  return { lines: lines(), drained, poke: changes.poke };
 };
