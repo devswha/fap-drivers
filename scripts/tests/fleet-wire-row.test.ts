@@ -50,3 +50,51 @@ test("a device row keeps its fleet fields and loses anything else it carries", (
   const watched = decodeLocal("far-box", { nodes: [{ ...row, watched: 2 }] });
   expect(watched.nodes[0]?.watched).toBe(2);
 });
+
+test("fleet decoding drops malformed rows and aliases without poisoning valid rows", () => {
+  const origin = {
+    by: { kind: "process", id: "process:1@peer", machine: "peer" },
+    root: "peer/a",
+    ancestors: [],
+    truncated: false,
+    via: "local",
+    recorded_at: "2026-11-24T00:00:00.000Z",
+  };
+  const valid = {
+    id: "peer/a",
+    machine: "peer",
+    thread: "a",
+    name: "a",
+    harness: "echo",
+    workspace: "/w",
+    created_at: "2026-11-24T00:00:00.000Z",
+    status: "idle",
+    freshness: "live",
+    age_s: 1,
+    model: null,
+    cwd: null,
+    turns: 0,
+    queued: 0,
+    cost_usd: 0,
+    tokens: 0,
+    origin,
+    transport: "local",
+  };
+  const decoded = decodeLocal("peer", {
+    nodes: [valid, { ...valid, id: 17 }, { ...valid, origin: { malformed: true } }, null],
+    aliases: {
+      good: { node: "peer/a", origin },
+      bad: { node: 17, origin },
+      broken: { node: "peer/b", origin: { malformed: true } },
+    },
+  });
+
+  expect(decoded.nodes).toHaveLength(1);
+  expect(decoded.nodes[0]?.id).toBe("peer/a");
+  expect(decoded.error).toContain("3 rows from peer were not fleet rows");
+  expect(Object.keys(decoded.aliases)).toEqual(["good"]);
+});
+
+test("a missing node list is a device refusal rather than an empty fleet", () => {
+  expect(() => decodeLocal("peer", { aliases: {} })).toThrow("answered fleet_local with no rows");
+});
