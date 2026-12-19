@@ -51,7 +51,7 @@ test("a device row keeps its fleet fields and loses anything else it carries", (
   expect(watched.nodes[0]?.watched).toBe(2);
 });
 
-test("fleet decoding drops malformed rows and aliases without poisoning valid rows", () => {
+const fleetRow = () => {
   const origin = {
     by: { kind: "process", id: "process:1@peer", machine: "peer" },
     root: "peer/a",
@@ -60,7 +60,7 @@ test("fleet decoding drops malformed rows and aliases without poisoning valid ro
     via: "local",
     recorded_at: "2026-11-24T00:00:00.000Z",
   };
-  const valid = {
+  return {
     id: "peer/a",
     machine: "peer",
     thread: "a",
@@ -80,6 +80,11 @@ test("fleet decoding drops malformed rows and aliases without poisoning valid ro
     origin,
     transport: "local",
   };
+};
+
+test("fleet decoding drops malformed rows and aliases without poisoning valid rows", () => {
+  const valid = fleetRow();
+  const { origin } = valid;
   const decoded = decodeLocal("peer", {
     nodes: [valid, { ...valid, id: 17 }, { ...valid, origin: { malformed: true } }, null],
     aliases: {
@@ -97,4 +102,37 @@ test("fleet decoding drops malformed rows and aliases without poisoning valid ro
 
 test("a missing node list is a device refusal rather than an empty fleet", () => {
   expect(() => decodeLocal("peer", { aliases: {} })).toThrow("answered fleet_local with no rows");
+});
+
+test("invalid required fields drop only their row and preserve zero and unknown counts", () => {
+  const first = fleetRow();
+  const last = {
+    ...first,
+    id: "peer/b",
+    turns: null,
+    queued: null,
+    cost_usd: null,
+    tokens: null,
+    updated_at: "2026-11-25T00:00:00.000Z",
+  };
+  for (const key of [
+    "id",
+    "machine",
+    "thread",
+    "name",
+    "harness",
+    "workspace",
+    "created_at",
+    "turns",
+    "queued",
+    "cost_usd",
+    "tokens",
+  ]) {
+    const invalid = { ...first, [key]: false };
+    const decoded = decodeLocal("peer", { nodes: [first, invalid, last] });
+    expect(decoded.error, key).toBe("1 rows from peer were not fleet rows");
+    expect(decoded.nodes, key).toHaveLength(2);
+    expect(decoded.nodes[0]).toMatchObject({ ...first, updated_at: first.created_at });
+    expect(decoded.nodes[1]).toMatchObject(last);
+  }
 });
