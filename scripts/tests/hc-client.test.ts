@@ -226,7 +226,7 @@ test("hcMachineList and hcMachineExec talk directly over Unix socket without hc 
   });
 
   const timed = await hcMachineExec(sock, { on: "timeout-box", argv: ["sleep", "5"], timeout: 1 });
-  expect(timed.exit_code).toBe(124);
+  expect(timed).toEqual({ exit_code: 124, stdout: "", stderr: "[hc] timed out: ended\n" });
 
   const missing = await hcMachineExec(sock, { on: "missing", argv: ["true"], timeout: 5 });
   expect(missing.exit_code).toBe(4);

@@ -64,6 +64,18 @@
       ]
     },
     {
+      "id": "socket-exec",
+      "spec": "specs/tla/socket-exec.tla.ts",
+      "watch": [
+        "scripts/src/core/fleet/hc-client.ts",
+        "scripts/src/device/reach.ts",
+        "scripts/src/device/hc-exec-retry.ts",
+        "scripts/src/link/outcome.ts",
+        "scripts/tests/hc-client.test.ts",
+        "scripts/tests/hc-exec-cap.test.ts"
+      ]
+    },
+    {
       "id": "socket-roster",
       "spec": "specs/tla/socket-roster.tla.ts",
       "watch": [
