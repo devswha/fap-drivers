@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "record-lease",
+      "spec": "specs/tla/record-lease.tla.ts",
+      "watch": [
+        "scripts/src/core/process/writer-ledger.ts",
+        "scripts/src/core/process/writers.ts",
+        "scripts/src/core/thread-store/store.ts"
+      ]
+    },
+    {
+      "id": "close-update",
+      "spec": "specs/tla/close-update.tla.ts",
+      "watch": [
+        "scripts/src/core/calls/close*.ts",
+        "scripts/src/core/calls/config-calls.ts",
+        "scripts/src/core/calls/manage.ts",
+        "scripts/src/core/create/writes.ts",
+        "scripts/src/core/thread-store/store.ts",
+        "scripts/src/core/thread-store/target.ts",
+        "scripts/src/core/process/writers.ts",
+        "scripts/src/core/process/writer-ledger.ts"
+      ]
+    }
+  ]
+}
