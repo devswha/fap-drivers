@@ -65,6 +65,7 @@ const open =
               live.launched.config !== configText(input))));
       if (stale) await live?.stop();
       if (live !== undefined && !stale) return live;
+      if (io.interrupted.aborted) return { error: "the turn was interrupted before launch" };
       const launched = launchContext(thread, ref, input);
       const command = spec.command(launched, ref);
       const child = io.spawn({

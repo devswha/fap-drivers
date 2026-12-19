@@ -331,6 +331,14 @@ for (const when of ["before launch", "while silent", "with ready"] as const) {
       expect(child.sent.map((frame) => frame["type"])).toEqual(
         when === "before launch" ? [] : ["hello"],
       );
+      const next = scriptedChild((frame, out) => {
+        if (frame["type"] === "hello") out({ type: "ready" });
+        if (frame["type"] === "prompt") out({ type: "done", answer: "ok" });
+      });
+      expect(await conversation.run(turn("t2"), ioFor(next.handle, []))).toMatchObject({
+        status: "success",
+        response: "ok",
+      });
     } finally {
       child.handle.stdin?.end();
       await running;

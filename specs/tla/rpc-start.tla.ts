@@ -21,7 +21,7 @@ export function open() {
 export function interrupt() {
   if (cut || phase === "done") return;
   cut = true;
-  if (phase === "opening") phase = "stopping";
+  phase = child ? "stopping" : "done";
 }
 export function reap() {
   if (phase !== "stopping") return;
