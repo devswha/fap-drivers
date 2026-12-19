@@ -113,7 +113,7 @@ export const interactiveTerminal = (
   return {
     id: "terminal-interactive",
     label: `${label} with approvals in the terminal`,
-    capabilities: { ...shape.capabilities, interactive_terminal: true, add_dirs: false },
+    capabilities: shape.capabilities,
     locate: (host) => host.which(program),
     usable: usableWith({ argv: [program] }),
     open: (thread) => {

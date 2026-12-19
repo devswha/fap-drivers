@@ -43,77 +43,97 @@ case "$1" in
 esac
 `;
 
-test("the interactive bridge emits a notice for trust and approval, sends only the prompt and never resends it", async () => {
-  const rig = makeRig();
-  const command = join(rig.base, "hc");
-  const state = join(rig.base, "state");
-  const sent = join(rig.base, "sent");
-  writeFileSync(command, program);
-  chmodSync(command, 0o755);
-  const bridge = join(import.meta.dir, "../src/bridges/hc-terminal.ts");
-  const child = Bun.spawn([process.execPath, bridge, "--interactive", "--", "agy"], {
-    env: {
-      HOME: rig.base,
-      PATH: rig.base,
-      HC_SOCKET: join(rig.base, "absent.sock"),
-      FAP_THREAD: "demo",
-      FAP_TERMINAL_DIR: rig.base,
-    },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 10_000,
-  });
-  try {
-    const write = async (frame: object) => {
-      await child.stdin.write(JSON.stringify(frame) + "\n");
-      await child.stdin.flush();
-    };
-    await write({ type: "hello", id: "1", fap: 1 });
-    const events: string[] = [];
-    let notices = 0;
-    let text = "";
-    const decoder = new TextDecoder();
-    for await (const chunk of child.stdout) {
-      text += decoder.decode(chunk, { stream: true });
-      const lines = text.split("\n");
-      text = lines.pop() ?? "";
-      for (const line of lines) {
-        const event: { type: string; status?: string } = JSON.parse(line);
-        events.push(event.type);
-        if (event.type === "ready") {
-          await write({ type: "prompt", id: "2", message: "review" });
-          await child.stdin.end();
-        }
-        if (event.type === "notice") {
-          notices += 1;
-          if (notices === 1) {
-            expect(existsSync(sent)).toBe(false);
-            writeFileSync(state, "idle\n");
-          } else {
-            expect(readFileSync(sent, "utf8")).toBe("review\n");
-            writeFileSync(state, "done\n");
+for (const interrupt of [false, true]) {
+  test(
+    interrupt
+      ? "an interrupt during trust sends no prompt or key and retains first dispatch"
+      : "the interactive bridge emits a notice for trust and approval, sends only the prompt and never resends it",
+    async () => {
+      const rig = makeRig();
+      const command = join(rig.base, "hc");
+      const state = join(rig.base, "state");
+      const sent = join(rig.base, "sent");
+      writeFileSync(command, program);
+      chmodSync(command, 0o755);
+      const bridge = join(import.meta.dir, "../src/bridges/hc-terminal.ts");
+      const child = Bun.spawn([process.execPath, bridge, "--interactive", "--", "agy"], {
+        env: {
+          HOME: rig.base,
+          PATH: rig.base,
+          HC_SOCKET: join(rig.base, "absent.sock"),
+          FAP_THREAD: "demo",
+          FAP_TERMINAL_DIR: rig.base,
+        },
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 10_000,
+      });
+      try {
+        const write = async (frame: object) => {
+          await child.stdin.write(JSON.stringify(frame) + "\n");
+          await child.stdin.flush();
+        };
+        await write({ type: "hello", id: "1", fap: 1 });
+        const events: string[] = [];
+        let notices = 0;
+        let text = "";
+        const decoder = new TextDecoder();
+        for await (const chunk of child.stdout) {
+          text += decoder.decode(chunk, { stream: true });
+          const lines = text.split("\n");
+          text = lines.pop() ?? "";
+          for (const line of lines) {
+            const event: { type: string; status?: string; undispatched?: boolean } =
+              JSON.parse(line);
+            events.push(event.type);
+            if (event.type === "ready") {
+              await write({ type: "prompt", id: "2", message: "review" });
+              if (!interrupt) await child.stdin.end();
+            }
+            if (event.type === "notice") {
+              notices += 1;
+              if (notices === 1) {
+                expect(existsSync(sent)).toBe(false);
+                if (interrupt) {
+                  await write({ type: "abort" });
+                  await child.stdin.end();
+                } else writeFileSync(state, "idle\n");
+              } else {
+                expect(readFileSync(sent, "utf8")).toBe("review\n");
+                writeFileSync(state, "done\n");
+              }
+            }
+            if (event.type === "turn_ended") {
+              expect(event.status).toBe(interrupt ? "interrupted" : "success");
+              expect(event.undispatched).toBe(interrupt ? true : undefined);
+            }
           }
         }
-        if (event.type === "turn_ended") expect(event.status).toBe("success");
+        const stderr = await new Response(child.stderr).text();
+        expect(await child.exited, stderr).toBe(0);
+        expect(existsSync(join(rig.base, "unexpected"))).toBe(false);
+        if (interrupt) {
+          expect(existsSync(sent)).toBe(false);
+          expect(events).toEqual(["ready", "ack", "session", "notice", "turn_ended"]);
+          return;
+        }
+        expect(events).toEqual([
+          "ready",
+          "ack",
+          "session",
+          "notice",
+          "notice",
+          "assistant",
+          "turn_ended",
+        ]);
+        expect(readFileSync(sent, "utf8")).toBe("review\n");
+      } finally {
+        child.kill();
+        await child.exited;
+        rig.dispose();
       }
-    }
-    const stderr = await new Response(child.stderr).text();
-    expect(await child.exited, stderr).toBe(0);
-    expect(events).toEqual([
-      "ready",
-      "ack",
-      "session",
-      "notice",
-      "notice",
-      "assistant",
-      "turn_ended",
-    ]);
-    expect(readFileSync(sent, "utf8")).toBe("review\n");
-    expect(existsSync(join(rig.base, "unexpected"))).toBe(false);
-  } finally {
-    child.kill();
-    await child.exited;
-    rig.dispose();
-  }
-}, 15_000);
+    },
+    15_000,
+  );
+}

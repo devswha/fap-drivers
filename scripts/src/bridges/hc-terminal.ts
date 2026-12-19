@@ -174,11 +174,12 @@ const held = (state: string | undefined): void =>
   emit({
     type: "turn_ended",
     status: aborted ? "interrupted" : "error",
+    ...(aborted ? { undispatched: true } : {}),
     error: `No message sent. Check interactive terminal ${name} (${state ?? "unverified"}).`,
   });
 
 const turn = async (id: string, message: string): Promise<void> => {
-  aborted = false;
+  if (!interactive) aborted = false;
   emit({ type: "ack", id, status: "active" });
   emit({ type: "session", id: name });
   if (interactive) {
@@ -264,6 +265,7 @@ const handle = async (frame: Frame): Promise<void> => {
     }
     case "prompt":
       await turn(id, typeof frame["message"] === "string" ? frame["message"] : "");
+      aborted = false;
       return;
     case "steer":
       emit({ type: "ack", id, status: "not_applied" });
