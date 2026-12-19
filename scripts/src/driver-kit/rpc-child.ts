@@ -45,8 +45,8 @@ export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild 
     for await (const line of child.lines) {
       read += 1;
       const frame = parseFrame(line);
-      if (frame === undefined) continue;
-      for (const listener of [...listeners]) listener(frame);
+      if (frame !== undefined) for (const listener of [...listeners]) listener(frame);
+      // The writer counts lines, including diagnostics that produce no frame.
       for (const wait of [...reached])
         if (read >= wait.count) {
           reached.delete(wait);

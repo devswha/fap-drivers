@@ -95,6 +95,16 @@
         "scripts/src/drivers/codex-app/stdio.ts",
         "scripts/src/driver-kit/frames.ts"
       ]
+    },
+    {
+      "id": "rpc-flush",
+      "spec": "specs/tla/rpc-flush.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/rpc-child.ts",
+        "scripts/src/driver-kit/rpc-follow.ts",
+        "scripts/src/driver-kit/frames.ts",
+        "scripts/src/core/process/masked-tail.ts"
+      ]
     }
   ]
 }

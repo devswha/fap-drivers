@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { isRecord } from "../src/core/disk/files.ts";
 import type { ChildHandle, ThreadContext, TurnInput } from "../src/driver-kit/contract.ts";
 import { rpcDriver } from "../src/driver-kit/rpc.ts";
+import { startRpcChild } from "../src/driver-kit/rpc-child.ts";
 import type { Frame, RpcSpec } from "../src/driver-kit/specs.ts";
 import { ioFor, manualClock, scriptedChild } from "./support/scripted-rpc.ts";
 
@@ -109,3 +110,42 @@ test("the driver marks each new turn before its prompt and waits for its turn-en
     second: "flushed 1",
   });
 });
+
+for (const last of ["", "diagnostic", '{"type":"flushed"}']) {
+  test(`flush reaches all waiters after consuming ${JSON.stringify(last)} on a live child`, async () => {
+    const release = Promise.withResolvers<void>();
+    const consumed = Promise.withResolvers<void>();
+    const exit = Promise.withResolvers<void>();
+    async function* lines() {
+      await release.promise;
+      yield last;
+      consumed.resolve();
+      await exit.promise;
+    }
+    const child = startRpcChild(
+      {
+        pid: 0,
+        stdin: undefined,
+        lines: lines(),
+        exited: exit.promise.then(() => ({ code: 0, signal: null })),
+        stderr: async () => "",
+        flush: async () => 1,
+      },
+      { model: "test", reasoning: undefined },
+    );
+    const order: string[] = [];
+    child.listen(() => order.push("frame"));
+    const flushed = Promise.all([child.flush(), child.flush()]).then(() => order.push("flushed"));
+    try {
+      release.resolve();
+      await consumed.promise;
+      // Let the callbacks queued by that read run, without supplying another line or exit.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(child.alive()).toBe(true);
+      expect(order).toEqual(last.startsWith("{") ? ["frame", "flushed"] : ["flushed"]);
+    } finally {
+      exit.resolve();
+      await flushed;
+    }
+  });
+}
