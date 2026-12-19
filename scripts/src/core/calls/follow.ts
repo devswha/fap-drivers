@@ -1,4 +1,5 @@
 import type { Params } from "../../device/client-types.ts";
+import { compareTurnIds, isTurnId } from "../primitives/ids.ts";
 import { workSequence } from "../process/writers.ts";
 import { eventsFile } from "../events/events.ts";
 import type { Settings } from "../env-secrets/env.ts";
@@ -41,7 +42,10 @@ const startFilter = async (
 ): Promise<(event: StoredEntry) => boolean> => {
   const { from_seq, from_turn } = options;
   if (from_seq !== undefined) return (event) => event.seq >= from_seq;
-  if (from_turn !== undefined) return (event) => event.turn_id >= from_turn;
+  if (from_turn !== undefined) {
+    if (!isTurnId(from_turn)) return (event) => event.turn_id >= from_turn;
+    return (event) => compareTurnIds(event.turn_id, from_turn) >= 0;
+  }
   if (options.replay === true) return () => true;
   const ended = new Set(
     (await readTurns(threadDir)).states

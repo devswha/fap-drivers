@@ -1,4 +1,4 @@
-import type { TurnId } from "../primitives/ids.ts";
+import { compareTurnIds, type TurnId } from "../primitives/ids.ts";
 import { headed, type Prompt } from "../content/content.ts";
 import type { ThreadRecord } from "../thread-store/store.ts";
 import { readTurns, type TurnState } from "../thread-store/turns.ts";
@@ -44,7 +44,7 @@ export const firstMessage = async (
 ): Promise<FirstMessage> => {
   const { states } = await readTurns(threadDir);
   const before = states.filter(
-    (state) => state.request.turn_id < turn && state.result !== undefined,
+    (state) => compareTurnIds(state.request.turn_id, turn) < 0 && state.result !== undefined,
   );
   // The first turn's message carries the line from its create; an adopted session never gets it.
   let delivered = before.length === 0 || record.adopt === true;

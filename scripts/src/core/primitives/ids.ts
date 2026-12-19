@@ -19,3 +19,10 @@ export const TurnId = (value: string): TurnId => {
   if (isTurnId(value)) return value;
   throw new TypeError(`"${value}" is not a turn id`);
 };
+
+// Slot numbers are padded to at least four digits, not capped at four. Compare
+// widths first so even ids wider than a safe integer keep their creation order.
+export const compareTurnIds = (left: TurnId, right: TurnId): number => {
+  if (left.length !== right.length) return left.length - right.length;
+  return left === right ? 0 : left < right ? -1 : 1;
+};

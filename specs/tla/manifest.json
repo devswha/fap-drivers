@@ -49,6 +49,19 @@
         "scripts/src/core/turn-runner/runner.ts",
         "scripts/src/core/create/create-build.ts"
       ]
+    },
+    {
+      "id": "turn-order",
+      "spec": "specs/tla/turn-order.tla.ts",
+      "watch": [
+        "scripts/src/core/primitives/ids.ts",
+        "scripts/src/core/thread-store/slots.ts",
+        "scripts/src/core/thread-store/turns.ts",
+        "scripts/src/core/turn-runner/turn-admission.ts",
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/core/calls/follow.ts",
+        "scripts/src/core/create/import-agy-source.ts"
+      ]
     }
   ]
 }
