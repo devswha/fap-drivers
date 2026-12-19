@@ -161,6 +161,18 @@
         "scripts/src/device/streams.ts",
         "scripts/src/device/pointers.ts"
       ]
+    },
+    {
+      "id": "context-first",
+      "spec": "specs/tla/context-first.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/context-first.ts",
+        "scripts/src/core/content/content.ts",
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/wire/acp/prompt.ts",
+        "scripts/src/driver-kit/fap.ts",
+        "scripts/src/handover/context.ts"
+      ]
     }
   ]
 }

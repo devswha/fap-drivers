@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { isRecord } from "../src/core/disk/files.ts";
+import { renderNative } from "../src/handover/context.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
@@ -243,4 +245,61 @@ test("a retracted follow-up cannot consume the next session replacement notice",
   expect(renewed?.response).toContain(`Start here.\n\n${line()}`);
   const events = readFileSync(join(dir, "events.ndjson"), "utf8");
   expect(events).toContain("no longer had this thread's session");
+});
+
+test("ACP block prompts carry the parent before skills on a fresh and a replacement session", async () => {
+  const parent = { thread: "parent-thread-7" };
+  const link = { type: "resource_link", uri: "file:///work/notes.txt", name: "notes.txt" };
+  const content = [{ type: "text", text: "read" }, link];
+  configure(JSON.stringify({ preamble: "Start here." }));
+  const { thread } = ok(
+    await client.thread_create({
+      harness: "losing",
+      parent,
+      skills: ["demo"],
+      content,
+    }),
+  ).thread;
+  expect((await turnOf(thread))?.status).toBe("success");
+  await quietAll(client);
+  ok(await client.thread_send({ thread, message: "lose session" }));
+  expect((await turnOf(thread))?.error_kind).toBe("session_lost");
+  await quietAll(client);
+  ok(await client.thread_send({ thread, content }));
+  expect((await turnOf(thread))?.status).toBe("success");
+  const prompts = rig.fake().flatMap(({ kind, text }) => {
+    if (kind !== "stdin") return [];
+    const frame: unknown = JSON.parse(text);
+    if (!isRecord(frame) || frame["method"] !== "session/prompt") return [];
+    const params = frame["params"];
+    return isRecord(params) ? [params["prompt"]] : [];
+  });
+  const expected = [
+    { type: "text", text: renderNative(parent) },
+    { type: "text", text: `Start here.\n\n${line()}` },
+    ...content,
+  ];
+  expect(prompts).toEqual([expected, expected]);
+});
+
+test("a resumed ACP session does not receive its parent twice", async () => {
+  writeFileSync(
+    join(drivers, "keeping.json"),
+    JSON.stringify({
+      fap: 1,
+      id: "keeping",
+      label: "keeping",
+      wire: "acp",
+      command: ["bun", FAKE_ACP],
+      acp: { versions: [1] },
+    }),
+  );
+  const parent = { thread: "parent-thread-7" };
+  const { thread } = ok(
+    await client.thread_create({ harness: "keeping", parent, prompt: "first" }),
+  ).thread;
+  expect((await turnOf(thread))?.response).toBe(`acp: ${renderNative(parent)}\n\nfirst`);
+  await quietAll(client);
+  ok(await client.thread_send({ thread, content: [{ type: "text", text: "next" }] }));
+  expect((await turnOf(thread))?.response).toBe("acp: next");
 });
