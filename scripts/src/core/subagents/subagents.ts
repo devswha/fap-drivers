@@ -6,7 +6,7 @@ import { asText, now } from "../disk/files.ts";
 import { ThreadId, TurnId } from "../primitives/ids.ts";
 import { lockPath } from "../process/lock.ts";
 import { narrate, type Narrator } from "../events/narrate.ts";
-import { nodeId } from "../thread-store/origin.ts";
+import { extendOrigin, nodeId } from "../thread-store/origin.ts";
 import { storedJson } from "../redaction/publication.ts";
 import { turnFiles } from "../thread-store/slots.ts";
 import type { ThreadRecord } from "../thread-store/store.ts";
@@ -74,7 +74,6 @@ export const openSubagents = (
     mkdirSync(join(dir, "turns"), { recursive: true });
     const at = now();
     const { idempotency_key: _k, idempotency_fingerprint: _f, alias: _a, ...inherited } = parent;
-    const origin = parent.origin;
     writeSync(join(dir, "thread.json"), {
       ...inherited,
       thread,
@@ -85,15 +84,12 @@ export const openSubagents = (
         native_id: native,
         ...(row.tool_call_id === undefined ? {} : { tool_call_id: row.tool_call_id }),
       },
-      origin: {
-        by: { kind: "harness_thread", id: parentNode, machine },
-        parent: parentNode,
-        root: origin?.root ?? parentNode,
-        ancestors: [...(origin?.ancestors ?? []), parentNode].slice(-32),
-        truncated: origin?.truncated ?? false,
-        via: "local",
-        recorded_at: at,
-      },
+      origin: extendOrigin(
+        { kind: "harness_thread", id: parentNode, machine },
+        parent.origin,
+        "local",
+        at,
+      ),
       created_at: at,
       updated_at: at,
     });

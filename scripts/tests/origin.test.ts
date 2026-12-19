@@ -306,7 +306,10 @@ for (const [length, truncated, expected] of [
     const record = await recordOf(stateDir(), parent);
     if (!record) throw new Error("missing parent");
     const children = openSubagents(record, threadPath(stateDir(), record.thread), MACHINE);
-    const child = children.row({ kind: "subagent", thread: "worker", state: "idle" }, TurnId("t0001"));
+    const child = children.row(
+      { kind: "subagent", thread: "worker", state: "idle" },
+      TurnId("t0001"),
+    );
     const node = `${MACHINE}/${parent}`;
     const extension = {
       root: `${MACHINE}/a0`,
