@@ -8,6 +8,7 @@ import type { Host, ThreadContext } from "../driver-kit/contract.ts";
 import { json, type Hc } from "./terminal-start.ts";
 
 type Owner = {
+  readonly ownership: "owned";
   readonly thread: string;
   readonly terminal_id: string;
   readonly instance_id: string;
@@ -21,13 +22,14 @@ const readOwner = async (dir: string, thread: string): Promise<Owner | undefined
   const terminal_id = row["terminal_id"];
   const instance_id = row["instance_id"];
   if (
+    row["ownership"] !== "owned" ||
     row["thread"] !== thread ||
     !address(terminal_id) ||
     typeof instance_id !== "string" ||
     !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(instance_id)
   )
     throw new Error("Invalid terminal owner record.");
-  return { thread, terminal_id, instance_id };
+  return { ownership: "owned", thread, terminal_id, instance_id };
 };
 
 const matches = (row: Json, owner: Owner): boolean => {
@@ -67,7 +69,12 @@ const refused = {
 };
 
 /** Pin this bridge to one launch. Every read, send and interrupt checks the pinned instance again. */
-export const verifiedHc = (thread: string, dir: string | undefined, raw: Hc): Hc => {
+export const verifiedHc = (
+  thread: string,
+  dir: string | undefined,
+  raw: Hc,
+  resume = false,
+): Hc => {
   let owner: Owner | undefined;
   let loaded = false;
   return async (verb, ...args) => {
@@ -78,7 +85,7 @@ export const verifiedHc = (thread: string, dir: string | undefined, raw: Hc): Hc
       }
       if (verb === "run") {
         // hc enforces unique live names. A collision must fail here without adopting that program.
-        if (owner !== undefined) return refused;
+        if (owner !== undefined || resume) return refused;
         const instance_id = Bun.randomUUIDv7();
         const started = await raw(
           "run",
@@ -92,7 +99,7 @@ export const verifiedHc = (thread: string, dir: string | undefined, raw: Hc): Hc
         if (started.code !== 0) return started;
         const terminal_id = json(started.out)["address"];
         if (!address(terminal_id)) return refused;
-        const created = { thread, terminal_id, instance_id };
+        const created: Owner = { ownership: "owned", thread, terminal_id, instance_id };
         if (dir !== undefined && !(await createExclusive(pathOf(dir), created))) return refused;
         owner = created;
         return started;

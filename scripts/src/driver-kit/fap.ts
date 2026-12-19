@@ -112,7 +112,12 @@ export const fapWire = (
       ...env,
       FAP_VERSION: String(FAP_VERSION),
       FAP_THREAD: thread.thread,
-      ...(terminal ? { FAP_TERMINAL_DIR: thread.thread_dir } : {}),
+      ...(terminal
+        ? {
+            FAP_TERMINAL_DIR: thread.thread_dir,
+            FAP_TERMINAL_RESUME: ref === undefined ? "0" : "1",
+          }
+        : {}),
       FAP_MODEL: thread.model,
       FAP_PRESET: thread.preset,
       ...(thread.reasoning === undefined ? {} : { FAP_REASONING: thread.reasoning }),

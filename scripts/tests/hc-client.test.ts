@@ -435,72 +435,91 @@ test("hc-terminal bridge completes a hello+prompt turn via HC_SOCKET without hc 
   ]);
 });
 
-test("terminal thread reads and lists follow the agent PTY, then lose it on an instance change", async () => {
-  const sock = join(rig.base, "owner.sock");
-  const env = { ...testEnv(rig), HC_SOCKET: sock };
-  writeFileSync(
-    join(rig.base, "drivers", "worker.json"),
-    JSON.stringify({
-      fap: 1,
-      id: "worker",
-      label: "Worker",
-      wire: "terminal",
-      command: ["claude"],
-    }),
-  );
-  let labels: Json = {};
-  const reads: string[] = [];
-  const changes: string[] = [];
-  await listenRpc(sock, (method, params) => {
-    const target = String(params["terminal"]);
-    switch (method) {
-      case "terminal.run":
-        if (isRecord(params["labels"])) labels = params["labels"];
-        changes.push("run");
-        return { address: "t8", state: "live" };
-      case "terminal.get":
-        reads.push(target);
-        return { address: "t8", labels, state: "live", status: { state: "idle" } };
-      case "terminal.wait":
-        return { ended: true, status: "idle" };
-      case "terminal.read":
-        return { text: "ready", complete: true };
-      case "terminal.send":
-        changes.push("send:" + target);
-        return { wait: { ended: true, status: "idle" } };
-      default:
-        changes.push(method + ":" + target);
-        return {};
+test.each([true, false])(
+  "reads and lists follow the agent PTY and close checks ownership, instance change %s",
+  async (changed) => {
+    const sock = join(rig.base, "owner.sock");
+    const env = { ...testEnv(rig), HC_SOCKET: sock };
+    writeFileSync(
+      join(rig.base, "drivers", "worker.json"),
+      JSON.stringify({
+        fap: 1,
+        id: "worker",
+        label: "Worker",
+        wire: "terminal",
+        command: ["claude"],
+      }),
+    );
+    let labels: Json = {};
+    let state = "live";
+    const reads: string[] = [];
+    const changes: string[] = [];
+    await listenRpc(sock, (method, params) => {
+      const target = String(params["terminal"]);
+      switch (method) {
+        case "terminal.run":
+          if (isRecord(params["labels"])) labels = params["labels"];
+          changes.push("run");
+          return { address: "t8", state: "live" };
+        case "terminal.get":
+          reads.push(target);
+          return { address: "t8", labels, state, status: { state: "idle" } };
+        case "terminal.wait":
+          return { ended: true, status: "idle" };
+        case "terminal.read":
+          return { text: "ready", complete: true };
+        case "terminal.kill":
+          state = "finished";
+          changes.push("kill:" + target);
+          return { state };
+        case "terminal.rm":
+          changes.push("rm:" + target);
+          return { removed: target };
+        case "terminal.send":
+          changes.push("send:" + target);
+          return { wait: { ended: true, status: "idle" } };
+        default:
+          changes.push(method + ":" + target);
+          return {};
+      }
+    });
+    const client = connect({ env, home: rig.base });
+    const { thread } = ok(await client.thread_create({ harness: "worker", prompt: "one" })).thread;
+    const read = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+    expect(read.turn?.status).toBe("success");
+    await quiet(client, thread);
+    expect(labels["fap.thread"]).toBe(thread);
+    expect(labels["fap.instance"]).toBeString();
+    const ref = {
+      provider: "herdr-core",
+      terminal_id: "t8",
+      ownership: "owned",
+      instance_id: String(labels["fap.instance"]),
+    } as const;
+    expect(read.thread.terminal_ref).toEqual(ref);
+    expect(read.thread.session_id).not.toBe(ref.terminal_id);
+    const listedRef = async () => {
+      const row = ok(await client.thread_list()).threads[0];
+      expect(row).toBeDefined();
+      return row && "terminal_ref" in row ? row.terminal_ref : undefined;
+    };
+    expect(await listedRef()).toEqual(ref);
+    ok(await client.thread_send({ thread, message: "two" }));
+    expect(ok(await client.thread_read({ thread, wait_ms: WAIT_MS })).turn?.status).toBe("success");
+    await quiet(client, thread);
+    expect(new Set(reads)).toEqual(new Set(["t8"]));
+    if (changed) {
+      labels = { ...labels, "fap.instance": Bun.randomUUIDv7() };
+      expect(ok(await client.thread_read({ thread })).thread.terminal_ref).toBeUndefined();
+      expect(await listedRef()).toBeUndefined();
     }
-  });
-  const client = connect({ env, home: rig.base });
-  const { thread } = ok(await client.thread_create({ harness: "worker", prompt: "one" })).thread;
-  const read = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
-  expect(read.turn?.status).toBe("success");
-  await quiet(client, thread);
-  expect(labels["fap.thread"]).toBe(thread);
-  expect(labels["fap.instance"]).toBeString();
-  const ref = {
-    provider: "herdr-core",
-    terminal_id: "t8",
-    ownership: "owned",
-    instance_id: String(labels["fap.instance"]),
-  } as const;
-  expect(read.thread.terminal_ref).toEqual(ref);
-  expect(read.thread.session_id).not.toBe(ref.terminal_id);
-  const listedRef = async () => {
-    const row = ok(await client.thread_list()).threads[0];
-    expect(row).toBeDefined();
-    return row && "terminal_ref" in row ? row.terminal_ref : undefined;
-  };
-  expect(await listedRef()).toEqual(ref);
-  ok(await client.thread_send({ thread, message: "two" }));
-  expect(ok(await client.thread_read({ thread, wait_ms: WAIT_MS })).turn?.status).toBe("success");
-  await quiet(client, thread);
-  expect(new Set(reads)).toEqual(new Set(["t8"]));
-  labels = { ...labels, "fap.instance": Bun.randomUUIDv7() };
-  expect(ok(await client.thread_read({ thread })).thread.terminal_ref).toBeUndefined();
-  expect(await listedRef()).toBeUndefined();
-  ok(await client.thread_close({ thread }));
-  expect(changes).toEqual(["run", "send:t8", "send:t8"]);
-});
+    ok(await client.thread_close({ thread }));
+    expect(changes).toEqual([
+      "run",
+      "send:t8",
+      "send:t8",
+      ...(changed ? [] : ["kill:t8", "rm:t8"]),
+    ]);
+    expect(ok(await client.thread_read({ thread })).thread.terminal_ref).toBeUndefined();
+  },
+);

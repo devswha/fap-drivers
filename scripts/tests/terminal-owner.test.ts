@@ -15,7 +15,7 @@ const thread = "00000000-0000-7000-8000-000000000001";
 const name = "fap-one";
 const instance = "00000000-0000-7000-8000-000000000002";
 const labels = { "fap.thread": thread, "fap.instance": instance };
-const owner = { thread, terminal_id: "t7", instance_id: instance };
+const owner = { ownership: "owned", thread, terminal_id: "t7", instance_id: instance };
 const live = { address: "t7", state: "live", labels, status: { state: "idle" } };
 const save = (record = owner) =>
   writeFileSync(join(rig.base, "terminal-owner.json"), JSON.stringify(record));
@@ -31,6 +31,32 @@ test("an unclaimed same-name terminal is never read, interrupted or adopted", as
   expect(await startTerminal(name, ["agent"], "/repo", { hc, pause })).toBe("name taken");
   expect((await hc("interrupt", name)).code).toBe(1);
   expect(verbs).toEqual(["run"]);
+});
+
+test("a recorded session without its receipt cannot start another terminal", async () => {
+  let attempts = 0;
+  const hc = verifiedHc(
+    thread,
+    rig.base,
+    async () => {
+      attempts++;
+      return { code: 0, out: JSON.stringify(live) };
+    },
+    true,
+  );
+  expect(await startTerminal(name, ["agent"], "/repo", { hc, pause })).toContain("cannot verify");
+  expect(attempts).toBe(0);
+});
+
+test("a borrowed terminal cannot be treated as owned, even with matching labels", async () => {
+  save({ ...owner, ownership: "borrowed" });
+  let attempts = 0;
+  const hc = verifiedHc(thread, rig.base, async () => {
+    attempts++;
+    return { code: 0, out: JSON.stringify(live) };
+  });
+  expect((await hc("interrupt", name)).code).toBe(1);
+  expect(attempts).toBe(0);
 });
 
 test("the pinned terminal is checked immediately before sending, reading or interrupting", async () => {

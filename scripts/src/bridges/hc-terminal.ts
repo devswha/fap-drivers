@@ -69,7 +69,7 @@ const hcViaSocket = async (
     switch (verb) {
       case "get": {
         const target = positionalArgs(rest)[0] ?? "";
-        const res = await hcTerminalGet(socket, target);
+        const res = await hcTerminalGet(socket, target, AbortSignal.timeout(5000));
         return { code: 0, out: JSON.stringify(res) };
       }
       case "read": {
@@ -149,7 +149,12 @@ const rawHc = async (...args: string[]): Promise<{ code: number; out: string }> 
   return { code, out: `${out}${err}` };
 };
 
-const hc = verifiedHc(thread, process.env["FAP_TERMINAL_DIR"], rawHc);
+const hc = verifiedHc(
+  thread,
+  process.env["FAP_TERMINAL_DIR"],
+  rawHc,
+  process.env["FAP_TERMINAL_RESUME"] === "1",
+);
 
 type Waited = { readonly ended: boolean; readonly status: string; readonly failed?: string };
 
