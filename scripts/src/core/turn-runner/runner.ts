@@ -5,7 +5,7 @@ import { hiddenValues } from "../env-secrets/mcp-servers.ts";
 import { systemChecks } from "../checks/check-exec.ts";
 
 import { lacking, turnRefusal } from "../env-secrets/env-check.ts";
-import { openEventLog } from "../events/events.ts";
+import { cancelAndAnnounce, openEventLog } from "../events/events.ts";
 import { now } from "../disk/files.ts";
 import { failSteers } from "./inbox.ts";
 import { AWAIT_SPAWN, spawnRecorded } from "./spawn-record.ts";
@@ -29,13 +29,7 @@ import { threadContext } from "../drivers/context.ts";
 import { runTurn } from "./turn.ts";
 import { withPublication } from "../redaction/publication.ts";
 import { letGo, markWaiting, someoneWaits, unmarkWaiting } from "./waiters.ts";
-import {
-  cancelTurn,
-  claimTurn,
-  finishCanceled,
-  finishTurn,
-  readTurns,
-} from "../thread-store/turns.ts";
+import { claimTurn, finishCanceled, finishTurn, readTurns } from "../thread-store/turns.ts";
 import { seat, type Seat } from "./runner-seat.ts";
 import { nextQueued, ceilingRefusal } from "./turn-admission.ts";
 import { loadDriver } from "./driver-load.ts";
@@ -190,7 +184,7 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
       const request = await nextQueued(threadDir, record.model);
       if (request === undefined) break;
       if (record.closed_at !== undefined || record.closing_at !== undefined) {
-        await cancelTurn(threadDir, request.turn_id);
+        await cancelAndAnnounce(threadDir, request.turn_id);
         continue;
       }
       if (

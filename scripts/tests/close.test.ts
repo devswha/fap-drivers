@@ -13,7 +13,11 @@ import { contextFile } from "../src/core/drivers/context.ts";
 import { CorruptStateError, now, waitForFile, writeJson } from "../src/core/disk/files.ts";
 import { TurnId } from "../src/core/primitives/ids.ts";
 import { lockPath } from "../src/core/process/lock.ts";
-import { claimTurn, readResult } from "../src/core/thread-store/turns.ts";
+import { readEntries } from "../src/core/events/transcript.ts";
+import { openEventLog } from "../src/core/events/events.ts";
+import { readRecord, saveRecord } from "../src/core/thread-store/store.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { claimTurn, finishTurn, readResult } from "../src/core/thread-store/turns.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { armPsGate, hidePs, startByPs } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -170,3 +174,35 @@ test("a close holds wait_ms to the bound a read holds it to, and a refused one l
   expect(status).toBe("idle");
   expect(closed).toMatchObject({ kind: "ok", closed: true, reason: "closed" });
 });
+
+for (const cut of ["queued", "claimed", "stored", "announced", "runner"]) {
+  test(`cancellation at ${cut} has exactly one terminal event before archival`, async () => {
+    const dir = await rig.thread({ mode: "print" });
+    const thread = basename(dir);
+    const turn = TurnId("t0001");
+    await rig.queue(dir, "cancel me");
+    if (cut === "runner") {
+      const record = await readRecord(dir);
+      if (!record) throw new Error("missing thread");
+      await saveRecord(client.settings.stateDir, { ...record, closing_at: now() });
+      await runThread(dir);
+    } else {
+      if (cut !== "queued") await claimTurn(dir, turn, "cancel");
+      if (cut === "stored" || cut === "announced") {
+        await finishTurn(dir, { turn_id: turn, status: "canceled", response: "", ended_at: now() });
+      }
+      if (cut === "announced")
+        openEventLog(dir).end(turn, { kind: "turn_ended", status: "canceled", response: "" });
+      const closed = ok(await client.thread_close({ thread, force: true }));
+      expect(closed.canceled_turns).toEqual(cut === "queued" || cut === "claimed" ? [turn] : []);
+    }
+    expect((await readResult(dir, turn))?.status).toBe("canceled");
+    const endings = async () =>
+      (await readEntries(dir)).filter(
+        (event) => event.turn_id === turn && event.kind === "turn_ended",
+      );
+    expect(await endings()).toMatchObject([{ turn_id: turn, status: "canceled", response: "" }]);
+    ok(await client.thread_close({ thread, force: true }));
+    expect(await endings()).toHaveLength(1);
+  });
+}
