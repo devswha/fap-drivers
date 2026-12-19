@@ -144,6 +144,10 @@ export async function openSession(socketPath: string, options: HcRpcOptions) {
       if (!(error instanceof Error)) throw error;
       call.reject(error);
       if (!(error instanceof HcRpcError)) stop(error);
+      else if (call.stream && ![...pending.values()].some((p) => p.stream)) {
+        early.length = 0;
+        heldBytes = 0;
+      }
     }
   });
   socket.on("error", stop);

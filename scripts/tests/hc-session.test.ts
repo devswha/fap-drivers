@@ -348,3 +348,54 @@ test("automatic input requires both feature confirmations", async () => {
   writer.answer(Buffer.from("abc"));
   expect(await next()).toMatchObject({ channel: 3, kind: 0, bytes: Buffer.from("abc") });
 });
+
+test("handoff re-attaches with the current terminal dimensions reported by terminal.get", async () => {
+  const { client, socket, rpc, next } = await peer();
+  const opened = client.attach({ ...attach, observe: true });
+  await rpc("terminal.attach", 1);
+  socket.write(answer(1, attached(11)));
+  const view = await opened;
+
+  const resized = { ...terminal, cols: 132, rows: 42 };
+  const switching = view.handoff({ observe: false, confirm: () => true });
+  expect(await next()).toMatchObject({ channel: 11, kind: 2 });
+  socket.write(encode(11, 2, Buffer.alloc(0)));
+  await rpc("terminal.get", 2);
+  socket.write(answer(2, resized));
+  expect(await rpc("terminal.attach", 3)).toMatchObject({
+    params: { terminal: "t7", cols: 132, rows: 42, observe: false },
+  });
+  socket.write(answer(3, { ...attached(12), terminal: resized }));
+  const writer = await switching;
+  expect(writer.result.terminal.cols).toBe(132);
+  expect(writer.result.terminal.rows).toBe(42);
+  client.close();
+});
+
+test("stream RPC refusal drains orphaned early frames without breaking later attaches", async () => {
+  const { client, socket, rpc } = await peer();
+  const failed = client.attach(attach);
+  await rpc("terminal.attach", 1);
+  socket.write(
+    Buffer.concat([
+      encode(21, 0, Buffer.from("orphan")),
+      encode(
+        0,
+        0,
+        Buffer.from(
+          JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32001, message: "denied" } }),
+        ),
+      ),
+    ]),
+  );
+  await expect(failed).rejects.toThrow(HcRpcError);
+
+  const ok = client.attach(attach);
+  await rpc("terminal.attach", 2);
+  socket.write(answer(2, attached(21)));
+  const view = await ok;
+  const reader = view.frames[Symbol.asyncIterator]();
+  socket.write(encode(21, 0, Buffer.from("fresh")));
+  expect((await reader.next()).value).toEqual({ kind: "data", bytes: Buffer.from("fresh") });
+  client.close();
+});
