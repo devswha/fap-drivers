@@ -1,3 +1,5 @@
+import { interactiveTerminal } from "../driver-kit/terminal-surface.ts";
+import { ownSurface } from "../driver-kit/surfaces.ts";
 import type { Capabilities, Preset } from "../driver-kit/capabilities.ts";
 import type {
   Driver,
@@ -205,8 +207,8 @@ export const models = async (host: Host, binary: string): Promise<readonly Model
   });
 };
 
-export const driver = (kit: DriverKit): Driver =>
-  kit.printDriver<Agy>({
+export const driver = (kit: DriverKit): Driver => {
+  const own = kit.printDriver<Agy>({
     id: "agy",
     contract_version: 1,
     label: "Antigravity CLI (agy)",
@@ -225,3 +227,8 @@ export const driver = (kit: DriverKit): Driver =>
     }),
     outcome,
   });
+  return {
+    ...own,
+    surfaces: [ownSurface(own, "default"), interactiveTerminal("agy", own.label)],
+  };
+};

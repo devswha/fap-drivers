@@ -29,6 +29,19 @@ export const ownSurface = (driver: Driver, id: string, fork?: Surface["fork"]): 
 export const surfacesOf = (driver: Driver): readonly Surface[] =>
   driver.surfaces ?? [ownSurface(driver, DEFAULT_SURFACE)];
 
+/** A default-only driver retains its old missing-binary behavior when it adds an opt-in UI. */
+export const implicitDefault = (driver: Driver): boolean => {
+  const listed = driver.surfaces;
+  if (listed === undefined) return true;
+  const [first, ...rest] = listed;
+  return (
+    first?.id === DEFAULT_SURFACE &&
+    OWN.has(first) &&
+    rest.length > 0 &&
+    rest.every((surface) => surface.capabilities.interactive_terminal)
+  );
+};
+
 /**
  * The surface a record written before surfaces runs on, by id: `default` when the driver lists
  * one, else the first surface the driver file made from its own fields with ownSurface.
@@ -53,12 +66,18 @@ export const onSurface = (driver: Driver, surface: Surface): Driver => ({
   contract_version: driver.contract_version,
   label: driver.label,
   capabilities: surface.capabilities,
-  ...(driver.default_model === undefined ? {} : { default_model: driver.default_model }),
+  ...(surface.capabilities.interactive_terminal
+    ? { default_model: "native" }
+    : driver.default_model === undefined
+      ? {}
+      : { default_model: driver.default_model }),
   ...(driver.scrub_env === undefined ? {} : { scrub_env: driver.scrub_env }),
   // The values never stored or shown are the driver's, whichever surface runs it (code-yeongyu/fap-drivers#18).
   ...(driver.hidden_env === undefined ? {} : { hidden_env: driver.hidden_env }),
-  // Whether a handed env reaches the agent at all is the driver's, whichever surface runs it.
-  ...(driver.env_to_agent === undefined ? {} : { env_to_agent: driver.env_to_agent }),
+  // The interactive UI runs under hc and does not inherit the environment of the bridge.
+  ...(driver.env_to_agent === false || surface.capabilities.interactive_terminal
+    ? { env_to_agent: false as const }
+    : {}),
   // How the harness's own interrupt reaches a turn is the driver's, whichever surface runs it.
   ...(driver.interrupt_scope === undefined ? {} : { interrupt_scope: driver.interrupt_scope }),
   locate: surface.locate,

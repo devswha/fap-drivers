@@ -6,7 +6,7 @@ import { assertNever } from "../core/primitives/result.ts";
 import { INITIAL, outcomeFor, reduce, type Codex } from "./codex-exec/stream.ts";
 import { appServerSurfaces } from "./codex-app/surfaces.ts";
 import { effortOf } from "./codex-app/wire.ts";
-import { terminalSurface } from "../driver-kit/terminal-surface.ts";
+import { interactiveTerminal, terminalSurface } from "../driver-kit/terminal-surface.ts";
 import { forkAtLaunch } from "../driver-kit/fork-at-launch.ts";
 import { ownSurface } from "../driver-kit/surfaces.ts";
 
@@ -140,6 +140,7 @@ export const driver = (kit: DriverKit): Driver => {
                 own.label,
               ).open(thread),
           },
+      interactiveTerminal("codex", own.label),
     ],
   };
 };

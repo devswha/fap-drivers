@@ -1,3 +1,4 @@
+import { Refusal } from "../core/primitives/result.ts";
 import { childEnv } from "../core/env-secrets/env.ts";
 import { existingHcSocket } from "../core/fleet/hc-socket.ts";
 import { hasCode } from "../core/disk/files.ts";
@@ -9,11 +10,15 @@ import { kit } from "./kit.ts";
 // A harness CLI run in a herdr-core terminal through the FAP terminal bridge. The thread's binary
 // is the harness's own (so a caller's `bins` entry still names it); the terminal wire runs the
 // bridge with the bun on PATH, as the turn runner is run.
-const bridged = (argv: readonly string[], label: string): Driver =>
-  fapDriver({ fap: FAP_VERSION, id: "terminal", label, wire: "terminal", command: argv }, kit);
+const bridged = (argv: readonly string[], label: string, interactive = false): Driver =>
+  fapDriver(
+    { fap: FAP_VERSION, id: "terminal", label, wire: "terminal", command: argv },
+    kit,
+    interactive,
+  );
 
 export type TerminalCommand = {
-  /** The CLI and the flags that keep it from ever raising a dialog or reaching a shared server. */
+  /** The CLI and any flags explicitly chosen for this surface. */
   readonly argv: readonly [string, ...string[]];
   /** A flag `--help` must list, or that binary cannot run under `argv` and the surface is unusable. */
   readonly required?: { readonly flag: string; readonly reason: string };
@@ -93,5 +98,40 @@ export const terminalSurface = (command: TerminalCommand, label: string): Surfac
     usable: usableWith(command),
     open: shape.open,
     ...(close_thread === undefined ? {} : { close_thread }),
+  };
+};
+
+/**
+ * Only for a person watching the terminal. A bare CLI may already have broad permissions, so
+ * the host and caller must explicitly permit full access. No bypass or backend flag is added.
+ */
+export const interactiveTerminal = (
+  program: "agy" | "claude" | "codex",
+  label: string,
+): Surface => {
+  const shape = bridged([program], label, true);
+  return {
+    id: "terminal-interactive",
+    label: `${label} with approvals in the terminal`,
+    capabilities: shape.capabilities,
+    locate: (host) => host.which(program),
+    usable: usableWith({ argv: [program] }),
+    open: (thread) => {
+      if (
+        thread.requests !== "wait" ||
+        thread.preset !== "full-access" ||
+        thread.extra_args.length ||
+        thread.add_dirs.length ||
+        thread.adopted ||
+        thread.config !== undefined
+      ) {
+        throw new Refusal(
+          "unsupported",
+          "This terminal needs native settings and a person to answer prompts.",
+        );
+      }
+      return shape.open(thread);
+    },
+    ...(shape.close_thread === undefined ? {} : { close_thread: shape.close_thread }),
   };
 };

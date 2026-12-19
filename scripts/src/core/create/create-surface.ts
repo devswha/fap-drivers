@@ -1,6 +1,6 @@
 import { defaultPreset, takesContent, type Preset } from "../../driver-kit/capabilities.ts";
 import type { Driver, Surface } from "../../driver-kit/contract.ts";
-import { legacySurface, surfacesOf } from "../../driver-kit/surfaces.ts";
+import { implicitDefault, legacySurface, surfacesOf } from "../../driver-kit/surfaces.ts";
 import { contentNeeds } from "../content/content.ts";
 import type { CreateInput } from "./create-params.ts";
 import { asProbed, probeSurface } from "../drivers/drivers.ts";
@@ -25,6 +25,8 @@ export type SurfaceNeeds = {
   readonly content: readonly string[];
   /** The one surface the call asked for, or a fork's source surface. */
   readonly wanted?: string;
+  /** Only a create that explicitly accepts native settings may use a human-operated terminal. */
+  readonly interactive?: boolean;
   /** The MCP transports the thread's servers use: each must be one the agent takes. */
   readonly mcp: readonly McpTransport[];
   /** The mode of the thread's system prompt, which the agent must take. */
@@ -41,6 +43,15 @@ export type SurfaceReason = {
 
 export const needsOf = (input: CreateInput, wanted: string | undefined): SurfaceNeeds => ({
   ...(input.permission_preset === undefined ? {} : { preset: input.permission_preset }),
+  interactive:
+    input.surface !== undefined &&
+    input.requests === "wait" &&
+    input.permission_preset === "full-access" &&
+    input.session === undefined &&
+    !input.extra_args?.length &&
+    !input.checks?.length &&
+    input.config === undefined &&
+    input.model === undefined,
   fork: input.fork_from !== undefined,
   adopt: input.session !== undefined,
   prompted: input.prompt !== undefined || input.content !== undefined,
@@ -91,6 +102,17 @@ const reasonFor = async (
   surface: Surface,
   needs: SurfaceNeeds,
 ): Promise<Surface | SurfaceReason> => {
+  if (
+    surface.capabilities.interactive_terminal &&
+    (!needs.interactive || needs.wanted !== surface.id)
+  ) {
+    return {
+      id: surface.id,
+      reason: "interactive_terminal_opt_in",
+      next_action:
+        'Select this surface explicitly with permission_preset "full-access" and requests "wait". Leave session, extra_args, config, checks and model out. Answer prompts in the terminal.',
+    };
+  }
   const lacks = lacking(surface, needs);
   if (lacks !== undefined) return { id: surface.id, reason: lacks };
   const probed = await probeSurface(settings, driver, surface);
@@ -151,7 +173,7 @@ export const chooseSurface = async (
   // each can do: only a create that runs nothing now (no prompt, nothing forced) may record its
   // own code, where such a thread always ran, and never a shared server this client may not reach.
   const [only] = all;
-  if (driver.surfaces === undefined && only !== undefined && needs.wanted === undefined) {
+  if (implicitDefault(driver) && only !== undefined && needs.wanted === undefined) {
     const opening = openingLack(only.capabilities, needs);
     if (opening === undefined) return only;
     throw refuse(driver, needs, [{ id: only.id, reason: opening }]);
@@ -159,7 +181,13 @@ export const chooseSurface = async (
   const legacy = all.find((surface) => surface.id === legacySurface(driver));
   const idle = !needs.prompted && !needs.fork && needs.wanted === undefined;
   const reachable = legacy?.shared_server !== true || !settings.env_given;
-  if (idle && legacy !== undefined && reachable && lacking(legacy, needs) === undefined) {
+  if (
+    idle &&
+    legacy !== undefined &&
+    !legacy.capabilities.interactive_terminal &&
+    reachable &&
+    lacking(legacy, needs) === undefined
+  ) {
     return legacy;
   }
   throw refuse(driver, needs, reasons);

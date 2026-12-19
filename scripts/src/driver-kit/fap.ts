@@ -52,7 +52,7 @@ const capabilitiesOf = (spec: FapSpec): Capabilities => ({
 });
 
 /** The driver a spec file describes: either wire runs as one FAP child per runner. */
-export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
+export const fapDriver = (spec: FapSpec, kit: DriverKit, interactive = false): Driver => {
   // The thread's binary is the agent's own, so harnesses() reports it and a caller's `bins` entry
   // names it; an interpreter or the bridge only runs it.
   const at = agentAt(spec.command);
@@ -61,7 +61,9 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     id: spec.id,
     contract_version: CONTRACT_VERSION,
     label: spec.label,
-    capabilities: capabilitiesOf(spec),
+    capabilities: interactive
+      ? { ...capabilitiesOf(spec), interactive_terminal: true as const, add_dirs: false as const }
+      : capabilitiesOf(spec),
     default_model: spec.default_model ?? "default",
     hidden_env: envSecrets(spec),
     locate: (host: Host): string | undefined => {
@@ -78,7 +80,11 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
   const launch = (thread: ThreadContext): Launch => {
     if (spec.wire !== "terminal") return launchOf(spec.command, thread);
     const [first = "", ...rest] = spec.command.with(at, thread.binary);
-    return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
+    const mode = thread.session === undefined ? "--interactive" : "--interactive-resume";
+    return {
+      program: bunBinary(),
+      argv: [TERMINAL_BRIDGE, ...(interactive ? [mode] : []), "--", first, ...rest],
+    };
   };
   // A terminal outlives its bridge. A FAP process without a session starts fresh.
   const wire = fapWire(identity, launch, spec.env ?? {}, spec.wire === "terminal");
@@ -165,5 +171,14 @@ export const fapWire = (
   abort: () => ({ type: "abort" }),
   // The turn's own turn_ended, as reduce took it: a dropped late frame settles nothing.
   settled: (state) => state.ended !== undefined,
-  finish: (state) => Promise.resolve(outcomeOf(state)),
+  finish: (state) => {
+    const outcome = outcomeOf(state);
+    // Only the bundled interactive bridge can attest to an abort before typing. Preserve the
+    // first turn's activation header for the next prompt in that case.
+    const held =
+      identity.capabilities.interactive_terminal &&
+      outcome.status === "interrupted" &&
+      state.ended?.["undispatched"] === true;
+    return Promise.resolve(held ? { ...outcome, undispatched: true } : outcome);
+  },
 });

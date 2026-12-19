@@ -200,6 +200,9 @@ export const checkModel = async (
   driver: Driver,
   model: string,
 ): Promise<string> => {
+  if (driver.capabilities.interactive_terminal && model !== "native") {
+    throw new Refusal("unsupported", "Choose the model in the interactive terminal.");
+  }
   if (driver.capabilities.models === "free") return model;
   if (driver.models === undefined) {
     throw new TypeError(`the ${driver.id} driver lists models but has no models function`);
