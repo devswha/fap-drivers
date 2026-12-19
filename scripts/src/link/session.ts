@@ -180,9 +180,12 @@ export const sessionOver = (pipe: Pipe, clock: Clock) => {
     try {
       await pipe.write(line);
     } catch {
+      listeners.delete(id);
       entry.settle({ kind: "lost", phase: "not_reached" });
       return promise;
     }
+    // A consumer can leave while its write is still in flight.
+    if (!pending.has(id)) return promise;
     entry.written = true;
     if (dead) entry.settle({ kind: "lost", phase: "unanswered" });
     const since = heard;
@@ -196,7 +199,7 @@ export const sessionOver = (pipe: Pipe, clock: Clock) => {
     // once, so a read sent again goes to a fresh pipe, and is ended.
     const timer = new AbortController();
     void clock.after(deadline_ms, timer.signal).then(() => {
-      if (timer.signal.aborted) return;
+      if (timer.signal.aborted || !pending.has(id)) return;
       listeners.delete(id);
       if (heard > since) void notify({ method: "cancel", params: { id } });
       else {
@@ -250,7 +253,9 @@ export const sessionOver = (pipe: Pipe, clock: Clock) => {
       return { sub, sent };
     },
     unlisten: (sub: number): void => {
-      listeners.delete(sub);
+      if (!listeners.delete(sub)) return;
+      // The abandoned handshake must not keep the pipe busy or time out siblings.
+      pending.get(sub)?.settle({ kind: "lost", phase: "unanswered", aborted: true });
       changed();
     },
     /**
