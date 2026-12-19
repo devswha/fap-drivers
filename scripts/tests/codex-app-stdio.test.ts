@@ -73,3 +73,40 @@ test("stderr has an active reader before exit and retains only its diagnostic ta
   expect(await closed).toBe(`codex app-server exited with code 1: ${"x".repeat(997)}end`);
   expect(reading).toBe(true);
 });
+
+test("an incomplete final frame does not answer a probe", async () => {
+  const stdout = pipe();
+  const stderr = pipe();
+  const frames: Frame[] = [];
+  const closed = observeStdio(
+    { stdout: stdout.stream, stderr: stderr.stream, exited: Promise.resolve(2) },
+    (frame) => frames.push(frame),
+  );
+  stdout.write('{"id":"first",');
+  stdout.write('"result":{}}\n{"id":"incomplete"');
+  stdout.end();
+  stderr.end();
+  expect(await closed).toBe("codex app-server exited with code 2");
+  expect(frames).toEqual([{ id: "first", result: {} }]);
+});
+
+test("an owned child can flush a large diagnostic burst before its reply", async () => {
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      `await Bun.write(Bun.stderr, "x".repeat(4 * 1024 * 1024) + "tail");
+     console.log(JSON.stringify({ id: "probe", result: {} }));`,
+    ],
+    { stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 15_000 },
+  );
+  const frames: Frame[] = [];
+  try {
+    const reason = await observeStdio(child, (frame) => frames.push(frame));
+    expect(frames).toEqual([{ id: "probe", result: {} }]);
+    expect(reason).toBe(`codex app-server exited with code 0: ${"x".repeat(996)}tail`);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await child.exited;
+  }
+}, 30_000);

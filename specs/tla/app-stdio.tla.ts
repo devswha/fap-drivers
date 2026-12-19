@@ -3,10 +3,14 @@
 let exited = false;
 let diagnostics = false;
 let drained = false;
+let hasReply = true;
 let pending = true;
 let answer = "waiting";
 let closed = false;
 
+export function omitReply() {
+  if (!drained && !exited) hasReply = false;
+}
 export function exit() {
   exited = true;
 }
@@ -16,13 +20,16 @@ export function stderrEnd() {
 export function stdoutEnd() {
   if (drained) return;
   drained = true;
-  if (pending) answer = "reply";
-  pending = false;
+  if (pending && hasReply) {
+    answer = "reply";
+    pending = false;
+  }
 }
 export function close() {
-  if (!exited || !diagnostics || closed) return;
+  if (!exited || !diagnostics || !drained || closed) return;
   closed = true;
   if (pending) answer = "rejected";
   pending = false;
 }
-export const lastReplyWins = () => !closed || answer === "reply";
+export const lastReplyWins = () => !closed || !hasReply || answer === "reply";
+export const missingReplyRejected = () => !closed || hasReply || answer === "rejected";
