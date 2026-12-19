@@ -25,14 +25,12 @@ export const SESSION_LOST = "session_lost";
 // A turn that ended in error with no answer may never have reached the agent (context-first.ts
 // reads it the same way); one that never ran did not either.
 const reached = (state: TurnState): boolean =>
-  state.result !== undefined &&
-  state.status !== "canceled" &&
-  !(state.status === "error" && state.result.response === "");
+  state.result !== undefined && !(state.status === "error" && state.result.response === "");
 
 export type FirstMessage = {
   /** The skills line goes in front of this turn's message. */
   readonly resend: boolean;
-  /** The turn before this one found its session gone: this one runs in a new session. */
+  /** The last non-canceled turn found its session gone: this one runs in a new session. */
   readonly session_replaced: boolean;
 };
 
@@ -50,6 +48,8 @@ export const firstMessage = async (
   let delivered = before.length === 0 || record.adopt === true;
   let lost = false;
   for (const state of before) {
+    // A queued cancellation never reached the agent or consumed its replacement notice.
+    if (state.status === "canceled") continue;
     lost = state.result?.error_kind === SESSION_LOST;
     if (lost) delivered = false;
     else if (reached(state)) delivered = true;
