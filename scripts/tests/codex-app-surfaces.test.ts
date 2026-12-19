@@ -200,6 +200,7 @@ test("an own server lists models with their reasoning levels and forks a thread 
     extra_args: [],
     session: { id: "source-thread" },
     env: host.env,
+    hide: [],
   };
 
   const forked = await need(own.fork)(thread, host);

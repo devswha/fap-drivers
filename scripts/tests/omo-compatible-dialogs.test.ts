@@ -18,6 +18,7 @@ const THREAD: ThreadContext = {
   add_dirs: [],
   extra_args: [],
   env: {},
+  hide: [],
 };
 const turn = (turn_id: string) => ({ turn_id, message: "go", model: "anthropic/m" });
 const TRUST = { type: "extension_ui_request", method: "confirm", title: "Trust this folder?" };

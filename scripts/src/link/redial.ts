@@ -29,7 +29,8 @@ const resumeAfter = (
   if (resuming || run >= REDIALS) return "lost";
   if (from === undefined) return asked;
   const until = asked.until_idle === undefined ? {} : { until_idle: asked.until_idle };
-  return { ...until, from_seq: from + 1 };
+  const vocabulary = asked.vocabulary === undefined ? {} : { vocabulary: asked.vocabulary };
+  return { ...until, ...vocabulary, from_seq: from + 1 };
 };
 
 /**

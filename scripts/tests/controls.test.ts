@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { controlsDir, openControls, postControl, type Control } from "../src/core/controls.ts";
+import { bellSocket } from "../src/core/inbox-bell.ts";
+import { TurnId } from "../src/core/ids.ts";
+
+// core/controls.ts (plan seam S2): a caller's process writes a control under the running turn's
+// folder and rings the bell; the runner settles each control once, and the caller waits a bounded
+// time for that settlement. A control nobody settled is settled by whoever gives up first.
+
+const TURN = TurnId("t0001");
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "omo-controls-"));
+  mkdirSync(join(dir, "turns", TURN), { recursive: true });
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const answer = {
+  kind: "answer",
+  request_id: "r1",
+  option_id: "yes",
+  by: { actor: "user" },
+} as const;
+
+test("a posted control reaches the open turn, which settles it once; the caller reads that settlement", async () => {
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  const iterator = controls.items[Symbol.asyncIterator]();
+  const posting = postControl(dir, TURN, answer, { wait_ms: 10_000 });
+  const taken = await iterator.next();
+  const control: Control | undefined = taken.done === true ? undefined : taken.value;
+  expect(control).toMatchObject(answer);
+  expect(await control?.settle({ ok: true, result: { outcome: "answered" } })).toBe(true);
+  expect(await control?.settle({ ok: false, code: "not_found", message: "late" })).toBe(false);
+  expect(await posting).toEqual({ ok: true, result: { outcome: "answered" } });
+  await controls.close();
+});
+
+test("the open turn hangs a bell of its own beside the steer inbox's, and takes it down at close", async () => {
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  expect(bellSocket(dir, "controls")).toBeDefined();
+  expect(bellSocket(dir)).toBeUndefined();
+  await controls.close();
+  expect(bellSocket(dir, "controls")).toBeUndefined();
+});
+
+test("closing the turn settles every control it never settled as approval_unavailable", async () => {
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  const posting = postControl(dir, TURN, answer, { wait_ms: 10_000 });
+  const iterator = controls.items[Symbol.asyncIterator]();
+  await iterator.next();
+  await controls.close();
+  expect(await posting).toEqual({
+    ok: false,
+    code: "approval_unavailable",
+    message: "The turn ended before it took the answer.",
+  });
+  expect(await iterator.next()).toEqual({ done: true, value: undefined });
+});
+
+test("a control nobody takes in time is settled by its caller, and a late runner cannot settle it", async () => {
+  const settlement = await postControl(dir, TURN, answer, { wait_ms: 1 });
+  expect(settlement).toEqual({
+    ok: false,
+    code: "approval_unavailable",
+    message: "No runner took the answer in time: the turn is not answering.",
+  });
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  const iterator = controls.items[Symbol.asyncIterator]();
+  const closing = controls.close();
+  expect(await iterator.next()).toEqual({ done: true, value: undefined });
+  await closing;
+  const names = readdirSync(controlsDir(dir, TURN));
+  expect(names.filter((name) => name.endsWith(".settled.json"))).toHaveLength(1);
+});
+
+test("a control for another turn is never offered to this one", async () => {
+  const other = TurnId("t0002");
+  mkdirSync(join(dir, "turns", other), { recursive: true });
+  const settlement = postControl(dir, other, answer, { wait_ms: 1 });
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  await settlement;
+  await controls.close();
+  expect(readdirSync(controlsDir(dir, TURN))).toEqual([]);
+  expect(existsSync(controlsDir(dir, other))).toBe(true);
+});

@@ -1,6 +1,5 @@
-import { signalGroup } from "../core/child.ts";
+import { endGroup, systemProcesses, type Processes } from "../core/child.ts";
 import { childEnv, type Settings } from "../core/env.ts";
-import { hasCode } from "../core/files.ts";
 import { checkReachName } from "../core/target.ts";
 import { Refusal } from "../core/result.ts";
 
@@ -169,13 +168,13 @@ async function* splitLines(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<st
 }
 
 // The reach leads its own process group, so stopping it also ends whatever the stand-in or a
-// local shell started under it, and nothing outlives the subscription. `signal` ends that group (a
-// test hands in what the system answers).
+// local shell started under it, and nothing outlives the subscription. `processes` is what the
+// system answers about that group (a test hands in its own).
 export const streamFrom = (
   settings: Settings,
   device: string,
   line: string,
-  signal: typeof signalGroup = signalGroup,
+  processes: Processes = systemProcesses,
 ): Stream => {
   const child = Bun.spawn(resolveProgram(settings, streamArgv(settings, device, line)), {
     env: childEnv(settings.env),
@@ -202,16 +201,10 @@ export const streamFrom = (
     lines: recorded(),
     exited,
     stop: async () => {
+      // A reach that exited on its own (a link that dropped, a far end that finished) may not be
+      // reaped yet when its output ends; endGroup says what that means for the signal.
       if (child.exitCode === null && child.signalCode === null) {
-        try {
-          signal(child.pid, "SIGTERM");
-        } catch (error) {
-          // A reach that exited on its own (a link that dropped, a far end that finished) is not
-          // reaped yet when its output ends, so its group holds only exited processes. macOS
-          // refuses to signal such a group (EPERM) where Linux takes it: the group is ending either
-          // way, and its leader's exit is awaited below.
-          if (!hasCode(error, "EPERM")) throw error;
-        }
+        await endGroup(child.pid, "SIGTERM", processes);
       }
       await child.exited;
     },

@@ -20,8 +20,17 @@ import { end, json, ready, usage } from "./src/conformance/output.ts";
 import { env, lost, seq } from "./src/conformance/recovery.ts";
 import { failure, first, ref, resume } from "./src/conformance/session.ts";
 import { account, approve, fork, pin, reconf } from "./src/conformance/surface.ts";
+import { ACP_CHECKS, ACP_CLAUSES, type AcpClauseId } from "./src/conformance/acp.ts";
+import {
+  EVENT_CHECKS,
+  EVENT_CLAUSES,
+  NOT_BUILT,
+  SPEC_ONLY_ISSUE,
+  type EventClauseId,
+} from "./src/conformance/events.ts";
 import type { DriverFactory } from "./src/driver/contract.ts";
 import { kit as driverKit } from "./src/driver/kit.ts";
+import { acpDriver } from "./src/driver/acp.ts";
 import { fapDriver } from "./src/driver/fap.ts";
 import { findSurface, legacySurface, onSurface, surfacesOf } from "./src/driver/surfaces.ts";
 import { parseSpec, type FapSpec } from "./src/driver/fap-spec.ts";
@@ -35,8 +44,13 @@ export {
 } from "./src/conformance/clause.ts";
 export type { KitOptions, KitServer } from "./src/conformance/bench.ts";
 
+export { ACP_CLAUSES, type AcpClauseId } from "./src/conformance/acp.ts";
+export { EVENT_CLAUSES, type EventClauseId } from "./src/conformance/events.ts";
+
+type AnyClause = ClauseId | SurfaceClauseId | AcpClauseId | EventClauseId;
+
 export type ClauseResult = {
-  readonly clause: ClauseId | SurfaceClauseId;
+  readonly clause: AnyClause;
   readonly verdict: Verdict;
   readonly detail: string;
 };
@@ -88,7 +102,7 @@ const kitDriver = (factory: DriverFactory, options: KitOptions) => {
 // A clause that throws (a refusal, a wait that ran out, a corrupt state file) has failed; so has
 // one that leaves a harness process running behind it, whatever it judged.
 const runClause = async (
-  clause: ClauseId | SurfaceClauseId,
+  clause: AnyClause,
   check: Check,
   factory: DriverFactory,
   options: KitOptions,
@@ -124,7 +138,8 @@ const runClause = async (
 
 /**
  * Runs every clause, in the pinned order, through the real SDK and runner against `binary`, each
- * in its own folder under `state_dir`; with `surface`, C16 to C20 follow on that surface. The driver must be loadable by its id: a built-in, or an
+ * in its own folder under `state_dir`; with `surface`, C16 to C20 follow on that surface, and on
+ * an `acp-` surface the ACP wire clauses after them, and with `events` the event clauses last. The driver must be loadable by its id: a built-in, or an
  * external file in a folder named by `env.OMO_HARNESS_DRIVERS` (see `driverFolder`).
  */
 export const runConformance = async (
@@ -132,13 +147,31 @@ export const runConformance = async (
   options: KitOptions,
 ): Promise<ClauseResult[]> => {
   kitDriver(factory, options);
+  const wanted = (clause: string) => options.clauses?.includes(clause) ?? true;
   const results: ClauseResult[] = [];
-  for (const clause of CLAUSES) {
+  for (const clause of CLAUSES.filter(wanted)) {
     results.push(await runClause(clause, CHECKS[clause], factory, options));
   }
-  if (options.surface === undefined) return results;
-  for (const clause of SURFACE_CLAUSES) {
-    results.push(await runClause(clause, SURFACE_CHECKS[clause], factory, options));
+  if (options.surface !== undefined)
+    for (const clause of SURFACE_CLAUSES.filter(wanted)) {
+      results.push(await runClause(clause, SURFACE_CHECKS[clause], factory, options));
+    }
+  if (options.surface?.startsWith("acp-") === true)
+    for (const clause of ACP_CLAUSES.filter(wanted)) {
+      results.push(await runClause(clause, ACP_CHECKS[clause], factory, options));
+    }
+  if (options.events !== true) return results;
+  for (const clause of EVENT_CLAUSES.filter(wanted)) {
+    const check = EVENT_CHECKS[clause];
+    results.push(
+      check === undefined
+        ? {
+            clause,
+            verdict: "not_built",
+            detail: `spec only, ${SPEC_ONLY_ISSUE}: ${NOT_BUILT[clause] ?? "not built"}`,
+          }
+        : await runClause(clause, check, factory, options),
+    );
   }
   return results;
 };
@@ -162,7 +195,7 @@ const isFactory = (value: unknown): value is DriverFactory => typeof value === "
 export const specFactory =
   (spec: FapSpec): DriverFactory =>
   (kit) =>
-    fapDriver(spec, kit);
+    spec.wire === "acp" ? acpDriver(spec, kit) : fapDriver(spec, kit);
 
 const specFolder = (file: string, dir: string): string => {
   mkdirSync(dir, { recursive: true });

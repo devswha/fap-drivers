@@ -11,6 +11,7 @@
       "accepted": [
         "harness",
         "prompt",
+        "content",
         "name",
         "alias",
         "cwd",
@@ -29,7 +30,13 @@
         "origin",
         "json_schema",
         "writes",
-        "checks"
+        "checks",
+        "requests",
+        "config",
+        "session",
+        "client",
+        "mcp_servers",
+        "system_prompt"
       ]
     }
   },
@@ -66,9 +73,11 @@
   "read/unknown": {
     "code": "invalid_arguments",
     "message": "Unknown parameter: surprise.",
+    "next_action": "Call thread_read({\"thread\":\"sample\",\"wait_ms\":1}).",
     "details": {
       "unknown": ["surprise"],
-      "accepted": ["thread", "all_scope", "cursor", "max_bytes", "wait_ms"]
+      "accepted": ["thread", "all_scope", "cursor", "max_bytes", "wait_ms", "limit", "view"],
+      "corrected_call": { "thread": "sample", "wait_ms": 1 }
     }
   },
   "read/null": {
@@ -91,16 +100,18 @@
         "thread",
         "all_scope",
         "message",
+        "content",
         "delivery",
         "expected_turn_id",
         "summary",
-        "idempotency_key"
+        "idempotency_key",
+        "mcp_values"
       ]
     }
   },
   "send/null": {
     "code": "invalid_arguments",
-    "message": "message must be a string."
+    "message": "Pass message or content."
   },
   "send/wrong": {
     "code": "invalid_arguments",
@@ -266,7 +277,15 @@
     "message": "Unknown parameter: surprise.",
     "details": {
       "unknown": ["surprise"],
-      "accepted": ["thread", "all_scope", "until_idle", "replay", "from_turn", "from_seq"]
+      "accepted": [
+        "thread",
+        "all_scope",
+        "until_idle",
+        "replay",
+        "from_turn",
+        "from_seq",
+        "vocabulary"
+      ]
     }
   },
   "events/null": {

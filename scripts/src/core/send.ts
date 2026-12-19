@@ -2,7 +2,9 @@ import type { Infer } from "../../vendor/surface/index.ts";
 import type { inputs } from "../ops/fields.ts";
 import type { Parsed } from "../ops/parse.ts";
 import { ownerAddress } from "./target.ts";
+import { readCeilings, requirePresetCeiling } from "./access.ts";
 import { requireCapability } from "../driver/capabilities.ts";
+import { requireContent, requiredPrompt, type Prompt } from "./content.ts";
 import type { Driver } from "../driver/contract.ts";
 import { threadSchema } from "./context.ts";
 import { requireSharedEnv, threadDriver } from "./drivers.ts";
@@ -10,6 +12,8 @@ import { bunBinary, handedEnv, handedNames, harnessBinary, type Settings } from 
 import { checkOf } from "./env-check.ts";
 import { isSystemError } from "./files.ts";
 import { checkHanded } from "./handed.ts";
+import { requireMcpValues } from "./mcp-send.ts";
+import { heldValueNames } from "./mcp-servers.ts";
 import {
   claimKey,
   addressedCall,
@@ -54,21 +58,8 @@ export {
   type SteerClock,
 } from "./receipts.ts";
 
-const MAX_MESSAGE_BYTES = 32_768;
-
 /** thread_send's input as its parser hands it over (`ops/fields.ts`). */
 export type SendParams = Parsed<Infer<typeof inputs.thread_send>>;
-
-export const checkMessage = (message: string): string => {
-  if (message.trim() === "") {
-    throw new Refusal("invalid_arguments", "message must be a non-empty string.");
-  }
-  const bytes = Buffer.byteLength(message);
-  if (bytes <= MAX_MESSAGE_BYTES) return message;
-  throw new Refusal("message_too_large", `The message is ${bytes} bytes; the limit is 32768.`, {
-    next_action: "Write the long part to a file and name the file in the message.",
-  });
-};
 
 // The binaries are resolved before the turn is queued, so a machine without the harness refuses
 // the message instead of keeping a turn nothing will run.
@@ -94,12 +85,11 @@ export const deliver = async (
   return receiptOf(settings, record, request.turn_id, delivery);
 };
 
-/** The clock a steer's deadline is read from; a test stands it just before or at the deadline. */
 const steer = async (
   settings: Settings,
   record: ThreadRecord,
   target: TurnId,
-  message: string,
+  prompt: Prompt,
   call: Call | undefined,
 ): Promise<{ readonly slot: TurnId; readonly sent: Sent }> => {
   const dir = threadPath(settings.stateDir, record.thread);
@@ -107,10 +97,10 @@ const steer = async (
     call === undefined
       ? {}
       : { idempotency_key: call.key, idempotency_fingerprint: fingerprint(call) };
-  const settled = steerDeadline();
+  const settled = steerDeadline(settings.steerClock);
   const check = checkOf(handedEnv(settings));
   const env = check === undefined ? {} : { env: check };
-  const { slot } = await openSteer(dir, { target, message, ...keyed, ...env });
+  const { slot } = await openSteer(dir, { target, ...prompt, ...keyed, ...env });
   // The runner seen working the target may have made its last queue scan before the steer
   // existed; a runner started now promotes it, and one still working loses this claim. A steer a
   // runner already settled needs none: starting one then would only write after its end.
@@ -128,7 +118,7 @@ const runningTurn = async (settings: Settings, record: ThreadRecord) =>
 // sender that died before indexing published under it. That thread is admitted by its id, whatever
 // the address names by now (a rename, the name taken by another thread).
 export const sendMessage = async (settings: Settings, params: SendParams): Promise<Sent> => {
-  const message = checkMessage(params.message);
+  const prompt = requiredPrompt(params.message, params.content);
   const call = addressedCall("thread_send", params);
   const owner = async () => {
     if (call === undefined) return undefined;
@@ -142,7 +132,7 @@ export const sendMessage = async (settings: Settings, params: SendParams): Promi
   // it opens and the runner it may start all name the same runner (process-identity.ts).
   return oneReading(() =>
     withOperation(settings, { keys: [call], thread }, (located) =>
-      sendOwned(settings, params, message, call, targeted(located).record),
+      sendOwned(settings, params, prompt, call, targeted(located).record),
     ),
   );
 };
@@ -153,7 +143,7 @@ const scopeOf = (params: SendParams) =>
 const sendOwned = async (
   settings: Settings,
   params: SendParams,
-  message: string,
+  prompt: Prompt,
   call: Call | undefined,
   admitted: ThreadRecord,
 ) => {
@@ -197,8 +187,20 @@ const sendOwned = async (
     }
     const driver = await threadDriver(record);
     // Checked before anything is published. A turn published after this check is the runner's
-    // to refuse (core/runner.ts), and its receipt says where.
+    // to refuse (core/runner.ts), and its receipt says where. A thread made before the host's
+    // preset ceiling was lowered runs no new turn above it.
+    requirePresetCeiling(await readCeilings(settings), {
+      preset: record.permission_preset,
+      extra_args: record.extra_args,
+      checks: record.checks,
+      env: handedNames(settings),
+    });
     await checkHanded(settings, record, driver);
+    await requireMcpValues(
+      settings,
+      record,
+      params.mcp_values === undefined ? undefined : heldValueNames(params.mcp_values),
+    );
     // A thread recorded before create checked its schema would spend every turn on the refusal.
     // Only a strict surface reads the stored schema here; one the system cannot read or whose
     // text is no JSON is not this check's to judge: the turn is queued and the runner settles it
@@ -210,8 +212,9 @@ const sendOwned = async (
       });
       requireStrictSchema(driver, stored, true);
     }
+    requireContent(driver, prompt);
     if (delivery === "steer") requireCapability(driver, { kind: "feature", feature: "steer" });
-    return await place(settings, { params, message, delivery, record, driver, call });
+    return await place(settings, { params, prompt, delivery, record, driver, call });
   } catch (error) {
     // A refused call made nothing, so the key goes back for a retry to use.
     if (call !== undefined && claim?.kind === "mine") await releaseKey(settings.stateDir, call);
@@ -221,7 +224,7 @@ const sendOwned = async (
 
 type Placing = {
   readonly params: SendParams;
-  readonly message: string;
+  readonly prompt: Prompt;
   readonly delivery: NonNullable<SendParams["delivery"]>;
   readonly record: ThreadRecord;
   readonly driver: Driver;
@@ -229,7 +232,7 @@ type Placing = {
 };
 
 const place = async (settings: Settings, placing: Placing): Promise<Sent> => {
-  const { params, message, delivery, record, driver, call } = placing;
+  const { params, prompt, delivery, record, driver, call } = placing;
   const running = await runningTurn(settings, record);
   const expected = params.expected_turn_id;
   if (expected !== undefined && running !== expected) {
@@ -242,7 +245,7 @@ const place = async (settings: Settings, placing: Placing): Promise<Sent> => {
   // ends before the harness took it does.
   const queue = async (): Promise<{ readonly slot: TurnId; readonly sent: Sent }> => {
     const receipt = await deliver(settings, record, driver, {
-      message,
+      ...prompt,
       model: record.model,
       ...(delivery === "steer" ? { delivery: "follow_up" } : {}),
       ...(params.summary === undefined ? {} : { summary: params.summary }),
@@ -256,7 +259,7 @@ const place = async (settings: Settings, placing: Placing): Promise<Sent> => {
   const steers =
     running !== undefined &&
     (delivery === "steer" || (delivery === "auto" && driver.capabilities.steer));
-  const placed = steers ? await steer(settings, record, running, message, call) : await queue();
+  const placed = steers ? await steer(settings, record, running, prompt, call) : await queue();
   if (call !== undefined) {
     return cached(placed.sent, () =>
       remember(settings.stateDir, call, { thread: record.thread, turn_id: placed.slot }),

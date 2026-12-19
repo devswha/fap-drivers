@@ -32,14 +32,14 @@ const { connect, harness, brief, REPORT_SCHEMA, parseReport, eventLine, LEVELS, 
 | `skill_roots` | `$OMO_HARNESS_SKILL_ROOTS` (path list), else omo's skill folders | Folders whose skills are handed over |
 | `memory_root` | `$OMO_HARNESS_MEMORY_ROOT`, else `~/.omo/memory/agents` | Where omo keeps per-project memory |
 | `home` | the user's home | |
-| `env` | `process.env` | The environment every child of this client starts with; a name set to `""` where this process has a value reaches the child as an empty value, other empty values are dropped |
+| `env` | `process.env` | The environment every child of this client starts with; a name set to `""` where this process has a value reaches the child as an empty value, other empty values are dropped. A handed value is hidden only as a whole (`<handed value>` in output, events, results and errors); a piece of a longer value, such as the token of `Bearer <token>`, is not. Hand a credential as its own bare value. Values under 8 characters are refused (`env_value_too_short`). `SKILL.md`'s Credentials section and issue #235 have the details |
 | `handed_env` | none | What a calling machine handed over; the device CLI sets it from `--envelope` so those values are compared and handed on as received |
 | `tools` | none | The eval cell's `tool` object; with it, `omo` threads are created and driven through your thread tools |
 | `pipes` | none | Pipe providers to other machines, asked first for each device; `references/link.md` section 5 |
 
 A client has the thread calls of section 4, `here`, `device(name)`, `devices()`, `threadPort()`, `settings` (the resolved options) and `close()`, which stops this client's calls under way and its subscriptions on every route and lets its caller's route choices go (`references/link.md` section 3): a pipe another client of the same caller still rides goes on, and a later call chooses its route again.
 
-It also has `call(op, params)`, which runs any call of section 11 by its name, and `subscribe(params)` and `watch_all(signal?)` (section 7). Beside `connect`, the module exports `op_list()`, every call with its `name`, `description`, input schema (`input`), `access`, `retry` and `internal`, from which the command line and the MCP server are built; and `host`, what this machine answers another machine with: `answer_call` (a call sent by `cli.ts call`, `forward` or `call-forwarded`), `events` and `poll` (a thread's events, as a stream or as short reads), `selector` (how such a stream names its thread), `identity` (the machine id and skill revision a health check reports) and `serve_link`, the far end of the pipe route, which `cli.ts link serve` runs. The faces read an answer they hold as unknown JSON and a flag of their command line with three more exports: `isRecord(value)` (an object that is not an array), `asText(value)` (a string, else `undefined`) and `option(args, name)` (the word after the flag `name`, else `undefined`).
+It also has `call(op, params)`, which runs any call of section 11 by its name, and `subscribe(params)` and `watch_all(signal?)` (section 7). Beside `connect`, the module exports `op_list()`, every call with its `name`, `description`, input schema (`input`), `access`, `retry` and `internal`, from which the command line and the MCP server are built; and `host`, what this machine answers another machine with: `answer_call` (a call sent by `cli.ts call`, `forward` or `call-forwarded`), `events` and `poll` (a thread's events, as a stream or as short reads), `selector` (how such a stream names its thread), `identity` (the machine id and skill revision a health check reports) and `serve_link`, the far end of the pipe route, which `cli.ts link serve` runs. The faces read an answer they hold as unknown JSON and a flag of their command line with three more exports: `isRecord(value)` (an object that is not an array), `asText(value)` (a string, else `undefined`) and `option(args, name)` (the word after the flag `name`, else `undefined`). The ACP agent face (section 11) takes the Agent Client Protocol from one more export, `acp`: `readFrames(stream)` (one JSON-RPC frame per line), `openConnection({ frames, write, serve, notified })` (a peer that answers requests under an `AbortSignal` that `$/cancel_request` fires, and sends its own), `ERRORS` and `RpcRefusal` (the codes ACP gives a meaning, and an error answered with one), `toAcp` and `toFap` (camelCase field names there, snake_case here, `_meta` and a tool's raw input and output left as they are), and `newUnfolding(version)` and `unfoldEvent(event, turn, unfolding)` (an event of the entity vocabulary as the `session/update` objects it goes out as on `v1` or `v2`).
 
 ## 2. Results and error codes
 
@@ -53,21 +53,23 @@ A call throws only for a corrupt state file or a bug. `events()` is the exceptio
 | Code | Meaning |
 |---|---|
 | `invalid_arguments` | A parameter is missing, mistyped or unknown; `thread_create` with `device` is refused here |
-| `not_found`, `ambiguous_target`, `scope_denied` | The `thread` value matched nothing, several threads, or another workspace's thread |
+| `not_found`, `ambiguous_target`, `scope_denied` | The `thread` value matched nothing, several threads, or another workspace's thread; or no machine has the device name (`details.reason: "device_unknown"`) |
 | `alias_taken`, `name_conflict` | A live thread already holds that alias or name |
 | `model_not_found`, `model_ambiguous`, `thinking_level_unsupported` | Model resolution failed |
-| `message_too_large` | A message over 32768 bytes |
+| `message_too_large` | A message whose text is over 32768 bytes, a content block over 5 MiB decoded, or content over 20 MiB in all |
 | `cursor_stale` | The cursor does not point into the transcript |
 | `idempotency_conflict` | The key was used before with other arguments |
 | `unsupported` | The harness lacks a preset, level, steer, fork, a model list or an event stream; or no `hc` or `ssh` to reach a machine |
 | `closed` | The thread is closing or archived |
 | `harness_unavailable` | The harness binary is not on that machine, or its model list failed |
-| `device_unavailable` | Another machine, or the relay, did not answer. The thread or pointer is kept |
+| `device_unavailable` | Another machine, or the relay, did not answer. The thread or pointer is kept. One that was never reached says in `details.last_seen` when it last answered this caller, `null` for never |
 | `expected_turn_mismatch` | `expected_turn_id` is not the running turn |
 | `driver_changed` | An external driver file changed or vanished since the thread was created |
 | `writes_held` | A live thread under the same state folder already writes a resource the create names in `writes`; `details` gives `held`, `holder` and `holders` (`{ thread, name, held }` each) |
+| `already_answered` | `request_answer` named a request that is already resolved; `details.outcome` says how |
+| `approval_unavailable` | `request_answer` named a request whose turn no runner holds any more, or the runner did not take the answer within 20 s |
 
-An `unsupported` refusal names the harness, the wanted value and the `supported` list in `details`.
+An `unsupported` refusal names the harness, the wanted value and the `supported` list in `details`; for a content block, `kind: "content"` and the block type.
 
 A call to another machine that fails on its way there says how far it got in `details.link` and why in `details.reason`; `references/link.md` section 6 lists each reason and what to do about it.
 
@@ -84,24 +86,30 @@ Section 11 lists every parameter of every call as the registry declares it. This
 | Parameter | Default | |
 |---|---|---|
 | `harness` | required | A harness id from `harnesses()` |
-| `prompt` | none | First message. Without it the thread waits for `thread_send` |
+| `prompt` | none | First message. Without it, or `content`, the thread waits for `thread_send` |
+| `content` | none | The first message as content blocks instead of `prompt` (see `thread_send`). The surface chosen is one that takes every block's type |
 | `name`, `alias` | `<harness>-<id tail>` | Unique among live threads |
 | `cwd` | the workspace | Relative paths resolve against the workspace. Must be a folder on that machine |
 | `model` | the driver's default | |
 | `reasoning` | the harness's | One of `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` the harness lists |
 | `permission_preset` | `full-access` | `full-access`, `auto`, `accept-edits`, `read-only`, as the harness lists |
-| `skills` | none | Handed-over skills the first turn must activate. Needs `prompt` |
+| `skills` | none | Handed-over skills the first turn must activate. Needs `prompt` or `content` |
 | `handover` | `"all"` | `"all"`, `"none"` or `{ include, exclude, roots }`; ignored by `native` harnesses |
 | `memory` | `"auto"` | `"auto"` or `{ dirs }` |
 | `parent` | `"auto"` | `"auto"` (the calling omo session), `"none"`, or `{ thread, session_file?, origin? }` |
 | `origin` | the caller | Who creates the thread (`references/fleet.md` section 1). Worked out from the caller's environment; a device create carries the calling machine's. Recorded once in `thread.json` |
-| `add_dirs` | none | Extra folders, resolved against `cwd` |
+| `add_dirs` | none | Extra folders, resolved against `cwd`. On the ACP wire they join the thread's root set (each resolved through its symlinks, as `fs` and `terminal` requests are), and every session open tells the agent that root set less `cwd` as `additionalDirectories`; a surface with `capabilities.add_dirs: false` refuses them `unsupported`, reason `add_dirs_unsupported` |
 | `extra_args` | none | Appended to the harness argv for a flag the driver does not model |
 | `json_schema` | none | Schema each turn's final answer must satisfy. On a `strict_schema` surface its root must be an object without `anyOf`, every object in it must set `additionalProperties: false` and list every property in `required`, and it may not use `allOf`, `not`, `dependentRequired`, `dependentSchemas`, `if`, `then` or `else`; otherwise create (and a send to a thread holding such a schema) is refused `invalid_arguments` with `details.path` and `details.needs`, and the schema is never rewritten |
 | `idempotency_key` | none | A repeated create with the same key returns the first thread |
 | `writes` | none | The resources only this thread writes: PR refs (`owner/repo#12`), branches, file paths. Compared as strings after trimming, dropping a leading `./` and trailing slashes; an empty one is refused `invalid_arguments`. Kept in `thread.json` and shown in the fleet row. While a live (running or idle) thread under the same state folder lists one of them, the create is refused `writes_held`; once that thread is closed the resource is free. Concurrent creates naming one resource are admitted one at a time through the writer ledger, so exactly one of them wins. A create on another machine is checked there, against that machine's threads; a create through thread tools is refused `unsupported` (`writes_unsupported`), since omo keeps that thread |
 | `fork_from` | none | A thread of the same harness; the new thread continues a copy of its conversation on the same surface. `unsupported` when that surface has no `fork` |
 | `surface` | the first usable | Run on this surface (an id from the row's `surfaces`); `unsupported` with every surface's reason when it cannot run here. Never changes afterwards |
+| `requests` | `"preset"` | Who answers a request the harness raises (a permission, a question): `"preset"` answers it at once by the approval table below; `{ answer_ms }` (1 to 3600000) waits that long for `request_answer` before the preset answers, ending it `timed_out`; `"wait"` has no fallback, so the request waits for `request_answer` or the turn's end. Kept in `thread.json`. Only a harness whose driver raises requests through the kit's peer asks; the others answer by the preset as before |
+| `session` | none | One of the agent's own sessions to continue as this thread (an ACP agent that loads or resumes sessions; any other surface is refused `unsupported`, reason `adopt_unsupported`; a session an open thread of the harness already holds is refused `invalid_arguments`, reason `session_held`). On ACP v1 it is loaded with `session/load`; on v2 it is resumed with `session/resume` and `replayFrom: { type: "start" }`. Saved as the thread's session; its first runner loads it, the history the agent replays reaches the event log as vocabulary 2 events ending with `replay_complete`, once. An agent that only resumes replays nothing, and `replay_complete` still closes the adoption. The history is told into the first turn, so a create without `prompt` writes nothing to the log until the first message; and a first runner that dies in the middle of the replay leaves part of the history, which the next runner, finding no `replay_complete`, replays whole again |
+| `client` | none | `{ name?, version?, capabilities? }`: the client creating the thread, as an ACP client describes itself. On the ACP wire the unstable display markers it lists (v1 `session.cursors`; v1 and v2 `session.promptSuggestions` and its kinds; v2 `session.commands` and `session.commands.skill`) are declared to the agent for this thread only, with its `_meta` at each path the host declares, those of what the host serves (`fs`, `terminal`, `auth`, `elicitation`) included; nothing else it lists is declared, and what the host serves depends on the thread's preset alone |
+| `mcp_servers` | none | `[{ type?: "stdio", name, command, args?, env? } | { type: "http" \| "sse", name, url, headers? }]`: MCP servers the agent connects to, sent in every session open (`session/new`, `session/load`, `session/resume`, `session/fork`). Each `env` and `headers` entry is `{ name, value }`. A transport the surface's `capabilities.mcp` does not list is refused `unsupported` (each surface's reason `mcp_unsupported`); every v1 agent takes stdio, v2 says so with `session.mcp.stdio`. A stdio `command` must be an absolute path and two servers may not share a `name` (`invalid_arguments`). Every `env` and header value is a secret: it is taken out of the arguments before anything reads them and handed to the runner the way a value of `connect({ env })` is, never written to disk (`thread.json` holds `{ "$handed": name }` in its place), never in the runner's environment and so never in any child, check or terminal the agent asks the host to run (a terminal gets the runner's environment: what `connect({ env })` handed, nothing else), and masked in every event, result and error, each whitespace-separated part of 8 characters or more too (the token of `Bearer <token>`). A value shorter than 8 characters, or with a whitespace-separated part shorter than that, could not be hidden on its own wherever it is repeated, so it is refused `invalid_arguments`, reason `secret_too_short_to_mask`, naming its `server` and `name` (8 is the same floor the masker holds every handed value to). The one exemption: a header value's first word, when it is an HTTP authentication scheme (`Basic`, `Bearer`, `Digest`, `DPoP`, `HOBA`, `Mutual`, `Negotiate`, `NTLM`, `PrivateToken`, `SCRAM-SHA-1`, `SCRAM-SHA-256`, `vapid`, `AWS4-HMAC-SHA256`, `Token`, `Bot`, `ApiKey`, `Key`, any case) and a credential follows it; an env value has none. The same check applies to every value `thread_send({ thread, mcp_values })` hands again. A runner started later has none of them: `thread_send` hands them again with `mcp_values`, or it is refused (below). Not taken by a create on another machine or through the caller's thread tools (`unsupported`, reason `mcp_unsupported`). A fork (`fork_from`) opens its copy with its own `mcp_servers`, `system_prompt` and `add_dirs` and inherits none of the source's: a fork that wants the source's servers names them again, with their values |
+| `system_prompt` | none | A text, or `{ text, mode? }` with `mode` `append` (the default) or `override`: instructions the agent combines with its own, sent in every session open as ACP's `systemPrompt`. A mode the surface's `capabilities.system_prompt` does not list is refused `unsupported` (reason `system_prompt_unsupported`). Kept in `thread.json` |
 | `checks` | none | `[{ id, command, cwd?, inputs?, artifacts?, timeout_ms? }]`: commands the runner runs after every turn of the thread (below). Kept in `thread.json`, each `cwd` resolved against the thread's. A repeated or empty `id`, an empty `command` or a `timeout_ms` outside 1 to 3600000 (default 600000) is `invalid_arguments`. A thread made through the caller's thread tools or on a `relay` harness has no runner of ours beside its files: `unsupported` with reason `checks_unsupported`. A device create carries them to the device, whose runner runs them |
 
 No `device`: call `device(name).thread_create`.
@@ -118,11 +126,13 @@ Answers one of three shapes:
 
 **Checks.** When a turn ends, whatever its status, the thread's runner (never the child) runs each check with `/bin/sh -c` in its `cwd` and writes `checks: [{ id, exit_code, input_hash, output_hash, artifact_hash, reused, ran_at, error? }]` into the turn's result, so `thread_read`'s `turn` shows them. `input_hash` covers the check's definition and the content on disk of every file its `inputs` name (a folder takes every file under it, a glob matches no dot file unless it names one, a missing path counts as missing), so an uncommitted edit changes it as much as a commit. `output_hash` covers the captured stdout and stderr; `artifact_hash` covers the files `artifacts` names after the run. A check whose `input_hash` and `artifact_hash` equal its last receipt's is not run again: that receipt comes back with `reused: true` and its own `ran_at`. A check that ran past its `timeout_ms` is killed with its process group and recorded `exit_code: 124` with `error: "timed_out: ..."`; one that could not start is `exit_code: 127` with `error: "not_started: ..."`; neither is ever reused. Receipts are observations beside the turn: a failing check never changes the turn's `status`.
 
-A thread view holds `thread`, `name`, `alias?`, `harness`, `surface?` (absent on threads created before surfaces), `status` (`running`, `idle`, `archived`), `cwd`, `model`, `reasoning?`, `permission_preset`, `parent_thread?`, `origin?`, `handed_skills`, `memory_dirs`, `session_id?`, `turns`, `queued`, `last_turn?`, `created_at`, `updated_at`.
+A thread view holds `thread`, `name`, `alias?`, `harness`, `surface?` (absent on threads created before surfaces), `status` (`running`, `idle`, `archived`), `cwd`, `model`, `reasoning?`, `permission_preset`, `requests?`, `parent_thread?`, `origin?`, `handed_skills`, `memory_dirs`, `session_id?`, `turns`, `queued`, `last_turn?`, `created_at`, `updated_at`.
 
-### `thread_send({ thread, message, delivery?, expected_turn_id?, summary?, idempotency_key?, all_scope? })`
+### `thread_send({ thread, message?, content?, delivery?, expected_turn_id?, summary?, idempotency_key?, mcp_values?, all_scope? })`
 
 Starts a turn on an idle thread. On a thread whose turn is running, `delivery` decides: `auto` (the default) steers the running turn where the harness lists `steer: true` and queues the message as its own turn behind it otherwise, `follow_up` always queues it with its own `turn_id`, and `steer` steers.
+
+A thread created with `mcp_servers` holding `env` or header values: a send that a runner already holding them serves runs as any other; otherwise the send must hand them again as `mcp_values: [{ server, name, value }]` (the server's `name` and the pair's `name`, as given at create), or it is refused `unsupported`, reason `env_not_applied`, naming each missing `server/name`, before anything is queued. A value naming no server pair of the thread is `invalid_arguments` (reason `mcp_value_unknown`). The values are kept and masked as at create. A runner holds them only while it works the thread: once the thread is idle, the next send hands them again. A forwarded send to another machine does not carry them.
 
 - `steer` on a harness without steer: `unsupported`, `next_action` says to send `follow_up` or interrupt first.
 - `steer` with no running turn: queued as a follow-up.
@@ -132,14 +142,30 @@ Starts a turn on an idle thread. On a thread whose turn is running, `delivery` d
 
 Otherwise the answer is a receipt (section 6).
 
+**Content blocks.** `content` sends the message as a list of blocks instead of `message`; a call passes one of the two. A block is one of:
+
+| `type` | Fields |
+|---|---|
+| `text` | `text` |
+| `image` | `data` (base64), `mime_type`, `uri?` |
+| `audio` | `data` (base64), `mime_type` |
+| `resource_link` | `uri`, `name`, `mime_type?`, `size?`, `title?`, `description?` |
+| `resource` | `resource`: `{ uri, mime_type?, text }` or `{ uri, mime_type?, blob }` (base64) |
+
+Every block may carry `annotations` and `_meta`, kept as given; a block of another `type` is kept whole. Every surface takes `text` and `resource_link`; any other type only a surface whose `capabilities.content` lists it, and an extension block, whose `type` begins with `_` (ACP reserves those for an implementation's own blocks), also a surface that lists `other` (`acp-v2`), which hands it over as written and leaves its check to the agent: a refusal by the agent ends the turn `error`, naming the extension types the prompt held; the call is otherwise `unsupported` before anything is queued. A harness that reads only text gets the text blocks and the links' `uri`s, apart, as its message. A block is at most 5 MiB decoded and the content 20 MiB in all; over that the call is `message_too_large` with `details.index`, `bytes` and `limit`: put the file on the thread's machine and send a `resource_link` naming it. The text the blocks give keeps the 32768-byte message limit.
+
 `idempotency_key` makes a retry safe: a send repeated with the same key and the same arguments, after the first one returned or its process died, answers the first send's turn; with other arguments it is `idempotency_conflict`. Two sends with one key in flight at the same moment are not merged, so retry only after the first call has ended.
 
-### `thread_read({ thread, cursor?, max_bytes?, wait_ms?, all_scope? })`
+### `thread_read({ thread, cursor?, max_bytes?, wait_ms?, all_scope?, limit?, view? })`
 
-Answers `{ thread, items, truncated, next_cursor?, turn?, wait? }`.
+Answers `{ state, thread, items, has_more, truncated, next_cursor?, turn?, wait?, requests }`, as omo's thread contract reads (`state` is the thread's `running`, `idle` or `archived`).
 
-- `items`: transcript entries `{ seq, turn_id, role: "user" | "assistant" | "tool", content, name? }`, the newest that fit `max_bytes` (default 131072, at most 1048576). `next_cursor` pages toward older ones.
-- `turn`: the newest turn: `turn_id`, `status`, `result_path`, `events_path`, `summary?`, `response?`, `error?`, `structured_output?`, `structured_error?`, `usage?`, `cost_usd?`, `duration_seconds?`, `failures?`, `checks?` (the runner's check receipts, `thread_create` above). A device turn has `remote_result_path` and `remote_events_path` instead of the two paths.
+- `requests`: the requests the harness waits on, oldest first: `{ request_id, turn_id, at, request_kind, approval_kind?, title, description?, subject?, options?, schema?, url?, blocking, deadline?, fallback? }`. Each option is `{ option_id, name, option_kind }`; answer one with `request_answer`. A device from before requests answers `[]`.
+
+- `items`: transcript entries `{ seq, turn_id, role: "user" | "assistant" | "tool", content, name?, text }`, the newest `limit` (1 to 200, default 60) that fit `max_bytes` (default 131072, at most 1048576). `has_more` says older ones stay unread, and `next_cursor` pages toward them; `truncated` is kept equal to `has_more`.
+- `view`: `messages` (default) gives a tool item one line naming the tool as its `text`; `full` keeps it whole.
+- A name no call declares is refused as `invalid_arguments` with `details.corrected_call`, the call with the name omo's contract spells it by (`max_items` becomes `limit`).
+- `turn`: the newest turn: `turn_id`, `status`, `result_path`, `events_path`, `summary?`, `response?`, `error?`, `error_kind?` (what kind of failure an `error` turn was where the host knows, such as `acp_version_changed`), `structured_output?`, `structured_error?`, `usage?`, `cost_usd?`, `duration_seconds?`, `failures?`, `checks?` (the runner's check receipts, `thread_create` above). A device turn has `remote_result_path` and `remote_events_path` instead of the two paths.
 - `wait_ms` (1 to 600000): first waits for the thread's turns to end, then reads; `wait: { waited_ms, ended }`. On a device reached over the per-call route the wait is split into calls of at most 45 s; on the pipe route it is one call.
 
 A turn's status is `queued`, `running`, `success`, `error`, `canceled`, `interrupted` or `lost` (its runner died and the turn could not be recovered). `usage` is `{ input_tokens, output_tokens, thinking_tokens, cache_read_tokens, cache_write_tokens?, total_tokens }`.
@@ -155,10 +181,18 @@ A tools `omo` thread answers `{ transport: "tools", device, thread, address, ite
 | `thread_list({ state?, all_scope? })` | `{ threads, scope }`; `state` defaults to `["running", "idle"]`. Top level: this machine's threads, then device rows `{ thread, device, name, harness, pointer?, state?, last_seen?, status?, stale?, reason?, view? }`. A tools pointer saved before receivers were recorded lists at its stored placement; one whose thread is not a whole ID lists by its pointer ID with `reason: "not_a_whole_id"`, the refusal a qualified call to it gets. One such row never fails the list |
 | `thread_interrupt({ thread, turn_id? })` | Only stops a running turn. A queued or finished ID leaves all turns alone. The omo CLI can stop only a session: with a matching local turn ID it sends nothing and returns `interrupted: false, reason: "session_only"`. Omit the ID only if you intend to stop whichever turn is running. An unconfirmed stop returns `delivery_unknown`. |
 | `thread_retract({ thread, turn_id, idempotency_key? })` | `{ thread, turn_id, retracted, reason, status }`. Withdraws a queued turn (a `follow_up` that has not started): it never runs, `reason: "retracted"`, `status: "canceled"`. A turn that already started or ended answers `retracted: false, reason: "too_late"` with its status. A runner and a retract take a queued turn by the same claim, so exactly one of them gets it. A turn the thread does not have is `not_found`; a steer is `invalid_arguments`. A device thread is retracted on its machine; an omo thread of the thread tools answers `unsupported` with reason `retract_unsupported`, before anything is asked |
+| `request_answer({ thread, request_id, option_id?, answer?, comment?, all_scope? })` | `{ thread, request_id, outcome: "answered" }`. Answers a pending request of the running turn: `option_id` for a request with options, `answer` (any JSON) for one without; `comment` is handed over beside it. The runner takes the first valid answer, which the harness reads; a later one is `already_answered`, one naming no option of the request is `invalid_arguments`, an unknown `request_id` is `not_found`, and a request whose turn no runner holds is `approval_unavailable`. An option whose `option_kind` starts with `allow` is `scope_denied` (reason `preset_ceiling`) unless this host's `preset_ceiling` allows the request's `approval_kind`; a decline, and the answer to a `question`, always pass. A device thread is answered on its machine; an omo thread of the thread tools answers `unsupported` with reason `requests_unsupported` |
+| `entity_cancel({ thread, entity, entity_id, all_scope? })` | `{ thread, entity, entity_id, cancelled: true }`. Stops one `tool_call` or `terminal` of the running turn, which goes on. On the ACP wire the runner sends `tool_call/cancel` or `terminal/cancel` for an entity the agent marked `capabilities.cancel`; one it did not mark is `unsupported` (reason `entity_uncancellable`), one it never named `not_found` (`entity_unknown`), and a thread with no running turn `not_found` (`no_running_turn`). An omo thread of the thread tools answers `unsupported` with reason `entities_unsupported` |
 | `thread_close({ thread, force?, graceful?, wait_ms? })` | `{ thread, closed, reason, canceled_turns? }`; `reason` is `closed`, `already_closed` or `turn_running`. `force` stops and drops open turns; `graceful` waits up to `wait_ms` (default 30000) first. Removes the handover folder and context text, keeps the transcript |
 | `thread_rename({ thread, name?, alias? })` | `{ thread }` |
 | `thread_set_model({ thread, model, provider? })` | `{ thread }`; `provider` joins as `provider/model` |
 | `thread_set_reasoning({ thread, level, scope? })` | `{ thread }`; `scope: "turn"` is refused |
+| `thread_config_get({ thread, all_scope? })` | `{ thread, options, held }`: the agent's own config options as its newest `config` event reported them (an ACP agent reports them when its session opens and whenever one changes), each `{ id, name, category?, type, current_value, options? }`, with the values the thread holds in `held`: every new agent process is handed them when its session opens, whether or not the agent already reports holding them. A thread whose agent reported none is refused `unsupported`, reason `config_unknown` |
+| `thread_config_set({ thread, config_id, value, all_scope? })` | The same answer. `value` is one of the option's value ids, or `true`/`false` for a boolean option; anything else is refused `invalid_arguments`. Stored on the thread (`held`) and applied from the next turn, as a model change is, and by every agent process after it; `options` shows what the agent last reported holding. Setting a value the agent already holds keeps it held, so an agent that opens a fresh session per process is handed it too. A value the agent refuses is not applied: that turn carries a `notice` and runs, and the value stays held and is tried again at each new runner until it is set anew. Nothing releases a held value back to the agent's own choice: once set, the thread hands it to every later agent process, also after the agent changed that option itself in a session; an agent with modes and no `mode` option takes `mode` as its mode. `thread_create({ config })` gives the values to start with |
+| `sessions({ harness, cwd?, cursor? })` | `{ harness, surface, sessions: [{ session_id, cwd, title?, updated_at?, _meta? }], next_cursor? }`: the agent's own sessions in `cwd` (default: the workspace) on that machine, a page at a time, from the first usable surface that lists them. `unsupported` when the agent does not advertise a list |
+| `session_delete({ harness, session_id })` | Needs `full` access: it removes a session the agent kept, whoever made it, and cannot be undone. `{ harness, surface, session_id, deleted: true }`; `unsupported` when the agent does not advertise deletion |
+| `account_login({ harness, method_id? })` | Signs the harness in on that machine by one of its sign-in methods (`harnesses()` lists them under a surface's `acp.auth_methods`; default the first). A method the agent runs answers `{ harness, surface, method_type: "agent", method_id, signed_in: true }`. A method a person runs in a terminal runs nothing and answers `{ method_type: "terminal", method_id, argv, env, flagged? }`, `flagged` naming each environment name the host knows to change program lookup or loading (a name not flagged is not thereby safe). A turn whose agent wants a sign-in ends `error` with `error_kind: "auth_required"` |
+| `account_logout({ harness })` | `{ harness, surface, signed_out: true }`; `unsupported` when the agent does not advertise a sign-out |
 | `models({ harness, refresh? })` | `{ harness, default?, models: [{ id, label }] }`, read from the first usable surface that can list models. A harness with none answers `unsupported` with reason `models_unlisted` and takes any name |
 | `events({ thread, replay?, until_idle?, from_turn?, from_seq?, all_scope?, signal? })` | An async iterator of events (section 7). `signal`, an `AbortSignal`, is the consumer's and no parameter of the call: when it fires the stream ends, and a `next()` still waiting resolves done, which `return()` on the iterator cannot do while that `next()` waits |
 
@@ -171,19 +205,27 @@ A tools `omo` thread answers `{ transport: "tools", device, thread, address, ite
 | `harness.fleet({ machines?, include_archived?, timeout_ms? })` | A `FleetSnapshot` of every reachable machine: `{ as_of, machines, nodes, roots, external }`. A machine that fails or does not answer within `timeout_ms` (default 20000) is a row `unreachable` with its error. See `references/fleet.md` |
 | `harness.fleet_events(params)` | An async iterator of `FleetEvent`s: a snapshot first, then `upsert`, `remove`, `machine`, and `resync` for a consumer that fell behind |
 | `device(name).call("fleet_local", { include_archived? })` | `{ machine, as_of, nodes, skill_head?, error? }`: that machine's own threads as fleet rows, every workspace. `fleet_local` is internal, so no client has a method for it |
-| `device(name).harnesses({ account? })` | `{ device, harnesses, rejected, reach_error?, relay_error? }`. A row: `id`, `label`, `origin` (`builtin` or `external`), `capabilities`, `default_model?`, `binary`, `version`, `available`, `route` (`local`, `reach`, `relay`), `surfaces` and, with `account: true`, `account`. `surfaces` lists, in the order a create tries them, `{ id, label, available, reason?, next_action?, capabilities, binary?, version? }`; the row's `capabilities`, `available`, `binary` and `version` are those of the first available one. `account` is `{ signed_in, kind?, detail? }` from that surface, read without a turn, and absent when it cannot tell. `rejected` lists driver files that failed to load, `{ path, reason }` |
+| `device(name).harnesses({ account?, refresh? })` | `{ device, harnesses, rejected, reach_error?, relay_error? }`. A row: `id`, `label`, `origin` (`builtin` or `external`), `capabilities`, `default_model?`, `binary`, `version`, `available`, `route` (`local`, `reach`, `relay`), `surfaces` and, with `account: true`, `account` (`{ signed_in, kind?, detail? }`, read without a turn from the first available surface whose `capabilities.account` is true; an ACP agent is asked `auth/status` only when it advertises `auth.status`, and only its state is answered (`authenticated` and `not_required` are signed in, `not_required` with `kind: "not_required"`; any state ACP does not name is `signed_in: false` with a `detail`), never its account list; a surface that cannot read it gives no `account`). `surfaces` lists, in the order a create tries them, `{ id, label, available, reason?, next_action?, capabilities, binary?, version?, acp? }`; a surface that asks its agent what it offers (an ACP agent, `references/fap.md` section 4c) reports those capabilities, keeps the answer per binary until `refresh: true`, and for ACP adds `acp`: `{ version, granted, surface_version, agent?, auth_methods, initialize }`, `granted` naming each FAP capability the wire maps (`src/wire/acp/capabilities.ts`) and whether the agent grants it; the row's `capabilities`, `available`, `binary` and `version` are those of the first available one. `account` is `{ signed_in, kind?, detail? }` from that surface, read without a turn, and absent when it cannot tell. `rejected` lists driver files that failed to load, `{ path, reason }` |
 | `device(name).install({ ref? })` | `{ device, ok, head?, bun, shipped?, repository_unreachable?, detail? }`. Clones the skill to `~/.omo-harness-skill-src`, checks out `ref` (default `origin/main`) and links `~/.agents/skills/omo-harness`. Stops when that path is a plain folder (exit 3). It rides the route the Link takes there (`references/link.md` section 4): over a pipe from `links.json` or `connect({ pipes })` the skill there installs itself, else one command over herdr-core or ssh. When that machine's git cannot reach GitHub, the caller fetches its own checkout (when it can), resolves `ref` there and ships that commit as a git bundle over the same route; `shipped` names it, and the far side refuses any other HEAD. `repository_unreachable: true` says that machine's git could not reach GitHub and nothing was shipped. A reach whose own words prove it never started the install (a machine herdr-core does not know, an ssh session that never opened) answers `device_unavailable`, `details.via` naming the reach. `bun` says whether bun is on that machine's PATH, however the install ends |
 | `harness.threadPort()` | `{ list, read, send }` in the shape omo's relay helpers (`sendToThreads`, `readThreads`) take; rows are `{ thread, name, machine? }` |
 
 `hello` is the handshake a caller's Link asks before it sends calls to another machine:
 
 ```ts
-{ kind: "ok", link: 1, ops, access: "full", preset_ceiling: "full-access", host_id, skill_head? }
+{ kind: "ok", link: 1, ops, access, preset_ceiling, host_id, vocabularies, skill_head? }
 ```
 
-`ops` names every call the skill there answers, `host_id` is the id that machine keeps in `<state_dir>/host.json`, and `skill_head` is the commit its skill is checked out at. No face offers the call: `echo '{}' | bun cli.ts call hello` prints this machine's answer, and `harness.device(name).call("hello", {})` asks another machine's. A skill from before the handshake answers it with `unsupported` and `next_action: device("<name>").install()`.
+`access` and `preset_ceiling` are the machine's ceilings, which its owner sets in `~/.config/omo-harness/access.json` (another path through `OMO_HARNESS_ACCESS_CONFIG`, a name no caller hands over):
 
-A `capabilities` object: `steer`, `resume`, `fork` (booleans), `structured_output` (`native`, `prompted`), `usage` (`tokens`, `tokens+cost`, `none`), `presets`, `reasoning`, `handover` (`native`, `skill-dir`, `index`), `models` (`listed`, `free`), `placement` (`local`, `relay`), `message_on_argv: true` where the message is visible in the process list, `strict_schema: true` where `json_schema` is enforced as strict structured output (codex's `app-server`, `app-server-own` and `exec`), `tool_calls_unreported: true` where the harness reports no tool calls and its turns carry no `failures` (every `terminal` surface), `account: true` where the sign-in is readable without a turn, and `live_reconfigure: true` where a model or reasoning change reaches the running conversation at its next turn.
+```json
+{ "access": "operate", "preset_ceiling": "auto" }
+```
+
+`access` is `read`, `operate` or `full`: a call whose access level (section 11) is above it is refused with `scope_denied`, `details.reason: "access_ceiling"`, naming `op`, the `access` it needs and the `ceiling`. `preset_ceiling` is the most permissive preset a thread there may run with, from `full-access` down through `auto` and `accept-edits` to `read-only`: a create naming a preset above it, or naming `extra_args` or `checks` while it is below `full-access` (either could run above the preset), is refused with `scope_denied` and `details.reason: "preset_ceiling"`, naming the `field`, the `preset`, the `ceiling` and the presets `allowed`. A create that names no preset gets the harness's default kept under the ceiling (`full-access` when the harness lists it and the ceiling allows it, else the first preset it lists under the ceiling), and a send to a thread made above a ceiling lowered since is refused the same way. Either field left out stays at the top; with no file the machine answers everything, as before. A file that cannot be read or parsed counts as `read` and `read-only`, and its refusals carry `details.config_problem`. The file is read on every call, so a change applies to the next one. The check runs where every face dispatches a call, so the SDK, `cli.ts`, the MCP server and `link serve` refuse alike. A caller checks another machine's ceilings from its last `hello` before it sends a call there, and refuses with the same codes, `details.device` and a message ending `Nothing was sent.`; such a refusal, like the machine's own, changed nothing.
+
+`vocabularies` lists the event vocabularies its `events` serves (`[1, 2]`, section 7); a host that does not report it serves only vocabulary 1. `ops` names every call the skill there answers, `host_id` is the id that machine keeps in `<state_dir>/host.json`, and `skill_head` is the commit its skill is checked out at. No face offers the call: `echo '{}' | bun cli.ts call hello` prints this machine's answer, and `harness.device(name).call("hello", {})` asks another machine's. A skill from before the handshake answers it with `unsupported` and `next_action: device("<name>").install()`.
+
+A `capabilities` object: `steer`, `resume`, `fork` (booleans), `structured_output` (`native`, `prompted`), `usage` (`tokens`, `tokens+cost`, `none`), `presets`, `reasoning`, `handover` (`native`, `skill-dir`, `index`), `models` (`listed`, `free`), `placement` (`local`, `relay`), `message_on_argv: true` where the message is visible in the process list, `strict_schema: true` where `json_schema` is enforced as strict structured output (codex's `app-server`, `app-server-own` and `exec`), `tool_calls_unreported: true` where the harness reports no tool calls and its turns carry no `failures` (every `terminal` surface), `account: true` where the sign-in is readable without a turn (on ACP, an agent that advertises `auth.status`; a sign-out it announces with `auth/status_update` during a turn is a `notice` naming `account_login`), `mcp` (the MCP transports a thread may hand the agent: `stdio`, `http`, `sse`; absent means none), `system_prompt` (the `system_prompt` modes it takes: `append`, `override`; absent means none), `add_dirs: false` where the agent cannot be told the thread's `add_dirs` (a create naming any is refused `unsupported`, reason `add_dirs_unsupported`), `live_reconfigure: true` where a model or reasoning change reaches the running conversation at its next turn, and `content` listing the content block types the surface takes beyond `text` and `resource_link` (`image`, `audio`, `resource`), absent where it takes none.
 
 ## 6. Receipts
 
@@ -212,6 +254,8 @@ Tools (`omo` with `connect({ tools })`):
 
 ## 7. Events
 
+
+`references/fap-events.md` describes vocabulary 2, the entity vocabulary, kind by kind, with its rules, the mapping from each harness and the conformance clauses E01 to E27.
 `events()` yields stored events whole, each with `seq`, `turn_id` and `at`:
 
 | kind | Fields |
@@ -223,9 +267,33 @@ Tools (`omo` with `connect({ tools })`):
 | `turn_ended` | `status`, `response`, `error?` |
 | `idle` | none; only with `until_idle`, once no runner holds the thread |
 
-A runner has no human to ask: every approval or question a harness raises (`command`, `file_change`, `permission`, `question`, `other`) is answered by the thread's preset and logged as a `notice` such as `declined command (read-only)`. `full-access` allows every kind but `question`, `accept-edits` allows `file_change`, `auto` and `read-only` decline. `thinking`, `usage` and `notice` events stay in `events.ndjson` and are not yielded. Without `replay`, `from_turn` or `from_seq`, a stream skips turns that had already ended. `eventLine(event)` renders the one-line form `watch` prints. While a stream waits for a thread's next change it counts in that thread's fleet row (`watched`); a process that stops on a signal can `await release_watches()` (exported beside `connect`) before it exits, so its streams stop counting at once instead of at the next fleet read. Tools `omo` threads refuse `events()` with `unsupported`.
+A runner has no human to ask: every approval or question a harness raises (`command`, `file_change`, `permission`, `question`, `other`) is answered by the thread's preset and logged as a `notice` such as `declined command (read-only)`. `full-access` allows every kind but `question`, `accept-edits` allows `file_change`, `auto` and `read-only` decline. A harness whose driver raises requests through the kit's peer also records each as a `request` and a `request_resolved` event of vocabulary 2 (`outcome` `auto` with `by: { actor: "preset", preset }` when the preset answered, `answered` with the caller's `by`, `timed_out` when an `answer_ms` window closed, `cancelled` when the turn was interrupted or ended), and with `requests: "wait"` or `{ answer_ms }` waits for `request_answer` first. `thinking`, `usage` and `notice` events stay in `events.ndjson` and are not yielded. Without `replay`, `from_turn` or `from_seq`, a stream skips turns that had already ended. `eventLine(event)` renders the one-line form `watch` prints. While a stream waits for a thread's next change it counts in that thread's fleet row (`watched`); a process that stops on a signal can `await release_watches()` (exported beside `connect`) before it exits, so its streams stop counting at once instead of at the next fleet read. Tools `omo` threads refuse `events()` with `unsupported`.
 
-`subscribe({ thread, replay?, until_idle?, from_turn?, from_seq?, all_scope? })` follows a thread of this machine through its Link: its first value is `{ kind: "cursor", seq }`, the `seq` the events after it start after, so a caller that loses the stream can resume with `from_seq: seq + 1` and miss nothing.
+### The entity vocabulary
+
+`events({ ..., vocabulary: 2 })` yields event vocabulary 2 instead: `turn_started`, `steered` and `turn_ended` as above, and in place of `assistant` and `tool` the entity events below, each with `seq`, `turn_id`, `at` and `v: 2`. Without `vocabulary`, or with `1`, the stream is the one above, unchanged. An entity is keyed by its kind and its id: an upsert patches the fields it carries, and a `_chunk` appends its `content` (or `data`) to the entity's accumulating field. Fields are snake_case, and any event may carry `_meta`, passed on unchanged. `cli.ts watch <thread> --vocabulary 2` prints them.
+
+| kind | Id | Fields |
+|---|---|---|
+| `message`, `message_chunk` | `message_id` | `role` (`user`, `assistant`, `thought`, `system`); `content`: blocks (upsert) or one block (chunk); `name?` |
+| `peer_message`, `peer_message_chunk` | `message_id` | Traffic with another thread: `sender?`, `recipient?`, `sender_message_id?`, `recipient_message_id?`, `content` |
+| `tool_call`, `tool_call_chunk` | `tool_call_id` | `name?`, `title?`, `tool_kind?`, `status?` (`pending`, `in_progress`, `paused`, `completed`, `failed`, `cancelled`, or one the agent added, `_`-prefixed), `agent_status?` (the agent's status exactly as sent, when it is none of the six), `content?` (`content`, `diff`, `terminal` or `thread` items), `locations?`, `raw_input?`, `raw_output?`, `parent_tool_call_id?`, `capabilities?` |
+| `terminal`, `terminal_chunk` | `terminal_id` | `command?`, `cwd?`, `output?`, `exit_status?`, `size?`, `truncated?`, `capabilities?`; a chunk's `data` is base64 bytes |
+| `plan`, `plan_removed` | `plan_id` | `entries` (`{ content, status, priority?, group? }`) or `markdown` and `path?`, the whole plan; `plan_meta?`, the plan's own `_meta` |
+| `compaction`, `compaction_chunk` | `compaction_id` | `status?`, `summary?`, `error?`, `tokens_before?`, `tokens_after?`, `trigger?`, `reason?` |
+| `subagent` | `thread` | `title?`, `description?`, `state?`, `cwd?`, `harness?`, `device?` |
+| `request`, `request_resolved` | `request_id` | A permission request or an elicitation (outcomes `answered`, `declined`, `cancelled`, `timed_out`, `auto`): `request_kind`, `approval_kind?`, `title`, `description?`, `subject?`, `options?`, `schema?`, `url?`, `blocking`, `deadline?`, `fallback?`; resolved with `outcome`, `answer?`, `by?` |
+| `state` | none | `state` (`running`, `idle`, `requires_action`, `unknown`), `stop_reason?`, `background?` |
+| `info` | none | `name?`, `title?`, `cwd?`, `model?`, `reasoning?`, `preset?`, `updated_at?` |
+| `usage` | none | `input_tokens`, `output_tokens`, `thinking_tokens`, `cache_read_tokens`, `cache_write_tokens?`, `total_tokens`, `context_used?`, `context_size?`, `cost?` (`{ amount, currency, _meta? }`) |
+| `notice` | none | `severity` (`info`, `warning`, `error`), `title`, `description?` |
+| `config`, `commands` | none | The whole current set: `options`, `commands` |
+| `replay_complete` | none | The end of a replay |
+| `other` | none | Kept whole: `update`, an agent's update the host has no kind for, or `event`, a stored kind a newer host wrote |
+
+Every driver's thread has both vocabularies: the writer of the log turns `assistant` text into `message_chunk` events, `thinking` into thought chunks, each tool call into one `tool_call` entity, and `usage` and `notice` into theirs, and a driver that speaks the entity vocabulary gets today's events derived from it.
+
+`subscribe({ thread, replay?, until_idle?, from_turn?, from_seq?, vocabulary?, all_scope? })` follows a thread of this machine through its Link: its first value is `{ kind: "cursor", seq }`, the `seq` the events after it start after, so a caller that loses the stream can resume with `from_seq: seq + 1` and miss nothing.
 
 `watch_all(signal?)` yields `{ name, event }` for every thread of the state folder and every open device thread this machine created, until `signal` aborts; `cli.ts watch --all` prints it. A device subscription that drops after its start came back goes on from the last `seq` it yielded, on every route, and prints nothing. One cut before its start came back ends with `cursor_unknown` and yields `{ name, notice }`, because its redial begins where the thread stands then and events in between may be missing; a reach this machine could not start at all, such as an `ssh` that fails with `ENOENT`, yields a notice too. Either is dialled again on the next change.
 
@@ -268,6 +336,7 @@ A runner has no human to ask: every approval or question a harness raises (`comm
 | `OMO_HARNESS_SKILL_ROOTS` | Skill folders, a path list |
 | `OMO_HARNESS_MEMORY_ROOT` | Memory root |
 | `OMO_HARNESS_DRIVERS` | Extra driver folders, a path list, after `~/.config/omo-harness/drivers` |
+| `OMO_HARNESS_ACCESS_CONFIG` | The machine's ceilings file, in place of `~/.config/omo-harness/access.json` (section 5, `hello`) |
 | `OMO_HARNESS_TRANSPORT` | `hc` or `ssh`, to force the reach |
 | `OMO_HARNESS_KILL_AFTER_MS` | How long an interrupted turn may take before its process group is killed (default 10000) |
 | `OMO_HARNESS_RELAY_POLL_MS` | How often an `omo` turn polls the relay (default 3000) |
@@ -301,7 +370,24 @@ Each call is declared once, as an op under `scripts/src/ops/`. The SDK, the comm
 
 The command line and the MCP server run a call on another machine as `harness.device(name)` does. `cli.ts thread <verb>`, `install`, `harnesses` and `models` take `--device <name>`, and every MCP tool takes an optional `device` argument beside the call's own, except `devices` and `fleet`, which answer for every machine at once. `cli.ts thread <verb>` prints a refusal from that machine, such as `device_unavailable` for one that does not answer, as `error: <code>: <message>` and exits 1, and an MCP tool returns it with `isError: true`. `device` belongs to the faces and is no parameter of the call, so the table below does not list it; a thread named `<device>/<thread>` reaches its machine without it.
 
-A call's first row gives its access level and its retry class. The access level (`read`, `operate`, `full`) is declared on every call, `hello` reports the link's own (`full`), and nothing enforces either yet. A `read` call changes nothing, so the pipe route sends it once more on a fresh pipe when its answer was lost; a `write` call is never sent twice, and on the pipe route its lost answer is `delivery_unknown` (`references/link.md` section 6). `(internal)` marks a call that no face offers (`cli.ts thread`, `cli.ts mcp`) and no client has a method for: the Link asks `hello`, another machine asks `thread_receipt`, and `fleet()` reads `fleet_local`. `call(op, params)` still runs each of them by name.
+`cli.ts acp --harness <id> [--surface <id>] [--device <name>] [--preset <preset>] [--keep-running]` is an ACP agent on stdin and stdout, for an editor started with that command. A session is a thread of that harness, on this machine or on `<name>`, and a session id is a bare thread id: a thread's name, a `<device>/` address or a thread of another harness is refused (`-32602`, or `-32002` for another harness's thread) before the host is asked anything. `initialize` answers v1 or v2, the highest at or below the version asked (`-32022` naming both below 1), with the harness's capabilities: for a surface on the ACP wire whose probe spoke that version, the agent's own capability objects and `_meta` at the same paths.
+
+| The editor sends | The face calls | Note |
+|---|---|---|
+| `session/new` | `thread_create` with `requests: "wait"` and the editor's `client` block | The agent is declared that client's display markers and `_meta`. On v1 the presets come back as `modes`. `--preset` is the preset of the sessions the face creates, not a ceiling on the threads it loads. MCP servers and a system prompt are refused `-32602` until the host takes them |
+| `session/load` (v1), `session/resume` | `thread_read`, `events({ vocabulary: 2, replay })` | A load, and a v2 resume with `replayFrom: { type: "start" }`, replay the ended turns' log first, prompts included; a turn still open is then followed live. On v2 the replay ends with `replay_complete` |
+| `session/list` | `thread_list` | The harness's threads in a folder, a page at a time |
+| `session/prompt` | `thread_send` with the editor's blocks as `content` | On v1 the reply waits for the turn and names its stop reason (the agent's own when it gave one); on v2 it names the user message and a `state_update` ends the turn |
+| `session/cancel` | `thread_interrupt` | |
+| `session/close` | `thread_interrupt` | The thread stays idle and resumable |
+| `session/delete` | `thread_close`, then `session_delete` where the harness can | Archives the thread and deletes the agent's own session behind it, which cannot be undone |
+| `session/set_mode` (v1), `session/set_config_option` | `thread_config_set` | Applied at the next turn |
+| `authenticate`, `auth/login`, `logout`, `auth/logout` | `account_login`, `account_logout` | |
+| `tool_call/cancel`, `terminal/cancel` | `entity_cancel` | |
+
+Every event of the entity vocabulary reaches the editor as `session/update`, and every `request` as `session/request_permission` or `elicitation/create` (an editor that declared no elicitation for that mode is not asked, and the request is declined), answered with `request_answer`. A request another caller answers first is withdrawn with `$/cancel_request`. A request's text (its title, a permission request's description and option names, an elicitation's message) is the agent's own: the ACP wire strips escape sequences and every other control character but a newline and a tab from it, and cuts each field at 4096 characters, ending a cut one with `… [truncated]`. The request's `_meta` goes on as the JSON value the agent sent, an object inside the frame, never turned into text; a request's subject, the tool call it asks about, goes on as the structured object it is, as the agent's tool call updates do. An editor answers every pending request of a session it has open, also one raised by a turn another caller started, and the host's preset ceiling still decides an allow. A request is never left waiting: what the editor dismisses (`cancelled`), fails to answer, or answers in a way the host refuses is declined by its `reject_once` option, then any reject option, and with neither its turn is interrupted. A load replays the log without asking again; only the requests still pending are put to the editor. When the editor goes (its input ends, or SIGTERM, SIGINT or SIGHUP), the turns the face started are stopped unless `--keep-running`, a prompt still being sent included. A thread the face created keeps `requests: "wait"` afterwards, so a turn left running with `--keep-running`, or sent by another caller later, waits for `request_answer` on each request it raises.
+
+A call's first row gives its access level and its retry class. The access level (`read`, `operate`, `full`) is declared on every call, `hello` reports the machine's ceiling, and a call above it is refused (section 5, `hello`). A `read` call changes nothing, so the pipe route sends it once more on a fresh pipe when its answer was lost; a `write` call is never sent twice, and on the pipe route its lost answer is `delivery_unknown` (`references/link.md` section 6). `(internal)` marks a call that no face offers (`cli.ts thread`, `cli.ts mcp`) and no client has a method for: the Link asks `hello`, another machine asks `thread_receipt`, and `fleet()` reads `fleet_local`. `call(op, params)` still runs each of them by name.
 
 Each parameter row gives what the parameter takes and its description, both from its schema in `scripts/src/ops/fields.ts`. `required` means the schema refuses the call without it, and a parameter given as `null` counts as left out. A call may refuse more than its schema says: `thread_create` without `harness` answers `invalid_arguments` with the harness ids it takes.
 
@@ -312,7 +398,8 @@ Each parameter row gives what the parameter takes and its description, both from
 | `thread_receipt` (internal) | read | read | any field | any JSON | The original keyed call. |
 | `thread_create` | operate | write | | | Create a thread. |
 | `thread_create` | operate | write | `harness` | string | A harness id, as harnesses lists them. |
-| `thread_create` | operate | write | `prompt` | string | First message; without it the thread waits. |
+| `thread_create` | operate | write | `prompt` | string | First message, or pass content; without either the thread waits. |
+| `thread_create` | operate | write | `content` | list of objects | Content blocks instead of text: text, image, audio, resource_link, resource. A block is at most 5 MiB decoded, the message 20 MiB. |
 | `thread_create` | operate | write | `name` | string | Unique among live threads. |
 | `thread_create` | operate | write | `alias` | string | A second name, unique among live threads. |
 | `thread_create` | operate | write | `cwd` | string | A folder there. Default: the workspace. |
@@ -332,14 +419,22 @@ Each parameter row gives what the parameter takes and its description, both from
 | `thread_create` | operate | write | `json_schema` | object | What each answer satisfies. |
 | `thread_create` | operate | write | `writes` | list of strings | PR refs, branches or files no other live thread may write. |
 | `thread_create` | operate | write | `checks` | list of objects | Commands the runner runs after every turn; receipts in turn.checks. |
+| `thread_create` | operate | write | `requests` | `preset`, `wait` or object | Who answers the harness's requests. Default: preset, at once. |
+| `thread_create` | operate | write | `config` | object | The agent's config options to start with, by option id; applied when the session opens. |
+| `thread_create` | operate | write | `session` | string | One of the agent's own sessions, continued as this thread; its history is replayed. |
+| `thread_create` | operate | write | `client` | object | The client creating the thread: what it can draw is declared to the agent. |
+| `thread_create` | operate | write | `mcp_servers` | list of objects | MCP servers the agent connects to, each on a transport the agent advertises; sent at every session open. |
+| `thread_create` | operate | write | `system_prompt` | string or object | Instructions the agent combines with its own: append (the default) or override, as it advertises. |
 | `thread_send` | operate | write | | | Send a message to a thread. |
 | `thread_send` | operate | write | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
 | `thread_send` | operate | write | `all_scope` | boolean | Reach every workspace's threads. |
-| `thread_send` | operate | write | `message` | string; required | The prompt of a turn. |
+| `thread_send` | operate | write | `message` | string | The prompt of a turn; or pass content. |
+| `thread_send` | operate | write | `content` | list of objects | Content blocks instead of text: text, image, audio, resource_link, resource. A block is at most 5 MiB decoded, the message 20 MiB. |
 | `thread_send` | operate | write | `delivery` | `auto`, `steer`, `follow_up` | Default: auto. |
 | `thread_send` | operate | write | `expected_turn_id` | string | The running turn the message is for. |
 | `thread_send` | operate | write | `summary` | string | A short label the turn is shown with. |
 | `thread_send` | operate | write | `idempotency_key` | string | A repeat with this key answers the first. |
+| `thread_send` | operate | write | `mcp_values` | list of objects | The MCP server env and header values given at thread_create, for a runner this send starts. |
 | `thread_interrupt` | operate | write | | | Interrupt a thread's active turn. |
 | `thread_interrupt` | operate | write | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
 | `thread_interrupt` | operate | write | `all_scope` | boolean | Reach every workspace's threads. |
@@ -376,14 +471,48 @@ Each parameter row gives what the parameter takes and its description, both from
 | `thread_read` | read | read | `cursor` | string | An earlier read's next_cursor: older items. |
 | `thread_read` | read | read | `max_bytes` | integer | Default 131072, at most 1048576. |
 | `thread_read` | read | read | `wait_ms` | integer | Wait for the running turn first; at most 600000. |
+| `thread_read` | read | read | `limit` | number | How many newest items, 1 to 200. Default 60. |
+| `thread_read` | read | read | `view` | `messages`, `full` | Default: messages, a tool item as one line naming it; full keeps it whole. |
 | `thread_rename` | operate | write | | | Change a thread's name or alias. |
 | `thread_rename` | operate | write | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
 | `thread_rename` | operate | write | `all_scope` | boolean | Reach every workspace's threads. |
 | `thread_rename` | operate | write | `idempotency_key` | string | A repeat with this key answers the first. |
 | `thread_rename` | operate | write | `name` | string | Unique among live threads. |
 | `thread_rename` | operate | write | `alias` | string | A second name, unique among live threads. |
+| `request_answer` | operate | write | | | Answer a request a thread's harness is waiting on. |
+| `request_answer` | operate | write | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
+| `request_answer` | operate | write | `all_scope` | boolean | Reach every workspace's threads. |
+| `request_answer` | operate | write | `request_id` | string; required | A pending request, as thread_read lists it. |
+| `request_answer` | operate | write | `option_id` | string | The option chosen, for a request with options. |
+| `request_answer` | operate | write | `answer` | any JSON | The answer to a request without options. |
+| `request_answer` | operate | write | `comment` | string | Said to the harness beside the answer. |
+| `thread_config_get` | read | read | | | Read the config options a thread's agent offers, with their values. |
+| `thread_config_get` | read | read | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
+| `thread_config_get` | read | read | `all_scope` | boolean | Reach every workspace's threads. |
+| `thread_config_set` | operate | read | | | Set one of a thread's agent config options; it applies from the next turn. |
+| `thread_config_set` | operate | read | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
+| `thread_config_set` | operate | read | `all_scope` | boolean | Reach every workspace's threads. |
+| `thread_config_set` | operate | read | `config_id` | string; required | An option's id, as thread_config_get lists it. |
+| `thread_config_set` | operate | read | `value` | string or boolean; required | A select option's value id, or true or false for a boolean option. |
+| `sessions` | read | read | | | List a harness's own sessions on a machine, a page at a time. |
+| `sessions` | read | read | `harness` | string; required | A harness id, as harnesses lists them. |
+| `sessions` | read | read | `cwd` | string | A folder there. Default: the workspace. |
+| `sessions` | read | read | `cursor` | string | The next_cursor of the page before. |
+| `sessions` | read | read | `surface` | string | A surface id. Default: the first usable. |
+| `session_delete` | full | write | | | Delete one of a harness's own sessions on a machine. |
+| `session_delete` | full | write | `harness` | string; required | A harness id, as harnesses lists them. |
+| `session_delete` | full | write | `session_id` | string; required | One of the agent's own sessions, as sessions lists it. |
+| `session_delete` | full | write | `surface` | string | A surface id. Default: the first usable. |
+| `account_login` | operate | write | | | Sign a harness in on a machine, or answer the command a person runs to. |
+| `account_login` | operate | write | `harness` | string; required | A harness id, as harnesses lists them. |
+| `account_login` | operate | write | `method_id` | string | A sign-in method of the agent, as harnesses() lists it. Default: its first. |
+| `account_login` | operate | write | `surface` | string | A surface id. Default: the first usable. |
+| `account_logout` | operate | write | | | Sign a harness out on a machine. |
+| `account_logout` | operate | write | `harness` | string; required | A harness id, as harnesses lists them. |
+| `account_logout` | operate | write | `surface` | string | A surface id. Default: the first usable. |
 | `harnesses` | read | read | | | List harnesses and available surfaces. |
 | `harnesses` | read | read | `account` | boolean | Add each row's sign-in state. |
+| `harnesses` | read | read | `refresh` | boolean | Ask the harness again, past the cache. |
 | `models` | read | read | | | List a harness's models. |
 | `models` | read | read | `harness` | string; required | A harness id, as harnesses lists them. |
 | `models` | read | read | `refresh` | boolean | Ask the harness again, past the cache. |
@@ -400,4 +529,80 @@ Each parameter row gives what the parameter takes and its description, both from
 | `install` | full | write | `shipped` | string | The whole commit id bundle carries; install checks out exactly it. |
 | `install` | full | write | `bundle` | string | A base64 git bundle of shipped, for a machine whose git cannot reach GitHub. |
 | `install` | full | write | any other field | | Dropped before the call runs. |
+| `entity_cancel` | operate | write | | | Stop one tool call or terminal of a running turn. |
+| `entity_cancel` | operate | write | `thread` | string; required | Id, name, alias, or &lt;device&gt;/&lt;whole id&gt;. |
+| `entity_cancel` | operate | write | `all_scope` | boolean | Reach every workspace's threads. |
+| `entity_cancel` | operate | write | `entity` | `tool_call`, `terminal`; required | What the entity is. |
+| `entity_cancel` | operate | write | `entity_id` | string; required | Its id, as the turn's events name it. |
+| `lane_send` | operate | write | | | Send another agent a message: the address line and the standing rules are put first for you, and the send is counted. |
+| `lane_send` | operate | write | `to` | string; required | The thread the message is for: id, name, alias or &lt;device&gt;/&lt;id&gt;. |
+| `lane_send` | operate | write | `task` | string; required | The task id the message is about. |
+| `lane_send` | operate | write | `attempt` | integer; required | Which try at the task: 1 for the first. |
+| `lane_send` | operate | write | `message` | string; required | The text, sent after the address line and the rules. |
+| `lane_send` | operate | write | `from` | string | Your seat. Default: the thread or session calling. |
+| `lane_send` | operate | write | `reply` | string | Where answers go. Default: the same as from. |
+| `lane_send` | operate | write | `dry_run` | boolean | Return the body; send and record nothing. |
+| `lane_accept` | read | read | | | Decide whether a worker's report is done: exit 0 with nothing run, a failed, stale or expired check, or any status but delivered is not. |
+| `lane_accept` | read | read | `report` | object; required | The worker's report, as REPORT_SCHEMA shapes it (a version 1 report reads as unknown). |
+| `lane_accept` | read | read | `input_hash` | string; required | The head or tree as it is now. |
+| `lane_accept` | read | read | `now` | string | ISO 8601 time to judge at. Default: now. |
+| `lane_report` | read | read | | | Count lane_send calls and how many carried the standing rules, from its ledger. |
+| `lane_report` | read | read | `since_days` | integer; required | How many days back to count. |
+| `lane_keep` | operate | write | | | Copy evidence out of a run folder before it is removed; answers each copy's sha256 and writes them as a receipt. |
+| `lane_keep` | operate | write | `paths` | list of strings; required | Files or folders to keep (a folder: every file under it). |
+| `lane_keep` | operate | write | `dest` | string; required | A folder outside the run folder; the receipt is written there. |
+| `lane_clean` | operate | write | | | Remove a run folder only when every file under it is in lane_keep's receipt with an unchanged copy; otherwise refuse no_receipt. |
+| `lane_clean` | operate | write | `dir` | string; required | The run folder to remove. |
+| `lane_clean` | operate | write | `receipt` | string; required | The receipt.json lane_keep wrote. |
+| `env_state` (internal) | operate | read | | | A token of this machine's current values for listed names, keyed with a secret that stays here; spends no challenge. |
+| `env_state` (internal) | operate | read | `names` | list of strings; required |  |
+| `env_state` (internal) | operate | read | `caller` | string; required | Who asks, as its origin names it; each caller has its own bound. |
+| `env_challenge` (internal) | operate | read | | | A one-use salt this machine picks for comparing listed environment names; limited per caller and per machine. |
+| `env_challenge` (internal) | operate | read | `names` | list of strings; required |  |
+| `env_challenge` (internal) | operate | read | `caller` | string; required | Who asks, as its origin names it; each caller has its own limit. |
+| `env_match` (internal) | operate | read | | | Which names the caller's salted digests match on this machine, under a challenge; spends the challenge. |
+| `env_match` (internal) | operate | read | `challenge` | string; required | The challenge env_challenge answered. |
+| `env_match` (internal) | operate | read | `digests` | object; required | Per name, the caller's salted sha256 of its own value, or null. |
+| `lane_env_check` | operate | read | | | Compare this caller's values for the names with a machine's own without either value or its digest leaving its machine; refuse env_mismatch naming the names that differ. |
+| `lane_env_check` | operate | read | `names` | list of strings; required | The environment names to compare. |
+| `lane_versions` | read | read | | | The skill commit a machine has installed beside the commit the spec describes; version_skew when they differ. |
+| `lane_versions` | read | read | `spec_ref` | string | The commit the spec describes, or the spec's line naming it (owner/repo@sha). |
+| `writes_handoff` | operate | write | | | Move a resource from the live thread that writes it to another live thread, so the second is its one writer. |
+| `writes_handoff` | operate | write | `resource` | string; required | A resource a live thread writes, as its writes name it. |
+| `writes_handoff` | operate | write | `to` | string; required | The live thread that writes it from now on: id or name. |
 <!-- calls: end -->
+
+## 12. Lanes
+
+Three calls make the lane rules tool defaults instead of prose a lead pastes (scripts/src/lane/).
+
+`lane_send({ to, task, attempt, message, from?, reply?, dry_run? })` builds the body and sends it with `thread_send` to `to`:
+
+```
+to=<to> task=<task> attempt=<attempt> from=<from> reply=<reply>
+[dependency-parallelism@1] ...
+[report-status@1] Report delivered, partial or blocked. Only the verifier says done.
+...
+
+<message>
+```
+
+`from` defaults to the creator id of the caller (the harness thread, omo session, terminal or process, as an origin's `by.id`), `reply` to `from`. Each rule line is `[<id>@<version>] <text>`; a changed rule keeps its id and takes a new version. The rules are the six of the parallel-work doctrine (`dependency-parallelism`, `root-cause-scope`, `decision-consolidation`, `computation-reuse`, `dependency-inversion`, `fail-fast-order`) and three of the lane contract (`report-status`, `check-counts`, `address-line`). It answers `{ dry_run: false, delivered, rules }`, `rules` being the `id@version` list, and appends `{ op, at, to, task, attempt, rules, delivered }` to `<state>/lane/ledger.jsonl`. `dry_run: true` answers `{ dry_run: true, body, rules }`, sends nothing and records nothing.
+
+`REPORT_SCHEMA` is version 2: it requires `status`, one of `delivered`, `partial`, `blocked`, and each of `commands` is `{ command, exit_code, ran, failed, input_hash, valid_until }`: how many tests or checks ran and failed, the head or tree it ran against, and the ISO 8601 time after which the result no longer counts. `parseReport` reads a version 1 report (no `status`, commands of `{ command, exit_code }`) as status `unknown`, and answers `undefined` for any other status, `done` included.
+
+`lane_accept({ report, input_hash, now? })` parses `report` and answers `{ verdict: "accepted" }`, or `{ verdict, command? }` with the first refusal: `not_delivered` (status other than `delivered`, `unknown` included), `nothing_ran` (no commands, or a command with `ran: 0`), `check_failed` (an `exit_code` other than 0 or `failed` above 0), `input_changed` (an `input_hash` other than the `input_hash` given), `check_expired` (`valid_until` before `now`, or not a time). `now` defaults to the clock of the call. A report that does not parse is refused `invalid_arguments`.
+
+`lane_report({ since_days })` answers `{ since, calls, with_rules, delivered, rules }` from the ledger: the sends since that many days ago, how many carried rules, how many were delivered, and the count per `id@version`.
+
+`lane_keep({ paths, dest })` copies each file (a folder: every file under it) into `dest`, named by its order so two files of one name never collide, hashes each copy, and writes `dest/receipt.json`; it answers `{ receipt, kept: [{ path, kept, sha256 }] }`. A `dest` that overlaps a kept path is refused `invalid_arguments` with `details.reason: "dest_inside_run"`, and a missing path `not_found`. `lane_clean({ dir, receipt })` removes `dir` only when every file under it is a row of the receipt whose copy lies outside `dir` and still has that sha256, and answers `{ removed, files }`; otherwise it is refused `unsupported` with `details.reason: "no_receipt"` and `details.files`, and nothing is removed. It removes the files it checked one by one and then the empty folders, never recursively, so a file written after the check stops it with `no_receipt` and stays. A missing `dir` is refused `not_found`, a folder given as `receipt` `invalid_arguments`.
+
+`harness.device(name).lane_env_check({ names })` (on the faces: `device`) compares this caller's value of each name (its environment, with what `connect({ env })` handed over on top) with that machine's own, and neither a value nor a digest of the machine's value leaves it. The machine answers the internal `env_challenge({ names, caller })` with a challenge and a salt it picks (good for one match and 60 s); the caller sends the salted sha256 of its own values to the internal `env_match({ challenge, digests })`, and the machine answers only `{ matched, mismatched }`, spending the challenge: of any number of concurrent matches on one challenge exactly one is answered, the rest `invalid_arguments` with `details.reason: "challenge_unknown"`. A name the machine does not set never matches. Only names the machine's owner lists in its own `OMO_HARNESS_ENV_CHECK_NAMES` (comma-separated) may be asked; any other is refused `scope_denied` with `details.reason: "env_not_listed"`. A machine issues at most 5 challenges per caller and 30 in all per hour, counted one at a time even when calls arrive together, then refuses `scope_denied` with `details.reason: "rate_limited"`. `lane_env_check` answers `{ device, matched }`, or is refused `unsupported` with `details.reason: "env_mismatch"` and `details.names`, the names only. `connect({ check_env: [names] })` runs this check before anything is sent to another machine, on every route there: a call of `harness.device(name)` and a `<machine>/<thread>` address (or the name of a device thread) from this machine's client alike. Before a call the gate reads the machine's internal `env_state({ names, caller })`, at most once per 15 seconds for the same values: a fixed-length token of that machine's current values for the listed names, keyed with a secret kept only there (`lane/env-check/state.key`, mode 0600, new when its state folder is reset). It spends no challenge and is bounded at 120 a minute per caller and 600 a minute in all. A check's answer is kept in the process for at most 10 minutes, keyed by the machine, the names and the caller's own values, and counts only while the machine's token is the one it was checked under, so new clients with the same values reuse it without spending challenges, while a restart, a re-config of the allow-list or a changed value on that machine is checked again once its token is next read (within 15 seconds); a client with other values is checked on its own. A refusal (`env_mismatch`, `env_not_listed`) answers every call on that machine while kept, and the call it held was never sent, so a keyed write reports it as not delivered. `device_unavailable` and `rate_limited` are not kept and are asked again on the next call. A machine whose skill predates the check is refused `unsupported` with `details.reason: "env_check_unsupported"` and its install hint. It is off without `check_env` and never checks this machine. Without it no other call changes: a handed value still overrides the machine's on purpose (section 9).
+
+`lane_versions({ spec_ref? })` on a machine's client (on the faces: `device`) answers `{ device, installed, spec_ref, version_skew }`: `installed` is the skill commit `hello` reports there (`skill_head`), `spec_ref` the commit the spec describes, given as an id or as the line fap's `schema/ops.json` carries (`Generated from sisyphuslabs/omo-harness-skill@<sha> ...`), else `unknown`; a `spec_ref` that holds no commit id is refused `invalid_arguments`. `version_skew` is true when neither commit is a prefix of the other, or when the machine reports no commit id and the spec's is known.
+
+`writes_handoff({ resource, to })` moves a resource from the live thread that writes it to the live thread `to` (id or name) inside the writes admission (`thread_create` with `writes`), and answers `{ resource, from, to }`. Only the holding thread itself or the creator of that thread may call it; anyone else is refused `scope_denied` with `details.reason: "not_permitted"`, and the hold is unchanged. The caller is the creator the calling process reports (`OMO_HARNESS_THREAD`, else the omo session, else the herdr-core terminal, else the process's parent), the same identity `thread_create` records as `origin.by`. A process that sets those variables can claim another creator's identity, so this check stops a mistaken handoff by another lane, not a hostile process on the same machine and state folder. A lead that ran as a plain process is identified by its parent process, so a later call from a new shell is another creator: hand off from the thread or session that created the holder. The new holder gains it before the old one loses it. A resource no live thread writes, or a `to` that is not live, is refused `not_found`, and a `to` that already holds it `invalid_arguments`. After a handoff left two holders, handing the resource to one of them moves it from the other. When the old holder's record cannot be saved, the call answers `writes_held` with `details.reason: "handoff_partial"` and `details.holders` (both threads now write it, a third is still refused); close one of them or hand it off again. An `owner/repo#n` reference is compared in lower case.
+
+`scripts/tools/check-names.ts` fails when an op, or a field of an op at any depth, has a name that neither the FAP / omo-harness column of `references/names.md`'s table nor its list of names in use gives; a test runs it, so `bun run verify` does.
+
+`brief()` with a `task` appends the same rule lines to its `<rules>`; a brief without one renders as before. On the command line the calls are `cli.ts lane send|accept|report`, as MCP tools `lane_send`, `lane_accept`, `lane_report`.

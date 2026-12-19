@@ -3,13 +3,16 @@ import { withCreateDispatch } from "./pointer-claims.ts";
 import { deviceLease } from "./caller-writers.ts";
 import { withOperation } from "../core/operation.ts";
 import { resolve } from "node:path";
+import { readCeilings, requirePresetCeiling } from "../core/access.ts";
 import type { CreateInput } from "../core/create-params.ts";
+import { defaultPreset } from "../driver/capabilities.ts";
+import { driver as omoDriver } from "../drivers/omo.ts";
 import type { Settings } from "../core/env.ts";
 import { asText, isRecord, now, type Json } from "../core/files.ts";
 import { recordAlias } from "../core/lineage.ts";
 import { callerOrigin, machineId, nodeId, rooted } from "../core/origin.ts";
 import { cached, recoveryAction, Refusal } from "../core/result.ts";
-import { checkMessage } from "../core/send.ts";
+import { promptOf, requireContent } from "../core/content.ts";
 import { createFingerprint, createAnswer, ownPointer, type Draft } from "./create-pointer.ts";
 import { refreshPointer } from "./pointers.ts";
 import { outcomeOf } from "./omo-outcome.ts";
@@ -67,13 +70,17 @@ const openedBy = (error: Refusal): Json | undefined => {
   };
 };
 
-// omo's thread tools open nothing for a create with no name, alias or prompt; it is refused here,
-// before a pointer is written, as they would refuse it.
+// omo's thread tools open nothing for a create with no name, alias or first message (prompt or
+// content); it is refused here, before a pointer is written, as they would refuse it.
 const checkNamed = (input: CreateInput, prompt: string | undefined): void => {
   if (input.name !== undefined || input.alias !== undefined || prompt !== undefined) return;
-  throw new Refusal("invalid_arguments", "An omo thread needs a name, an alias or a prompt.", {
-    next_action: "Pass name, alias or prompt to thread_create.",
-  });
+  throw new Refusal(
+    "invalid_arguments",
+    "An omo thread needs a name, an alias or a first message.",
+    {
+      next_action: "Pass name, alias, prompt or content to thread_create.",
+    },
+  );
 };
 
 /**
@@ -115,8 +122,20 @@ const createOwned = async (
       },
     );
   }
-  const prompt = input.prompt === undefined ? undefined : checkMessage(input.prompt);
+  // omo's thread tools take text: a block omo does not take is refused, and the rest is its text.
+  const asked = promptOf("prompt", input.prompt, input.content);
+  requireContent(omoDriver(), asked);
+  const prompt = asked?.message;
   checkNamed(input, prompt);
+  // This host dispatched the create, so its preset ceiling binds the thread the tools start: a
+  // named preset above it is refused, and a create that names none is handed omo's default under
+  // it rather than left to omo's own, which knows nothing of the ceiling.
+  const ceilings = await readCeilings(settings);
+  const preset =
+    input.permission_preset ?? defaultPreset(omoDriver().capabilities, ceilings.preset_ceiling);
+  requirePresetCeiling(ceilings, { preset, extra_args: input.extra_args });
+  const permission_preset =
+    input.permission_preset ?? (ceilings.preset_ceiling === "full-access" ? undefined : preset);
   const targetDevice = device ?? LOCAL;
   const key = input.idempotency_key ?? Bun.randomUUIDv7();
   // The create owns its pointer (caller-writers.ts) from before the pointer is saved to its last
@@ -156,9 +175,7 @@ const createOwned = async (
         ...(cwd === undefined ? {} : { cwd }),
         ...(input.model === undefined ? {} : { model: input.model }),
         ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
-        ...(input.permission_preset === undefined
-          ? {}
-          : { permission_preset: input.permission_preset }),
+        ...(permission_preset === undefined ? {} : { permission_preset }),
         ...(input.skills === undefined ? {} : { skills: input.skills }),
         ...(prompt === undefined ? {} : { prompt }),
         idempotency_key: key,

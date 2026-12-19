@@ -14,13 +14,18 @@ import { publishSteer, readSteer, type SteerSlot } from "../src/core/steers.ts";
 import { watchPaths } from "../src/core/tail.ts";
 import { turnFiles } from "../src/core/slots.ts";
 import { quiet, testEnv, WAIT_MS } from "./support/client.ts";
+import { noticedWatching } from "./support/notices.ts";
 import { makeRig } from "./support/rig.ts";
 
 // A runner's inbox watches turns/ and rescans only every few seconds, so a steer written into a
 // slot folder that already existed reaches it only if the publish changes turns/ itself. Two
 // checks: the publish changes turns/ (its mtime, which every platform moves for an entry made or
 // removed there and none for a write inside a slot); and a consumer that has looked, found the
-// slot empty and is waiting on turns/ is woken by the publish and reads the completed steer. The
+// slot empty and is waiting on turns/ is woken by the publish and reads the completed steer. That
+// consumer's watch is one the test notices itself, once the publish has changed turns/: a platform
+// watch gives no notice of when it is armed (macOS arms its streams on another thread and rebuilds
+// every stream of the process whenever a watch is added or closed), so a publish can land before
+// it hears anything, and a real inbox is woken by its bell as well (steer-bell.test.ts). The
 // last test does the same through the public SDK with a real runner whose inbox never rescans:
 // only the publish's own change can bring the steer to the running turn. Its signal is the steer's
 // settled receipt, awaited while the turn is still held: the send's own answer may read
@@ -57,11 +62,13 @@ test("publishing a steer into a slot that already existed changes turns/ itself"
 
 test("a consumer waiting on turns/ for an empty slot is woken by the publish and reads the steer", async () => {
   const { thread, slot } = await threadWithSlot();
+  const turns = join(thread, "turns");
+  const { watching, notice } = noticedWatching();
   const waiting = Promise.withResolvers<void>();
   const wakes: number[] = [];
   let published = Number.POSITIVE_INFINITY;
   const consume = async (): Promise<SteerSlot> => {
-    const changes = watchPaths([join(thread, "turns")], NO_RESCAN_MS);
+    const changes = watchPaths([turns], NO_RESCAN_MS, watching);
     try {
       for (;;) {
         const steer = await readSteer(thread, slot);
@@ -76,11 +83,16 @@ test("a consumer waiting on turns/ for an empty slot is woken by the publish and
   };
   const consumed = consume();
   await waiting.promise;
+  utimesSync(turns, LONG_AGO, LONG_AGO);
 
   published = performance.now();
   await publishSteer(thread, slot, { target: TurnId("t0001"), message: "turn left" });
+  // The change a watch on turns/ reports, made by the publish alone: its notice follows it.
+  const changed = statSync(turns).mtimeMs > LONG_AGO.getTime();
+  notice();
   const steer = await consumed;
 
+  expect(changed).toBe(true);
   expect(steer.request).toMatchObject({ target: "t0001", message: "turn left" });
   expect(wakes.length).toBeGreaterThan(0);
   expect(wakes.every((at) => at >= published)).toBe(true);

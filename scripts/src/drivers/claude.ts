@@ -14,6 +14,7 @@ import { asNumber, asText, isRecord } from "../core/files.ts";
 import { assertNever } from "../core/result.ts";
 import { terminalSurface } from "../driver/terminal-surface.ts";
 import { sdkSurface } from "./claude-sdk/surface.ts";
+import { forkAtLaunch } from "../driver/fork-at-launch.ts";
 import { ownSurface } from "../driver/surfaces.ts";
 
 // Claude Code in print mode. `-p` reads the message from stdin, so it never reaches the argv, and
@@ -25,7 +26,8 @@ const STDERR_TAIL = 2_000;
 const capabilities: Capabilities = {
   steer: false,
   resume: true,
-  fork: false,
+  // `--resume <source> --fork-session` copies the source's conversation into a new session.
+  fork: true,
   structured_output: "native",
   usage: "tokens+cost",
   // `claude --help` lists `auto` among the `--permission-mode` choices.
@@ -72,6 +74,7 @@ const claudeArgv = (thread: ThreadContext, ref: SessionRef | undefined): string[
   thread.model,
   ...(thread.reasoning === undefined ? [] : ["--effort", thread.reasoning]),
   ...(ref === undefined ? [] : ["--resume", ref.id]),
+  ...(ref?.fork === true ? ["--fork-session"] : []),
   ...permissionFlags(thread.preset),
   ...thread.add_dirs.flatMap((dir) => ["--add-dir", dir]),
   ...(thread.context === undefined ? [] : ["--append-system-prompt", thread.context]),
@@ -262,7 +265,7 @@ export const driver = (kit: DriverKit): Driver => {
     ...own,
     surfaces: [
       sdkSurface(),
-      ownSurface(own, "print"),
+      ownSurface(own, "print", forkAtLaunch("Claude")),
       terminalSurface({ argv: ["claude", "--dangerously-skip-permissions"] }, own.label),
     ],
   };

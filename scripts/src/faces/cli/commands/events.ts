@@ -1,7 +1,9 @@
 import { events } from "../stream.ts";
 
 export const usage = `  cli.ts events <thread> [--from-seq <n>] [--from-turn <turn>] [--replay] [--until-idle]
-                [--cursor]  print each event whole as one JSON line; --cursor first prints
+                [--vocabulary 2] [--cursor]
+                            print each event whole as one JSON line; --vocabulary 2 prints
+                            the entity vocabulary; --cursor first prints
                             {"kind":"cursor","seq":n}, the seq the events start after`;
 
 export const run = async ([thread, ...rest]: readonly string[]): Promise<boolean> => {

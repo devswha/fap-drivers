@@ -5,7 +5,7 @@ import { isRecord } from "../src/core/files.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
 import { ok, quiet, WAIT_MS } from "./support/client.ts";
-import { FAKE_OMO, DEVICE } from "./support/omo-relay.ts";
+import { FAKE, DEVICE } from "./support/omo-rig.ts";
 import { toolsWith } from "./support/thread-tools.ts";
 const addressOf = (answer: unknown): string => {
   const address = isRecord(answer) ? answer["address"] : undefined;
@@ -20,7 +20,7 @@ for (const harness of ["echo", "omo"])
   test(`${harness}: read and keyed send echo the whole fleet address, not the hc spelling`, async () => {
     const rig = makeRig();
     const reach = makeReach(rig, "hc");
-    const PATH = reach.program("omo", `exec '${FAKE_OMO}' "$@"`);
+    const PATH = reach.program("omo", `exec '${FAKE}' "$@"`);
     const common = {
       PATH,
       OMO_HARNESS_RELAY_POLL_MS: "0",

@@ -21,6 +21,7 @@ const THREAD: ThreadContext = {
   add_dirs: [],
   extra_args: [],
   env: {},
+  hide: [],
 };
 
 const script = (turn: unknown, ack: Frame): readonly Frame[] => {

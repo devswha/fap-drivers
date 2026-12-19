@@ -27,6 +27,7 @@ export const promote = async (
   await writeJson(turnFiles(threadDir, slot).request, {
     turn_id: slot,
     message: request.message,
+    ...(request.content === undefined ? {} : { content: request.content }),
     model,
     created_at: now(),
     ...(request.env === undefined ? {} : { env: request.env }),
@@ -73,7 +74,10 @@ export const failSteers = (threadDir: string, error: string): Promise<void> =>
 
 export type Inbox = {
   readonly steers: AsyncIterable<SteerOffer>;
-  /** Stops offering; a steer the harness never answered becomes `unknown`. */
+  /**
+   * Stops offering; a steer the harness took and never answered becomes `unknown`, one it never
+   * took becomes the next turn.
+   */
   readonly close: () => Promise<void>;
 };
 
@@ -96,6 +100,8 @@ export const openInbox = (options: InboxOptions): Inbox => {
   const writes: Promise<void>[] = [];
   const queue: { readonly offer: SteerOffer; readonly check: EnvCheck | undefined }[] = [];
   let closed = false;
+  // Set only while close() refuses the offers the harness never took.
+  let draining = false;
   let wake: (() => void) | undefined;
   const changes = watchPaths([join(threadDir, "turns")], options.rescan_ms);
   let unhang: () => Promise<void>;
@@ -106,7 +112,7 @@ export const openInbox = (options: InboxOptions): Inbox => {
     throw error;
   }
   const answer = (steer: SteerSlot, write: () => Promise<void>): void => {
-    if (closed || answered.has(steer.slot)) return;
+    if ((closed && !draining) || answered.has(steer.slot)) return;
     answered.add(steer.slot);
     writes.push(write());
   };
@@ -117,6 +123,7 @@ export const openInbox = (options: InboxOptions): Inbox => {
     const item: SteerOffer = {
       id: steer.request.id,
       text: steer.request.message,
+      ...(steer.request.content === undefined ? {} : { content: steer.request.content }),
       ack: () => {
         answer(steer, async () => {
           await settleSteer(threadDir, steer.slot, { state: "applied", turn_id: target });
@@ -170,6 +177,11 @@ export const openInbox = (options: InboxOptions): Inbox => {
       await unhang();
       wake?.();
       await scanning;
+      // An offer still queued never reached the harness: it becomes the next turn, as a refused
+      // one does. Only an offer the harness took and never answered is `unknown`.
+      draining = true;
+      for (const { offer: queued } of queue.splice(0)) queued.refuse();
+      draining = false;
       await Promise.all(writes);
       await settleSteers(threadDir, options.model);
     },

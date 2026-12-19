@@ -1,9 +1,13 @@
+import type { Control } from "../core/controls.ts";
+import type { Requests } from "../core/requests.ts";
 import type {
   Driver,
+  EncodedFrames,
   Env,
   HarnessEvent,
   Recorded,
   SessionRef,
+  SteerOffer,
   ThreadContext,
   TurnInput,
   TurnOutcome,
@@ -77,11 +81,53 @@ export type Answered = {
   readonly receipt?: (frame: Frame) => boolean;
 };
 
+/**
+ * Thrown by `opened` when the child cannot serve the thread: the turn ends `error` with this
+ * message and `kind` as its `error_kind`.
+ */
+export class StartRefused extends Error {
+  readonly kind: string;
+  /** What the caller can do about it, as a refusal's `next_action` says. */
+  readonly next_action: string | undefined;
+  constructor(kind: string, message: string, next_action?: string) {
+    super(message);
+    this.name = "StartRefused";
+    this.kind = kind;
+    this.next_action = next_action;
+  }
+}
+
 /** Sends the query `make` builds for a fresh request id and resolves with its reply. */
 export type Ask = (make: (id: string) => Query) => Promise<Frame>;
 
 /** Writes one frame the harness answers nothing to, such as a notification. */
 export type Notify = (frame: Frame) => void;
+
+/** What a peer is handed for its child's life. */
+export type PeerIo = {
+  readonly thread: ThreadContext;
+  readonly ask: Ask;
+  readonly notify: Notify;
+  /** Says an event inside the running turn, or holds it for the next one. */
+  readonly tell: (event: HarnessEvent) => void;
+  /** Raises a request in the running turn; one raised between turns is cancelled at once. */
+  readonly raise: Requests["raise"];
+  /** The controls of each turn that are no answer to a request, such as an entity's cancel. */
+  readonly controls: AsyncIterable<Control>;
+  /** Aborted once the child is gone. */
+  readonly ended: AbortSignal;
+};
+
+/**
+ * The client side of a harness that asks its client for things and waits (files, terminals,
+ * permissions): one per child, made before its ready probe, closed on every way the child ends.
+ */
+export type Peer = {
+  /** The reply to a request frame of the harness, or undefined when the frame is none of its. */
+  readonly serve: (frame: Frame) => Promise<Frame> | undefined;
+  /** Reaps what the peer started. */
+  readonly close: () => Promise<void>;
+};
 
 /** A claimed turn as the harness still knows it: finished, still running, or not at all. */
 export type Recovered<State> =
@@ -94,7 +140,13 @@ export type Recovered<State> =
 export type RpcSpec<State> = Identity &
   Reducer<State> & {
     readonly command: (thread: ThreadContext, ref?: SessionRef) => RpcCommand;
-    readonly ready: (id: string) => {
+    /** Frames that carry encoded bytes, masked before they are stored (SpawnCommand.encoded). */
+    readonly encoded?: EncodedFrames;
+    /** `thread` is what the child is launched for, so the probe can declare what it serves. */
+    readonly ready: (
+      id: string,
+      thread: ThreadContext,
+    ) => {
       readonly probe?: Frame;
       /** True once ready; a string is the harness's refusal to start, which ends the child. */
       readonly read: (frame: Frame) => boolean | string;
@@ -102,13 +154,22 @@ export type RpcSpec<State> = Identity &
     /**
      * Asked once per child after its ready signal and before its first prompt, for a harness that
      * names its session only in a reply, or opens one by a request; the ref is stored when that
-     * child's first turn starts. `thread` is what the child was launched with, its session included.
+     * child's first turn starts. `thread` is what the child was launched with, its session included;
+     * `peer` is the child's own, when the spec makes one.
      */
     readonly opened?: (
       ask: Ask,
       thread: ThreadContext,
       notify: Notify,
+      peer: Peer | undefined,
+      /** The frame `ready` read as the child's ready signal, such as the answer to its probe. */
+      ready: Frame,
     ) => Promise<SessionRef | undefined>;
+    /**
+     * Run before the child is stopped by a close, while it still reads: ends the session the
+     * harness keeps open, and withdraws what the host still waits on.
+     */
+    readonly closing?: (ask: Ask, notify: Notify, ref: SessionRef | undefined) => Promise<void>;
     readonly init: (turn: TurnInput, id: string, ref?: SessionRef) => State;
     /**
      * `ref` is the session the turn runs in, for a harness that names it in every request;
@@ -122,7 +183,7 @@ export type RpcSpec<State> = Identity &
     ) => Exchange<PromptAck>;
     /** Undefined declines the steer, so the core queues it; `state` is the running turn's. */
     readonly steer?: (
-      message: { readonly id: string; readonly text: string },
+      message: Pick<SteerOffer, "id" | "text" | "content">,
       state: State,
     ) => Exchange<SteerAck> | undefined;
     /** Undefined while the harness cannot take the interrupt yet; it is asked again per frame. */
@@ -139,6 +200,8 @@ export type RpcSpec<State> = Identity &
      * dialog. A runner has no human to ask, so the reply is written as soon as the frame arrives.
      */
     readonly answer?: (frame: Frame) => Answered | undefined;
+    /** Makes the child's peer, which answers what the harness asks of its client asynchronously. */
+    readonly peer?: (io: PeerIo) => Peer;
     readonly settled: (state: State, frame: Frame) => boolean;
     /**
      * Whether the harness itself reports the turn stopped by an interrupt. With it, an interrupted

@@ -30,6 +30,8 @@ export type ThreadTools = {
   readonly thread_set_model?: ToolCall;
   readonly thread_set_reasoning?: ToolCall;
   readonly thread_rename?: ToolCall;
+  /** threads.messages (omo PR 15924): the newest messages within a byte budget, no read window. */
+  readonly thread_messages?: ToolCall;
 };
 
 /** Arguments to pass to `tool.monitor(...)` to be woken by an `omo` thread. */

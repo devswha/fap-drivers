@@ -11,6 +11,16 @@ import { answerEvents, answerPoll, machineIdentity, streamSelector } from "./src
 import { clientScope, closeClient } from "./src/link/scope.ts";
 import { serveStdio } from "./src/link/serve.ts";
 import { op_list as registered } from "./src/ops/index.ts";
+import { openConnection } from "./src/wire/acp/connection.ts";
+import {
+  ACP_ERRORS,
+  AcpError,
+  errorReply,
+  readFrames,
+  RpcRefusal,
+} from "./src/wire/acp/jsonrpc.ts";
+import { blockToAcp, blockToFap, toAcp, toFap } from "./src/wire/acp/names.ts";
+import { newUnfolding, unfoldEvent } from "./src/wire/acp/unfold.ts";
 
 export {
   brief,
@@ -39,7 +49,7 @@ export type { Delivered, Subscribe } from "./src/link/link.ts";
 export type { Pipe, PipeProvider } from "./src/link/pipe.ts";
 export type { Received } from "./src/link/answer.ts";
 export type { Streamed } from "./src/link/host.ts";
-export type { ThreadId, TurnId } from "./src/core/ids.ts";
+export { isThreadId, type ThreadId, type TurnId } from "./src/core/ids.ts";
 export type {
   Listed,
   ListParams,
@@ -51,7 +61,14 @@ export type {
   Updated,
 } from "./src/core/manage.ts";
 export { eventLine, type ThreadEvent } from "./src/core/progress.ts";
-export type { ReadParams, ReadResult } from "./src/core/reading.ts";
+export type { ContentBlock } from "./src/core/content.ts";
+export {
+  VOCABULARIES,
+  type Vocabulary,
+  type VocabularyBody,
+  type VocabularyEvent,
+} from "./src/core/vocabulary.ts";
+export type { ReadParams, ReadResult } from "./src/ops/read-view.ts";
 export { Refusal } from "./src/core/result.ts";
 export type { ErrorCode, Failure, Ok, Result } from "./src/core/result.ts";
 export type { PendingSteer, Receipt, SendParams, Sent } from "./src/core/send.ts";
@@ -104,7 +121,33 @@ export { applyEvent as apply_fleet_event } from "./src/core/fleet-stream.ts";
 export { releaseWatches as release_watches } from "./src/core/watchers.ts";
 export type { FleetClock, FleetEvent, FleetStreamParams } from "./src/core/fleet-stream.ts";
 /** How the faces read an answer they hold as unknown JSON, and a flag of their command line. */
-export { asText, isRecord } from "./src/core/files.ts";
+export { asText, isRecord, type Json } from "./src/core/files.ts";
+export type { AcpVersion } from "./src/wire/acp/capabilities.ts";
+export type {
+  Connection as AcpConnection,
+  Served as AcpServed,
+} from "./src/wire/acp/connection.ts";
+export type { Unfolding as AcpUnfolding } from "./src/wire/acp/unfold.ts";
+
+/**
+ * The Agent Client Protocol as the ACP agent face speaks it: JSON-RPC frames read from a byte
+ * stream, a two-way peer that serves and asks, the error codes ACP names, the field names on
+ * each side (camelCase there, snake_case here), and a thread's events as `session/update`.
+ */
+export const acp = {
+  ERRORS: ACP_ERRORS,
+  AcpError,
+  RpcRefusal,
+  errorReply,
+  readFrames,
+  openConnection,
+  toAcp,
+  toFap,
+  blockToAcp,
+  blockToFap,
+  newUnfolding,
+  unfoldEvent,
+} as const;
 export { option } from "./src/core/args.ts";
 
 /**

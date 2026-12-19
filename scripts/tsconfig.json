@@ -28,6 +28,8 @@
     "tests/**/*.ts",
     "examples/**/*.ts",
     "vendor/**/*.ts",
-    "tools/check-vendor.ts"
+    "tools/check-vendor.ts",
+    "tools/render-events-schema.ts",
+    "tools/render-ops-schema.ts"
   ]
 }

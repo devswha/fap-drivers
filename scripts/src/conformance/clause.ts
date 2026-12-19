@@ -1,9 +1,11 @@
+import type { ContentBlock } from "../core/content.ts";
 import { readFileSync } from "node:fs";
 import type { DeviceSent, Result, Sent } from "../../sdk.ts";
 import { eventsFile, parseLine } from "../core/events.ts";
 import { asNumber, asText } from "../core/files.ts";
+import type { McpServerInput } from "../core/mcp-servers.ts";
 import type { Level, Preset } from "../driver/capabilities.ts";
-import type { Driver, Surface } from "../driver/contract.ts";
+import type { Driver, RequestsSetting, Surface } from "../driver/contract.ts";
 import type { Bench, BenchSetup } from "./bench.ts";
 import type { Fact } from "./protocol.ts";
 
@@ -36,8 +38,11 @@ export const SURFACE_CLAUSES = [
 ] as const;
 export type SurfaceClauseId = (typeof SURFACE_CLAUSES)[number];
 
-/** `not_applicable`: the clause cannot be judged the usual way and checks its inverse instead. */
-export type Verdict = "pass" | "fail" | "not_claimed" | "not_applicable";
+/**
+ * `not_applicable`: the clause cannot be judged the usual way and checks its inverse instead.
+ * `not_built`: the clause judges a part the host does not build yet; its detail names the issue.
+ */
+export type Verdict = "pass" | "fail" | "not_claimed" | "not_applicable" | "not_built";
 export type Judged = { readonly verdict: Verdict; readonly detail: string };
 
 export type Kit = {
@@ -104,10 +109,14 @@ export const startThread = async (
   bench: Bench,
   params: {
     readonly prompt?: string;
+    readonly content?: readonly ContentBlock[];
     readonly json_schema?: Readonly<Record<string, unknown>>;
     readonly permission_preset?: Preset;
     readonly fork_from?: string;
     readonly reasoning?: Level;
+    readonly cwd?: string;
+    readonly requests?: RequestsSetting;
+    readonly mcp_servers?: readonly McpServerInput[];
   },
 ): Promise<string> => {
   await bench.serving;

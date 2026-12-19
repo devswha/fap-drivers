@@ -1,9 +1,13 @@
+import type { Access } from "../core/access.ts";
 import type { Settings } from "../core/env.ts";
+import type { Preset } from "../driver/capabilities.ts";
 import type { Json } from "../core/files.ts";
 import type { EventsParams } from "../core/follow.ts";
 import type { ThreadEvent } from "../core/progress.ts";
+import type { Vocabulary } from "../core/vocabulary.ts";
 import { Refusal, type Result } from "../core/result.ts";
 import { LOCAL } from "../device/reach.ts";
+import { gatedLink } from "../lane/env-gate.ts";
 import type { CallLimits } from "./exec.ts";
 import type { ExecClock } from "./gate.ts";
 import { localLink } from "./local.ts";
@@ -18,11 +22,15 @@ export type Delivered = ThreadEvent | { readonly kind: "cursor"; readonly seq: n
 export type Hello = {
   readonly link: 1;
   readonly ops: readonly string[];
-  readonly access: "full";
-  readonly preset_ceiling: "full-access";
+  /** The highest access level of an op the host answers (core/access.ts). */
+  readonly access: Access;
+  /** The most permissive preset a thread the host runs may have. */
+  readonly preset_ceiling: Preset;
   readonly skill_head?: string;
   /** The host's stored id; absent from a host whose skill predates it. */
   readonly host_id?: string;
+  /** The event vocabularies its `events` serves; absent from a host that serves only today's (1). */
+  readonly vocabularies?: readonly Vocabulary[];
 };
 export type Link = {
   readonly hello: () => Promise<Hello | { readonly legacy: true }>;
@@ -48,5 +56,8 @@ export function linkTo(
   device: string,
   options?: Parameters<typeof localLink>[1] & ExecClock,
 ): Link {
-  return device === LOCAL ? localLink(settings, options) : selectedLink(settings, device, options);
+  // Every call to another machine passes connect({ check_env })'s gate (lane/env-gate.ts).
+  return device === LOCAL
+    ? localLink(settings, options)
+    : gatedLink(settings, device, selectedLink(settings, device, options));
 }

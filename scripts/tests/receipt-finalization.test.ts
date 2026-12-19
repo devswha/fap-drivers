@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { waitForFile } from "../src/core/files.ts";
 import { ok, quiet, WAIT_MS } from "./support/client.ts";
-import { FAKE_OMO, omoClient, standInOmo } from "./support/omo-stand-in.ts";
+import { omoClient, standInCall, standInOmo } from "./support/omo-stand-in.ts";
 import { makeRig } from "./support/rig.ts";
 
 for (const op of ["interrupt", "model"] as const) {
@@ -27,14 +27,13 @@ for (const op of ["interrupt", "model"] as const) {
     try {
       if (op === "interrupt") expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
       else await quiet(client, thread);
-      writeFileSync(
-        omo,
-        `#!/bin/sh
-case "$*" in *"remote ${op}"*)
-${op === "interrupt" ? `"${FAKE_OMO}" "$@" > "${fact}" || exit $?` : `printf '%s' "$*" > "${fact}"`}
-chmod 0555 "${dir}"
-${op === "interrupt" ? `cat "${fact}"` : `echo '{"kind":"ok"}'`};;
-*) exec "${FAKE_OMO}" "$@";; esac\n`,
+      // omo takes the call (an interrupt runs, a model is set), then the folder its local
+      // finalization writes becomes read-only.
+      standInCall(
+        rig,
+        op === "interrupt"
+          ? { call: "interrupt", ran: true, keep: true, record: fact, lock: dir }
+          : { call: "set_model", ran: false, answer: '{"kind":"ok"}', record: fact, lock: dir },
       );
       const result =
         op === "interrupt"

@@ -20,7 +20,15 @@ import { threadPath } from "../core/store.ts";
 import { readResult, turnFiles, type TurnResult } from "../core/turns.ts";
 import type { Env } from "../driver/contract.ts";
 import { ClauseFailed } from "./clause.ts";
-import { gone, recoveryMark, relayAllowance, until, untilStalled, WAIT_MS } from "./waits.ts";
+import {
+  gone,
+  holderOf,
+  recoveryMark,
+  relayAllowance,
+  until,
+  untilStalled,
+  WAIT_MS,
+} from "./waits.ts";
 
 // Earlier consumers took these from the bench.
 export { gone, WAIT_MS };
@@ -40,6 +48,10 @@ export type KitOptions = {
   readonly create?: Readonly<Record<string, unknown>>;
   /** The surface every thread is created on, by id; without it the driver's selection runs. */
   readonly surface?: string;
+  /** Also runs the event clauses E01 to E27 (conformance/events.ts) after the others. */
+  readonly events?: boolean;
+  /** Runs only these clauses (by id); all of them when absent. A test splits a long run with it. */
+  readonly clauses?: readonly string[];
   /** A server the surface attaches to, started by each bench and stopped by its close. */
   readonly server?: KitServer;
   /** How long a wait on a runner that holds a thread may last; WAIT_MS unless set. */
@@ -112,8 +124,11 @@ const endRunner = async (threadDir: string): Promise<void> => {
 // none, so the client says so; connect() itself keeps reporting what its caller did.
 // The bench builds the harness's own environment (its switches and probes), which this client
 // runs with as its own: nothing is handed over, so no handover rule refuses it.
-const kitClient = (env: Record<string, string>, home: string, bins: Record<string, string>) =>
-  clientOf({ ...resolveSettings({ env, handed_env: {}, home, bins }), env_given: false });
+export const kitClient = (
+  env: Record<string, string>,
+  home: string,
+  bins: Record<string, string>,
+) => clientOf({ ...resolveSettings({ env, handed_env: {}, home, bins }), env_given: false });
 
 type Served = { readonly serving: Promise<void>; readonly stop: () => Promise<void> };
 
@@ -286,7 +301,7 @@ export const openBench = (
       if (existsSync(files.result)) return readResult(threadDir, id);
       if (settled) return undefined;
       throw new ClauseFailed(
-        `${turn} has no result: no runner took it over, claimed or ended it for ${stall_ms} ms while one holds the thread`,
+        `${turn} has no result: no runner took it over, claimed or ended it for ${stall_ms} ms while one holds the thread (${await holderOf(threadDir, id)})`,
       );
     },
     close: async () => {
@@ -300,7 +315,8 @@ export const openBench = (
       }
       const left: number[] = [];
       for (const fact of facts()) {
-        const counted = fact.kind === "launch" || fact.kind === "probe";
+        const counted =
+          (fact.kind === "launch" && fact.in_process !== true) || fact.kind === "probe";
         if (!counted || fact.pid === served?.pid || (await gone(fact.pid))) continue;
         left.push(fact.pid);
         if (await isSameProcess(fact.pid, fact.started_at)) signalGroup(fact.pid, "SIGKILL");

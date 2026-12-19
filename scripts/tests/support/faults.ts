@@ -5,6 +5,7 @@ import * as keys from "../../src/core/idempotency.ts";
 import * as receipts from "../../src/core/receipts.ts";
 import * as send from "../../src/core/send.ts";
 import { waitForFile } from "../../src/core/files.ts";
+import { noticedWatching } from "./notices.ts";
 
 if (process.env["FAIL_REMEMBER"] === "1") {
   void mock.module("../../src/core/idempotency.ts", () => ({
@@ -46,13 +47,16 @@ if (process.env["EXPIRED_DEADLINE"] === "1") {
 const waiting = process.env["WAIT_WITNESS"];
 if (waiting) {
   const watch = tail.watchPaths;
+  // NO_RESCAN: a wait wakes only on the change notice its test sends (SIGUSR2, once the change is
+  // made), never on the periodic rescan or a platform watch that may not be armed yet.
+  const noticed = noticedWatching();
+  if (process.env["NO_RESCAN"]) process.on("SIGUSR2", noticed.notice);
   void mock.module("../../src/core/tail.ts", () => ({
     ...tail,
     watchPaths: (...args: Parameters<typeof watch>) => {
-      // NO_RESCAN: only a real change wakes a wait, never the periodic rescan.
-      const [paths, , watching] = args;
+      const [paths, rescan_ms] = args;
       const changes = process.env["NO_RESCAN"]
-        ? watch(paths, 2_147_483_647, watching)
+        ? watch(paths, rescan_ms, noticed.watching)
         : watch(...args);
       return {
         ...changes,

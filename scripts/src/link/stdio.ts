@@ -11,6 +11,7 @@ import type { Link } from "./link.ts";
 import { linkFailure, refusedStream, unansweredWrite } from "./outcome.ts";
 import { systemClock, type Clock, type PipeProvider } from "./pipe.ts";
 import { unsupportedOp } from "./record.ts";
+import { beyondCeiling } from "./ceiling.ts";
 import type { Lost } from "./session.ts";
 import { pipeSubscription } from "./subscribe.ts";
 
@@ -93,6 +94,8 @@ export const lineLink = (settings: Settings, line: Line, closed = line.closing):
       return { kind: "lost", phase: "not_reached", aborted: true };
     const opened = await session();
     if (!opened.hello.ops.includes(op)) throw unsupportedOp(device, op, opened.hello.skill_head);
+    const beyond = beyondCeiling(device, op, params, opened.hello);
+    if (beyond !== undefined) throw beyond;
     const frame = callFrame(settings, op, params, limits.byId === true);
     const sent = await opened.session.request(
       { method: "call", params: frame },

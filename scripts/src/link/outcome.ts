@@ -77,14 +77,61 @@ export const refusedStream = (refusal: Refusal): AsyncIterableIterator<never> =>
 export const unansweredWrite = (device: string): Refusal =>
   deliveryUnknown(linkFailure(device, "unanswered"));
 
+const HC_NO_HOST = /^\{"error":\{.*"kind":"machine_unknown"|^hc: no machine named /m;
+
 // What proves a reach never started the command it carried: its own report, with nothing on
 // stdout, of a session it never opened. ssh exits 255 then, as a command it ran may too, so only
 // its words from before a session count; herdr-core refuses a machine it does not know instead of
-// running anything there (device/machine-probe.ts reads the same words).
+// running anything there.
 const NEVER_STARTED: Readonly<Record<Transport, RegExp>> = {
   ssh: /^(ssh: connect to host \S+ port \d+: |ssh: Could not resolve hostname \S+: |Host key verification failed\.$|kex_exchange_identification: |\S+@\S+: Permission denied \([\w,-]+\)\.$)/m,
-  hc: /^\{"error":\{.*"kind":"machine_unknown"|^hc: no machine named /m,
+  hc: HC_NO_HOST,
 };
+
+const SSH_NO_HOST = /^ssh: Could not resolve hostname (\S+): (.*)$/gm;
+// What a resolver says when a name has no address at all; a temporary failure says nothing of it.
+const NO_SUCH_NAME =
+  /Name or service not known|nodename nor servname provided|No address associated with hostname|Name does not resolve|Unknown host/i;
+
+// ssh names the host it could not resolve, lowercased: every such line must name the target, and
+// say the name has no address, not that it could not be looked up now.
+const missesOnly = (stderr: string, host: string): boolean => {
+  const missed = [...stderr.matchAll(SSH_NO_HOST)];
+  return (
+    missed.length > 0 &&
+    missed.every(([, name, why]) => name === host.toLowerCase() && NO_SUCH_NAME.test(why ?? ""))
+  );
+};
+
+/**
+ * Whether the reach itself says no machine has the name `device` (never anything a host printed):
+ * ssh that could not resolve that very name (a jump host it could not resolve says nothing of the
+ * target), herdr-core that knows no such machine.
+ */
+export const noSuchMachine = (transport: Transport, device: string, said: string): boolean =>
+  transport === "ssh" ? missesOnly(said, device) : HC_NO_HOST.test(said);
+
+/** A name no machine has, as the reach said when the call's hello asked for it: nothing was sent. */
+export const unknownMachine = (device: string, route: "pipe" | "exec"): Refusal =>
+  new Refusal("not_found", `No machine is named ${device}.`, {
+    next_action: "Pass a machine devices() lists, by the name it lists.",
+    details: { device, reason: "device_unknown", link: { phase: "not_reached", route } },
+  });
+
+/**
+ * A hello the reach brought no answer for: a name no machine has when the reach (`quiet`, its
+ * transport, given only when it printed nothing on stdout) says so in `said`, else `hello_failed`
+ * with what it printed.
+ */
+export const helloLost = (
+  device: string,
+  route: "pipe" | "exec",
+  said: string | undefined,
+  quiet?: Transport,
+): Refusal =>
+  quiet !== undefined && said !== undefined && noSuchMachine(quiet, device, said)
+    ? unknownMachine(device, route)
+    : linkFailure(device, "not_reached", "hello_failed", said, route);
 
 /** A reach of the per-call route that brought no answer back, saying how far it provably got. */
 export const reachLost = (transport: Transport, device: string, output: Output): Refusal => {

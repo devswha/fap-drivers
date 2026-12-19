@@ -54,6 +54,19 @@ test("the codex driver fails no conformance clause against the fake", async () =
   expect(results.filter((result) => result.verdict === "fail")).toEqual([]);
 }, 240_000);
 
+test("an exec-mode thread forks at launch with codex exec fork, and the source is kept", async () => {
+  const results = await runConformance(driver, {
+    binary: FAKE_CODEX,
+    state_dir: join(rig.base, "kit"),
+    surface: "exec",
+  });
+
+  expect(results.filter((result) => result.verdict === "fail")).toEqual([]);
+  expect(results.find((result) => result.clause.endsWith("FORK"))).toMatchObject({
+    verdict: "pass",
+  });
+}, 240_000);
+
 test("a failed token refresh ends the turn as an error carrying codex's message", async () => {
   const failing = clientWith({ FAKE_CODEX_WIRE: "codex-token-failure" });
   const { thread } = ok(await failing.thread_create({ harness: "codex", prompt: "go" })).thread;

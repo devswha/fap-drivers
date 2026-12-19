@@ -160,9 +160,11 @@ test("an omo thread reached through the relay is refused before anything is aske
   const reach = makeReach(rig, "hc");
   const device = "00000000000040008000000000000002";
   const asked = join(rig.base, "asked");
+  // An omo before its SDKs (its version is the roster's only local probe): the roster reads its
+  // devices, and anything else asked of the relay is recorded.
   const PATH = reach.program(
     "omo",
-    `if [ "$1 $2" = 'remote devices' ]; then echo '[{"id":"${device}","name":"station","online":true}]'; else echo "$*" >> '${asked}'; exit 1; fi`,
+    `if [ "$1" = --version ]; then echo 5.1.0; elif [ "$1 $2" = 'remote devices' ]; then echo '[{"id":"${device}","name":"station","online":true}]'; else echo "$*" >> '${asked}'; exit 1; fi`,
   );
   const target = `${device}/01a21400-0000-7000-8000-0000000000a1`;
 

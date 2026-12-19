@@ -1,0 +1,34 @@
+{
+  "fap": 1,
+  "id": "claude-acp",
+  "label": "Claude Code over ACP",
+  "wire": "acp",
+  "command": ["claude-agent-acp"],
+  "usage": "tokens",
+  "acp": {
+    "versions": [1, 2],
+    "presets": {
+      "full-access": {
+        "config": {
+          "mode": "bypassPermissions"
+        }
+      },
+      "accept-edits": {
+        "config": {
+          "mode": "acceptEdits"
+        }
+      },
+      "auto": {
+        "config": {
+          "mode": "auto"
+        }
+      },
+      "read-only": {
+        "config": {
+          "mode": "default"
+        }
+      }
+    },
+    "reasoning": ["low", "medium", "high", "xhigh", "max"]
+  }
+}

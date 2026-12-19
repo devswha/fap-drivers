@@ -17,9 +17,11 @@ export const reported = async (run: () => Promise<void>): Promise<void> => {
 
 // Device reads and subscriptions run through child reaches of their own, which a plain kill
 // would orphan, so a stop signal ends a long command the orderly way.
-export const stopSignal = (): AbortSignal => {
+export const stopSignal = (
+  names: readonly NodeJS.Signals[] = ["SIGTERM", "SIGINT"],
+): AbortSignal => {
   const stop = new AbortController();
-  for (const name of ["SIGTERM", "SIGINT"] as const) {
+  for (const name of names) {
     process.once(name, () => {
       stop.abort();
     });

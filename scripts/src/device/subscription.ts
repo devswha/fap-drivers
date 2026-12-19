@@ -4,7 +4,7 @@ import { parseLine } from "../core/events.ts";
 import type { FollowOptions } from "../core/follow.ts";
 import { shown, type ThreadEvent } from "../core/progress.ts";
 import { ERROR_CODES, Refusal } from "../core/result.ts";
-import { parseEvent } from "../core/transcript.ts";
+import { parseEntry } from "../core/transcript.ts";
 import { asNumber } from "../core/files.ts";
 import { reachLost } from "../link/outcome.ts";
 import { quote, runOn, streamFrom, transportOf, type Output } from "./reach.ts";
@@ -21,8 +21,9 @@ export const deliveredOf = (line: string): Delivered | undefined => {
   if (json?.["kind"] === "idle") return { kind: "idle" };
   const seq = asNumber(json?.["seq"]);
   if (json?.["kind"] === "cursor" && seq !== undefined) return { kind: "cursor", seq };
-  const stored = parseEvent(line);
-  return stored === undefined ? undefined : shown(stored);
+  const stored = parseEntry(line);
+  // The device's host already chose the vocabulary, so whatever either one shows is handed on.
+  return stored === undefined ? undefined : (shown(stored, 1) ?? shown(stored, 2));
 };
 
 /** How a route names its thread to the device: in every scope or not, by whole ID or by name. */
@@ -42,6 +43,7 @@ const flagsOf = (options: FollowOptions): string[] => [
   ...(options.until_idle === true ? ["--until-idle"] : []),
   ...(options.from_seq === undefined ? [] : ["--from-seq", String(options.from_seq)]),
   ...(options.from_turn === undefined ? [] : ["--from-turn", quote(options.from_turn)]),
+  ...(options.vocabulary === undefined ? [] : ["--vocabulary", String(options.vocabulary)]),
 ];
 
 // The device's CLI says why it stopped on stderr as `<code>: <message>`; that refusal is the
@@ -64,6 +66,13 @@ const POLL_WAIT_MS = 60_000;
 const POLL_TIMEOUT_S = 120;
 
 const isCursor = (value: Delivered): value is Cursor => value.kind === "cursor";
+
+/** Where the next short read starts: after `seq`, asking what the first one asked. */
+export const nextPoll = (options: FollowOptions, seq: number): FollowOptions => ({
+  ...(options.until_idle === true ? { until_idle: true } : {}),
+  ...(options.vocabulary === undefined ? {} : { vocabulary: options.vocabulary }),
+  from_seq: seq + 1,
+});
 
 async function* polled(
   settings: Settings,
@@ -102,7 +111,7 @@ async function* polled(
       yield event;
       if (event.kind === "idle") return;
     }
-    next = { ...(options.until_idle === true ? { until_idle: true } : {}), from_seq: end.seq + 1 };
+    next = nextPoll(options, end.seq);
   }
 }
 

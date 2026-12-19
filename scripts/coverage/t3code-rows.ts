@@ -57,10 +57,18 @@ const planned = (call: string, note?: string): Verdict =>
     : { kind: "planned", slice: "A4", call, note };
 const outside = (reason: string): Verdict => ({ kind: "outside", reason });
 
-const fork = ["claude/sdk", "codex/app-server", "codex/app-server-own"];
+const fork = ["claude/sdk", "codex/app-server", "codex/app-server-own", "t3code/mcp"];
 const steer = [...fork, "omp", "omo", "omo-compatible"];
 // The relay harness offers reasoning levels but refuses a change on a live session, so it is absent here.
-const levels = [...fork, "omp", "omo-compatible", "claude/print", "codex/exec", "agy", "agy-acp"];
+const levels = [
+  ...fork,
+  "omp",
+  "omo-compatible",
+  "claude/print",
+  "codex/exec",
+  "agy",
+  "agy-acp/acp-v1",
+];
 const all = [...levels, "omo", "claude/terminal", "codex/terminal"];
 const sdk = "tests/sdk.test.ts";
 
@@ -117,34 +125,41 @@ export const rows: Row[] = [
     "title",
     "applyThreadTitle",
     "Rename a thread.",
-    partial("changes only the harness record, not the provider title"),
+    works("thread_rename", ["t3code/mcp"], "tests/t3code-ops.test.ts", {
+      proofMark: "fap t3code renamed",
+    }),
   ),
   row(
     "requests",
     "respondToRuntimeRequest, t3_pending_request",
     "Answer approvals and questions.",
-    spec(
-      ["#39 section 6", "request_answer"],
-      "approvals and questions answered through request events",
+    partial(
+      "request_answer answers the request events the ACP harnesses (agy-acp, claude-acp) raise and the questions t3code/mcp raises through the kit's peer (tests/t3code-requests.test.ts); a permission approval cannot be answered over T3's MCP tools, so such a turn ends naming the thread to approve it in",
     ),
   ),
   row(
     "permission-mode",
     "permission mode",
     "Change the permission mode after creation.",
-    spec(["thread_config_set"], "a config option for the permission mode, fixed at creation today"),
+    partial(
+      "thread_config_set sets an agent's mode or permission option on the ACP wire from the next turn; no built-in harness is on that wire until agy-acp moves",
+    ),
   ),
   row(
     "configuration",
     "t3_thread_configure",
     "Set provider options beyond model and reasoning.",
-    spec(["thread_config_set"], "config events carrying provider options"),
+    partial(
+      "thread_config_get and thread_config_set read and set an ACP agent's own options; no built-in harness is on that wire until agy-acp moves",
+    ),
   ),
   row(
     "attachments",
     "t3_thread_send_attachments",
     "Send attachments along with text.",
-    spec(["#39 section 4"], "content blocks carrying attachments with a message"),
+    partial(
+      "thread_send and thread_create take content blocks beside text; no built-in surface takes an image yet",
+    ),
   ),
   row(
     "entities",
@@ -156,7 +171,9 @@ export const rows: Row[] = [
     "cancel-entity",
     "stopTask, stopSubagent",
     "Stop one task or subagent without stopping the turn.",
-    spec(["entity_cancel"], "cancelling one tool call or subagent without stopping the turn"),
+    partial(
+      "entity_cancel stops one tool call or terminal the agent marked cancellable, on an agent attached through the ACP wire; no built-in harness marks one, and a subagent is no entity yet",
+    ),
   ),
   row(
     "rewind",
@@ -168,9 +185,8 @@ export const rows: Row[] = [
     "sessions",
     "acpSessionManagement",
     "List or delete provider sessions and sign out.",
-    spec(
-      ["sessions", "thread_delete", "account_logout"],
-      "session listing, deletion and sign-out beyond imported conversations",
+    partial(
+      "sessions, session_delete and account_logout answer for an agent on the ACP wire that advertises them; no built-in harness is on that wire until agy-acp moves",
     ),
   ),
   row(

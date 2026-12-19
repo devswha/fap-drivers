@@ -1,5 +1,9 @@
-import type { Capabilities, Level, Preset } from "./capabilities.ts";
-import type { PrintSpec, RpcSpec } from "./specs.ts";
+import type { ContentBlock } from "../core/content.ts";
+import type { McpServer } from "../core/mcp-servers.ts";
+import type { ThreadPrompt } from "../core/system-prompt.ts";
+import type { Level, Preset } from "./capabilities.ts";
+import type { VocabularyBody } from "../core/vocabulary.ts";
+import type { Control } from "../core/controls.ts";
 
 export type { PrintSpec, RpcSpec } from "./specs.ts";
 
@@ -23,8 +27,16 @@ export type Model = {
   readonly reasoning?: readonly Level[];
 };
 
-// omo and omp resume a session by its file, the other harnesses by its id.
-export type SessionRef = { readonly id: string; readonly file?: string };
+// omo and omp resume a session by its file, the other harnesses by its id. `fork` marks the ref of
+// a fork made at launch: it names the source's session, the first launch forks that session with
+// the harness's own fork flag, and the frames of that launch name the copy, which replaces it.
+export type SessionRef = {
+  readonly id: string;
+  readonly file?: string;
+  readonly fork?: true;
+  /** An ACP session's cumulative cost in USD as the agent last reported it: the next turn's baseline. */
+  readonly cost_usd?: number;
+};
 
 export type Usage = {
   readonly input_tokens: number;
@@ -34,6 +46,19 @@ export type Usage = {
   /** Only from a harness that reports what it wrote to its prompt cache. */
   readonly cache_write_tokens?: number;
   readonly total_tokens: number;
+};
+
+/**
+ * Who answers a request the harness raises (core/requests.ts): the preset at once, a caller within
+ * `answer_ms` before the preset does, or only a caller (`wait`).
+ */
+export type RequestsSetting = "preset" | "wait" | { readonly answer_ms: number };
+
+/** The creating client: its name and version, and what it can draw as ACP marks it (`_meta` kept). */
+export type CreatingClient = {
+  readonly name?: string;
+  readonly version?: string;
+  readonly capabilities?: Readonly<Record<string, unknown>>;
 };
 
 export type ThreadContext = {
@@ -54,15 +79,47 @@ export type ThreadContext = {
   readonly session?: SessionRef;
   /** The device a `relay` thread runs on, as the driver's prepare resolved it. */
   readonly device?: string;
+  /** Absent: the preset answers every request at once. */
+  readonly requests?: RequestsSetting;
+  /** The agent's own config options the caller set (thread_config_set), by option id. */
+  readonly config?: ConfigValues;
+  /** The client that created the thread, as thread_create({ client }) named it. */
+  readonly client?: CreatingClient;
+  /** A name a caller gave the thread (thread_rename) that its agent has not been told yet. */
+  readonly title?: string;
+  /** The thread adopted the agent's own session and its history is not in the log yet. */
+  readonly adopt?: true;
+  /**
+   * The MCP servers a session open sends, their secrets in place (core/mcp-servers.ts), or the
+   * handed names of the secrets this process was not given, which no session opens without.
+   */
+  readonly mcp?:
+    | { readonly servers: readonly McpServer[] }
+    | { readonly missing: readonly string[] };
+  /** The instructions a session open gives the agent. */
+  readonly system_prompt?: ThreadPrompt;
   readonly env: Env;
+  /**
+   * The values the runner was handed, which nothing it stores may hold: what the host itself
+   * writes encoded, such as a terminal's output, is masked with them before it is encoded.
+   */
+  readonly hide: readonly string[];
 };
 
 export type TurnInput = {
   readonly turn_id: string;
+  /** The text of the turn; with `content`, the text of its blocks, for a harness that reads only text. */
   readonly message: string;
+  /** The blocks the caller sent, each of a type the surface takes (`capabilities.content`). */
+  readonly content?: readonly ContentBlock[];
   readonly model: string;
   readonly reasoning?: Level;
+  /** The config values the thread holds now; a change starts a child that applies them. */
+  readonly config?: ConfigValues;
 };
+
+/** Values of an agent's config options, by option id: a select's value id or a boolean. */
+export type ConfigValues = Readonly<Record<string, string | boolean>>;
 
 export type HarnessEvent =
   | { readonly type: "text"; readonly text: string }
@@ -82,7 +139,20 @@ export type HarnessEvent =
       readonly exit_code?: number;
     }
   | { readonly type: "usage"; readonly usage: Usage; readonly cost_usd?: number }
-  | { readonly type: "notice"; readonly text: string };
+  | { readonly type: "notice"; readonly text: string }
+  /**
+   * An event of the entity vocabulary (core/vocabulary.ts), told as the harness's own wire says it.
+   * The core writes it whole and derives today's lines from it, as it derives it from those above.
+   */
+  | {
+      readonly type: "vocabulary";
+      readonly event: VocabularyBody;
+      /**
+       * History the harness replays (an adopted session's): written as is, never narrated into the
+       * turn it arrives in, so no line of today's vocabulary and nothing in the turn's failures.
+       */
+      readonly replayed?: true;
+    };
 
 export type FinalStatus = "success" | "error" | "canceled" | "interrupted";
 
@@ -92,6 +162,10 @@ export type TurnOutcome = {
   readonly session_ref?: SessionRef;
   readonly harness_status?: string;
   readonly error?: string;
+  /** What kind of failure an `error` turn was, where the host knows: `acp_version_changed`... */
+  readonly error_kind?: string;
+  /** What the caller can do about an `error` turn, where the host knows. */
+  readonly next_action?: string;
   readonly structured_output?: unknown;
   readonly usage?: Usage;
   readonly cost_usd?: number;
@@ -116,7 +190,16 @@ export type SpawnCommand = {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly stdin: Stdin;
+  /**
+   * For a child whose stdout frames carry bytes in an encoding no text masker reads (base64): made
+   * once per child with the values to hide, it rewrites each whole masked line with those values
+   * hidden inside the encoded bytes too, before the line is stored or read.
+   */
+  readonly encoded?: EncodedFrames;
 };
+
+/** Made with the values to hide; rewrites one whole stdout line of a child. */
+export type EncodedFrames = (hide: readonly string[]) => (line: string) => string;
 
 export type ChildExit = { readonly code: number | null; readonly signal: string | null };
 
@@ -139,6 +222,8 @@ export type ChildHandle = {
 export type SteerOffer = {
   readonly id: string;
   readonly text: string;
+  /** The blocks the steer was sent as; `text` holds their text. */
+  readonly content?: readonly ContentBlock[];
   /** The harness took the message into the running turn. */
   readonly ack: () => void;
   /** The harness declined it; the core queues it as the next turn. */
@@ -148,12 +233,51 @@ export type SteerOffer = {
 };
 
 /** What a turn's harness left on disk: its stdout lines (raw.ndjson) and its stderr. */
-export type Recorded = { readonly lines: readonly string[]; readonly stderr: string };
+/**
+ * One step of a turn as the runner recorded it: its key before the call (`intent`), the typed
+ * answer after it (`answer`). A step whose call may reach another machine is recorded so, and a
+ * recovery reads this record, never a child's output.
+ */
+export type StepRecord =
+  | {
+      readonly phase: "intent";
+      readonly step: string;
+      readonly key: string;
+      /** For a send: the id of the session's newest transcript item before it, its turn's floor. */
+      readonly after?: string;
+      /**
+       * For a send: how many user items of the session's newest tail already carried its text
+       * before it; only more than that many proves the send's own item arrived.
+       */
+      readonly matches?: number;
+      /** For a send: the transcript source the pre-send read came from (omo's read `source`). */
+      readonly source?: string;
+      /** For a send: the read that count came from: omo's window, or threads.messages. */
+      readonly reach?: "window" | "messages";
+    }
+  | {
+      readonly phase: "answer";
+      readonly step: string;
+      readonly key: string;
+      readonly answer: unknown;
+    };
+
+/**
+ * What a turn left on disk: its harness's stdout lines (raw.ndjson), its stderr, and the steps
+ * its driver recorded (steps.ndjson).
+ */
+export type Recorded = {
+  readonly lines: readonly string[];
+  readonly stderr: string;
+  readonly steps: readonly StepRecord[];
+};
 
 export type TurnIo = {
   readonly emit: (event: HarnessEvent) => void;
   /** Reads what the harness wrote for this turn so far; a recovery finishes a turn from it. */
   readonly recorded: () => Promise<Recorded>;
+  /** Records one step of this turn; resolves once the record is on disk. */
+  readonly record: (entry: StepRecord) => Promise<void>;
   /** Persists the session ref the moment the harness reports it, not at the outcome. */
   readonly session: (ref: SessionRef) => void;
   readonly spawn: (command: SpawnCommand) => ChildHandle;
@@ -170,6 +294,8 @@ export type TurnIo = {
    */
   readonly interruptTaken: () => void;
   readonly steers: AsyncIterable<SteerOffer>;
+  /** What callers post to this turn (core/controls.ts); each is settled once by its reader. */
+  readonly controls: AsyncIterable<Control>;
 };
 
 export type InterruptAnswer =
@@ -210,98 +336,16 @@ export type Prepared = {
   readonly model?: string;
 };
 
-export type Reconfigure =
-  | { readonly kind: "model"; readonly model: string }
-  | { readonly kind: "reasoning"; readonly level: Level };
-
-export type Account = {
-  readonly signed_in: boolean;
-  /** How it is signed in, in the harness's words: "api_key", "oauth", "chatgpt", "gateway"... Never a secret. */
-  readonly kind?: string;
-  readonly detail?: string;
-};
-
-export type Usable =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: string; readonly next_action?: string };
-
-/** What a surface may know about the calling client. */
-export type ClientFacts = {
-  /** True when the client was made with connect({ env }). */
-  readonly env_given: boolean;
-};
-
-// One way of running a harness. A driver lists its surfaces in order; thread_create takes the
-// first usable one, records its id on the thread, and every later call uses that one.
-export type Surface = {
-  /** `^[a-z][a-z0-9-]{1,31}$`, unique inside its driver. */
-  readonly id: string;
-  readonly label: string;
-  readonly capabilities: Capabilities;
-  /**
-   * The surface attaches to a server other clients share. A client made with connect({ env }) can
-   * never run its turns (a runner starts with the sending client's env, which that server never
-   * sees), and the runner's own child is only a bridge, so a cut turn is recovered from the server.
-   */
-  readonly shared_server?: true;
-  /** The binary or package this surface needs on that machine; undefined when it is absent. */
-  readonly locate: (host: Host) => string | undefined;
-  /** A cheap check that costs no turn (a socket exists, a package loads). Absent means usable when located. */
-  readonly usable?: (host: Host, binary: string, client: ClientFacts) => Promise<Usable>;
-  readonly models?: (host: Host, binary: string) => Promise<readonly Model[]>;
-  /** Sign-in state without a turn. Present exactly when capabilities.account is true. */
-  readonly account?: (host: Host, binary: string) => Promise<Account>;
-  /** Copies the source thread's conversation; present exactly when capabilities.fork is true. */
-  readonly fork?: (source: ThreadContext, host: Host) => Promise<SessionRef>;
-  readonly open: (thread: ThreadContext) => Conversation;
-  readonly prepare?: (params: CreateParams, host: Host) => Promise<Prepared>;
-  readonly interrupt_idle?: (thread: ThreadContext, host: Host) => Promise<boolean | void>;
-  readonly close_thread?: (thread: ThreadContext, host: Host) => Promise<void>;
-  readonly reconfigure?: (thread: ThreadContext, change: Reconfigure, host: Host) => Promise<void>;
-};
-
-export type Driver = {
-  readonly id: string;
-  readonly contract_version: typeof CONTRACT_VERSION;
-  readonly label: string;
-  readonly capabilities: Capabilities;
-  readonly default_model?: string;
-  /** Names the core drops from the child environment; a trailing `*` matches a prefix. */
-  readonly scrub_env?: readonly string[];
-  /**
-   * False when the agent does not run as the runner's child (a terminal agent reached through a
-   * bridge), so values handed in connect({ env }) could reach only the bridge, never the agent.
-   */
-  readonly env_to_agent?: false;
-  readonly locate: (host: Host) => string | undefined;
-  /** Lists the models `binary` (the thread's or the caller's harness binary) can run. */
-  readonly models?: (host: Host, binary: string) => Promise<readonly Model[]>;
-  readonly open: (thread: ThreadContext) => Conversation;
-  /** This driver's stop targets a shared session, not the turn the runner claimed. */
-  readonly interrupt_scope?: "session";
-  /** Checks create parameters before anything is written; refuses by throwing a Refusal. */
-  readonly prepare?: (params: CreateParams, host: Host) => Promise<Prepared>;
-  /**
-   * Called by thread_interrupt naming no turn when no runner lives: stops a turn the harness runs
-   * outside any turn of this thread, and says whether one stopped.
-   */
-  readonly interrupt_idle?: (thread: ThreadContext, host: Host) => Promise<boolean | void>;
-  /** Called by thread_close when no runner lives, and after a close. */
-  readonly close_thread?: (thread: ThreadContext, host: Host) => Promise<void>;
-  /** Applies a model or reasoning change to a live session, or refuses by throwing. */
-  readonly reconfigure?: (thread: ThreadContext, change: Reconfigure, host: Host) => Promise<void>;
-  /**
-   * Ordered: the first usable one wins at create. A driver without it is one surface with id
-   * "default" made from the driver's own fields, so every existing driver file loads unchanged.
-   */
-  readonly surfaces?: readonly Surface[];
-};
-
-// Handed to every driver file, so an external driver imports nothing and its sha256 covers all
-// of its code.
-export type DriverKit = {
-  readonly printDriver: <State>(spec: PrintSpec<State>) => Driver;
-  readonly rpcDriver: <State>(spec: RpcSpec<State>) => Driver;
-};
-
-export type DriverFactory = (kit: DriverKit) => Driver;
+export type {
+  Reconfigure,
+  Account,
+  Usable,
+  Probe,
+  AgentSessions,
+  LoginAnswer,
+  ClientFacts,
+  Surface,
+  Driver,
+  DriverKit,
+  DriverFactory,
+} from "./surface-contract.ts";

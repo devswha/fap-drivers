@@ -12,7 +12,7 @@ How omo's context reaches a child depends on `handover`:
 
 Every child loses an empty or missing `SSL_CERT_FILE` or `SSL_CERT_DIR` from its environment. Some agent hosts point them at empty stand-ins, and the harness then trusts no certificate.
 
-Contents: agy, agy-acp, claude, codex, omp, omo, omo-compatible, signing in without a browser.
+Contents: agy, agy-acp, claude, claude-acp, codex, omp, omo, omo-compatible, t3code, signing in without a browser.
 
 ## agy
 
@@ -39,16 +39,17 @@ Default model `gemini-4-neon-high`. `models()` runs `agy models` and parses its 
 
 ## agy-acp
 
-agy's Agent Client Protocol server. One process per runner.
+agy's Agent Client Protocol server, run by the generic ACP wire (`scripts/src/wire/acp/`, see the "speaks ACP" part of `fap.md`) from a spec of its own (`scripts/src/drivers/agy-acp.ts`). One process per runner, ACP v1 only.
 
 ```text
 agy acp [--dangerously-skip-permissions] [--add-dir <dir>]... [extra_args]
 ```
 
-- JSON-RPC 2.0 on stdin and stdout: `initialize`, then `session/new` (or `session/resume` with the stored session id), then `session/set_model`, `session/set_config_option thought_level` when a reasoning level is set, and `session/set_mode` for a preset other than `full-access`. A turn is one `session/prompt`; its reply carries `stopReason` and usage.
-- Events: `agent_message_chunk` is text, `agent_thought_chunk` is thinking, `tool_call` and `tool_call_update` are tool steps with their output.
-- Interrupt: `session/cancel`; the turn ends `interrupted` (`stopReason: cancelled`).
-- Presets: `full-access` is `--dangerously-skip-permissions`; `auto`, `accept-edits` and `read-only` are agy's modes `auto`, `accept-edits` and `plan`. A permission request is declined (the turn gets a `notice`), since a runner has no person to ask.
+- Session: `session/new` or `session/resume` with the stored session id, then the model and reasoning level through `session/set_config_option` (`model`, `thought_level`), or `session/set_model` for a model id only agy's `models` list names, and `session/set_mode` for the preset. A turn is one `session/prompt`; its reply carries `stopReason` and usage. An image block goes as ACP's `image`.
+- Events: every `session/update` becomes an event of the entity vocabulary, as on any ACP agent.
+- Interrupt: `session/cancel`; the turn ends `interrupted`.
+- Presets: `full-access` is `--dangerously-skip-permissions`; `auto`, `accept-edits` and `read-only` are agy's modes `auto`, `accept-edits` and `plan`. What the mode leaves to ask arrives as a permission `request` answered by a caller or, at once, by the preset through the approval table, with its notice: under `accept-edits` a file change is allowed once and a command declined (`declined command (accept-edits): uname -s`).
+- Backend failure: agy reports a refused request or an exhausted quota as one message chunk, `\n⚠ <message>\n`, then ends the prompt `end_turn`. Such a chunk closing the turn ends it `error` with the message.
 - Context: `index`. The context leads the first message of a new session.
 
 | steer | resume | structured_output | usage | presets | reasoning | handover | models | placement |
@@ -90,23 +91,34 @@ Claude Code in print mode. One process per turn.
 
 ```text
 claude -p --output-format stream-json --verbose --model <model> [--effort <level>]
-       [--resume <session>] <preset flags> [--add-dir <dir>]...
+       [--resume <session> [--fork-session]] <preset flags> [--add-dir <dir>]...
        [--append-system-prompt <context>] [--json-schema <schema>] [extra_args]
 ```
 
 - The message is stdin. Output is one JSON record per line: hook lines, `system/init`, assistant and user messages, and a closing `result`.
 - Resume: `--resume` with the session id from `system/init` or `result`.
+- Fork happens at launch: the fork stores the source's session marked `fork`, and its first launch is `--resume <source> --fork-session`, which copies the conversation into a new session; the session that launch names is the fork's from then on. A source with no session yet is refused `unsupported`.
 - Presets: `full-access` is `--dangerously-skip-permissions`; the others are `--permission-mode auto`, `acceptEdits`, `default`. Read-only is `default`, not `plan`: plan mode runs a writing Bash call without asking (#36), while in the default mode a call Claude Code cannot prove read-only asks, and print mode has no one to answer, so it is denied.
 - Context: `index`, through `--append-system-prompt` on every launch, because a resumed session does not keep the appendix of the launch that created it.
 - An alias such as `opus` resolves to a full model id; the thread logs a `notice` naming the model that runs.
 - A turn is an error when an assistant record carries an `error` code, when `result.is_error` is set, or when no `result` arrived.
 - Usage includes cache reads and writes; `cost_usd` comes from `total_cost_usd`.
 
-| steer | resume | structured_output | usage | presets | reasoning | handover | models | placement |
-|---|---|---|---|---|---|---|---|---|
-| no | yes | native | tokens+cost | all four | low to max | index | free | local |
+| steer | resume | fork | structured_output | usage | presets | reasoning | handover | models | placement |
+|---|---|---|---|---|---|---|---|---|---|
+| no | yes | yes | native | tokens+cost | all four | low to max | index | free | local |
 
 Default model `opus`. A machine can have `claude` on PATH and still fail every turn with an authentication error; `available` in `harnesses()` does not show that. The harness takes whatever credentials its environment carries, so a gateway key passed through `connect({ env })` reaches it.
+
+## claude-acp
+
+Claude Code through `claude-agent-acp` (0.113.0), a built-in spec on the generic ACP wire (`scripts/src/drivers/claude-acp.json`). It is not installed by the skill: put `claude-agent-acp` on the machine's `PATH` (`npm i -g @agentclientprotocol/claude-agent-acp@0.113.0`); it signs in as Claude Code does on that machine.
+
+- Surfaces: `acp-v1` and `acp-v2`; a create asks for v2 with `surface: "acp-v2"`.
+- Presets: claude-agent-acp's own modes. `full-access` is `bypassPermissions`, `accept-edits` is `acceptEdits`, `auto` is `auto`, and `read-only` is `default`, not `plan`, for the reason given under claude's `sdk` surface: in `default` every call Claude Code cannot prove read-only becomes a permission request the preset declines.
+- Reasoning: `low`, `medium`, `high`, `xhigh`, `max`. The capabilities are what the agent answers to `initialize`.
+
+Gemini CLI, OpenCode and Codex (through `codex-acp`) speak ACP too. They ship as tested example spec files in `scripts/examples/acp/`, not as built-ins: copy one into `~/.config/omo-harness/drivers/`.
 
 ## codex
 
@@ -147,22 +159,23 @@ A fake app server for the conformance kit (`scripts/tests/support/fake-codex-app
 ### exec
 
 ```text
-codex exec [--sandbox workspace-write|read-only] [--add-dir <dir>]... [resume <thread id>]
+codex exec [--sandbox workspace-write|read-only] [--add-dir <dir>]... [resume|fork <thread id>]
       --json --skip-git-repo-check [--output-schema <schema.json>] [-m <model>]
       [-c model_reasoning_effort="<level>"] [--dangerously-bypass-approvals-and-sandbox] [extra_args] -
 ```
 
 - The message is stdin, through the trailing `-`.
 - Resume: `exec resume <thread id>`. `--sandbox` and `--add-dir` go before `resume`, which rejects them after the subcommand.
+- Fork happens at launch: a fork's first launch is `exec fork <source thread id>` in place of `resume`, with the same flags, and the thread codex names in that launch is the fork's from then on.
 - Presets: `full-access` adds `--dangerously-bypass-approvals-and-sandbox`; `auto` is `--sandbox workspace-write`; `read-only` is `--sandbox read-only`. `accept-edits` is not offered: codex would stop on an approval request nothing can answer.
 - Reasoning `off` is sent as `none`.
 - Context: `index`. codex has no appendix flag, so the context heads the first message, and only while the thread has no session.
 - Structured output: `--output-schema` with the thread's `schema.json`, strict as on the app server (`strict_schema`). The answer is codex's last agent message parsed as JSON; if it does not parse, the turn ends as `error`.
 - An `error` item is a warning codex continues after; only `turn.failed` fails a turn. Codex reports cached input inside input and reasoning inside output.
 
-| steer | resume | structured_output | usage | presets | reasoning | handover | models | placement |
-|---|---|---|---|---|---|---|---|---|
-| no | yes | native | tokens | full-access, auto, read-only | off to max | index | free | local |
+| steer | resume | fork | structured_output | usage | presets | reasoning | handover | models | placement |
+|---|---|---|---|---|---|---|---|---|---|
+| no | yes | yes | native | tokens | full-access, auto, read-only | off to max | index | free | local |
 
 Default model `gpt-6-astra` on every surface; a server whose `model/list` lacks it needs `model` at create. A present binary may still be refused by its account: check `harnesses({ account: true })` on an app-server surface, or spend a turn on `exec`.
 
@@ -190,19 +203,23 @@ Default model `anthropic/claude-opus-5-5`.
 
 ## omo
 
-An omo session on a device of the account, this machine included, driven through the account relay. Nothing is installed on the device: the runner stays on this machine and every step is one short local `omo` command.
+An omo session on a device of the account, this machine included, driven through the account relay with omo's own SDKs, loaded in the runner from the omo this machine runs (5.1.83 or later). Nothing is installed on the device: the runner stays on this machine.
 
 ```text
-omo remote devices --json
-omo remote open <device> --project <cwd> --model <model> [--thinking <level>] --permission-preset <preset> [extra_args] --json
-omo remote send <session> <message> --no-wait --json
-omo remote sessions --device <device> --json        (every 3 s while the turn runs)
-omo thread read <session> --json
-omo remote interrupt|close|model <session> ... --json
+devices.list (omo SDK) + list({ all_scope }).devices   the account's devices and who is connected
+create({ device, cwd, model, reasoning, permission_preset, idempotency_key })
+read({ thread: <device>/<session> })                    before each send: the turn's baseline
+send({ thread: <device>/<session>, text, idempotency_key })
+list({ all_scope })                                     (every 3 s while the turn runs)
+read({ thread: <device>/<session> [, after] })
+interrupt | close | set_model({ thread: <device>/<session>, ... })
 ```
 
-- The message is an argument of `omo remote send`, which has no stdin form, so it is visible in this machine's process list while that command runs (`message_on_argv`).
-- The relay has no waiting read, so the end of a turn is read from the sessions list every 3 s (`OMO_HARNESS_RELAY_POLL_MS`). The answer is then taken from the session's transcript.
+- Every step that changes the session (open, send, steer, interrupt) is recorded by the runner in the turn's `steps.ndjson`: its idempotency key and the session's baseline before the call, omo's typed answer after it. Refusals are omo's typed failures (`code`, `message`, `next_action`).
+- An answer is taken only when the read proves the turn's own message is there: after the send's item floor where omo's reads name items durably (`ITEM_FLOOR_SINCE`, not yet released), else when the newest tail holds more user items with the turn's text than before the send, from the same whole source. Otherwise the turn keeps waiting and ends in error, never with an earlier turn's answer.
+- A runner killed while its send was on the way leaves the key with no answer. Below the release with durable item ids nothing tells that send's item from an earlier one, so the next runner ends the turn `lost`, records `delivery_unknown` and does not send it again. With item ids it looks after the floor; it sends again under the same key only from the release that deduplicates a repeated key from a new process (`KEYED_RESEND_SINCE`).
+- A thread created with `extra_args` opens its session with `omo remote open ... <extra_args>`, since the SDK's `create` takes no free arguments; an omo without the SDKs is refused.
+- The SDK has no waiting read yet, so the end of a turn is read from the thread listing every 3 s (`OMO_HARNESS_RELAY_POLL_MS`) until omo's `threads.wait` ships. The answer is then taken from the session's transcript.
 - Without a device the thread runs on this machine, and `cwd` must be a folder here. With a device, `cwd` is a path on that device.
 - Context: `native`. The parent pointer heads the first message only.
 - Structured output is prompted. Usage is not reported.
@@ -222,21 +239,52 @@ A local process speaking the RPC wire omo, senpi and pi share. One process per r
 
 ```text
 omo --mode rpc --model <model> [--thinking <level>] --permission-preset <preset>
-    [--spawned-by <ancestry json> | --session <session file or id>] [extra_args]
+    [--spawned-by <ancestry json> | --session <session file or id> | --fork <session file or id>] [extra_args]
 ```
 
 - The binary is `omo`, else `senpi`, else `pi` on PATH; `bins["omo-compatible"]` names another.
 - The process writes no ready frame, so the answer to a first `get_state` is the ready signal. The session file appears only in query replies.
 - The message is a `prompt` frame with a `clientMessageId` of `<thread>-<turn>`. A steer is a `steer` frame. The turn ends on `agent_settled`; the answer and usage are then read with `get_last_assistant_text` and `get_session_stats`.
 - Context: `native`. A fresh session gets `--spawned-by` naming the parent thread, and the parent pointer heads the first message.
+- Fork happens at launch: a fork's first child starts with `--fork <source session>` in place of `--session`, and the session its `get_state` answer names is the fork's from then on.
 - Started from inside an omo session it would exit 78 (`trust-load-mismatch`) while `PI_*`, `SENPI_*` and `OMO_*` are set, so those are removed from its environment.
 - On another machine it runs like any process harness, with the skill installed there.
 
-| steer | resume | structured_output | usage | presets | reasoning | handover | models | placement |
-|---|---|---|---|---|---|---|---|---|
-| yes | yes | prompted | tokens+cost | full-access, auto, accept-edits | off to max | native | free | local |
+| steer | resume | fork | structured_output | usage | presets | reasoning | handover | models | placement |
+|---|---|---|---|---|---|---|---|---|---|
+| yes | yes | yes | prompted | tokens+cost | full-access, auto, accept-edits | off to max | native | free | local |
 
 No fixed default model. With no `model`, the child runs that machine's own omo default: `defaultProvider/defaultModel` from `settings.json` in the agent dir `<binary> config agent-dir --json` names, read with the child's scrubbed environment. When either is unset (or the binary has no `config agent-dir`), create refuses `invalid_arguments` with reason `model_required`; pass `model` as `provider/id`. `models({ harness: "omo-compatible" })` lists `<binary> --list-models` as `provider/id`.
+
+## t3code
+
+T3 Code driven through the MCP server it gives outside agents (`/mcp`, streamable HTTP, protocol 2025-06-18), on any provider T3 runs: Codex, Claude, Cursor, Grok, Kiro, OpenCode, omo and the rest. One surface, `mcp`, attached to the T3 Code server running on the thread's machine; T3 Code 0.1.13 or later. The runner's child is a bundled bridge (`scripts/src/drivers/t3code/bridge.ts`) that holds one MCP session and speaks newline-delimited JSON with the runner; the turn itself runs in the T3 server.
+
+- The server is found the way T3's own `t3` command finds it: `$T3CODE_HOME/userdata/server-runtime.json` (else `~/.t3/`), believed only while its process is alive. No port is assumed.
+- Sign-in, with nobody at the keyboard: `t3 auth session issue --ttl 5m --json` gives a short owner session, which approves an MCP client through T3's OAuth endpoints (`register`, `approval`, `decision`, `token` with PKCE) at the highest access offered; the owner session is revoked at once. The bearer token (30 days) is kept in one 0600 file, `<state>/t3code/<hash of the origin>.json`, used until the server answers 401, then replaced once. It is never on an argv, in a child's environment, in a thread file or in a log. Where approval is not offered (a managed ceiling, an older server), `t3 auth session issue --subject mcp-client` stands in, held to approval-required, so only `read-only` runs.
+- A model is `<provider instance>/<model id>`, as `models()` lists it from `orchestrator_capabilities` (`omo/anthropic/claude-sonnet-5-5`, `claudeAgent/claude-opus-5-5`). With no model the thread runs `default`, T3 Code's own choice: a launch names no model, and a later turn, or a fork, keeps the model the T3 thread holds; a reasoning level then needs a named model. T3 lists at most eight models of a large catalog unless searched, so `models` is `free`: thread_create checks the named model exactly by searching for it, and refuses `model_not_found` or `model_ambiguous`. A name without a provider, set later with thread_set_model, stays on the thread's provider and T3 judges it at the next turn.
+- Reasoning: the level is the value of that model's own option that holds the level's name (codex `reasoningEffort`, claudeAgent `effort`, antigravity `thought_level`, omo `thinking`), found by its values, never by a table of providers. A model without such a value refuses the level at create. T3 takes model options as a list of `{ id, value }`, answers a configure with a sequence number whatever it made of it, and falls back to its default provider for a selection it cannot resolve, so every selection the driver writes (at launch and before a turn) is read back, and a thread that does not hold it fails the turn with `selection_not_applied` naming what it holds.
+- Presets map to T3 runtime modes: `full-access` to `full-access`, `auto` to `auto`, `accept-edits` to `auto-accept-edits`, `read-only` to `approval-required`, cut at create to the modes the provider lists and the sign-in's access; any other is refused `unsupported` with the list.
+- A turn: the first launches a T3 thread (`t3_thread_launch`, titled with the thread's name) in the T3 project whose folder holds the thread's cwd, registering one when none does; every later turn is `t3_thread_send` to that thread, after `t3_thread_configure` when the model or level changed and `t3_thread_update` rename when the thread was renamed. Each write carries a clientRequestId made from the thread and turn ids, so a write whose answer was lost is sent once more as the same write and T3 starts nothing twice.
+- Following a turn: `t3_thread_wait` on that run, always by its run id (measured: a wait without one answered for a queued run just cancelled while the first still ran), then `t3_thread_read` view `activity` from the last settled position. Items become events: `assistant_message` text (whole messages; T3 gives no deltas), `reasoning` thinking, `command_execution`, `dynamic_tool`, `file_change` and searches as tool_start and tool_end, `todo_list` as a plan, `error` as a notice whose text, with the T3 thread's link, is a failed turn's error (the only reason T3 gives an MCP client; "could not start" is often the model's context window), `run_interrupt_request` as a notice.
+- Steer: `t3_thread_send` mode `steer`; T3's answer `delivery: "steered"` on the running run acknowledges it, anything else queues it as the next turn. thread_interrupt is `t3_thread_interrupt` on the running run.
+- Structured output: `outputSchema` on the launch or send, read back as `output` from `t3_thread_wait` (`untilOutput`); a run that returns none is an error.
+- Fork: `t3_thread_transfer` fork copies the source T3 thread into a new one with the same setup; the fork's first message is its first send.
+- thread_close archives the T3 thread (`t3_thread_organize`); a forced close interrupts the running turn first, as for every harness.
+- Questions: a question the agent asks (`t3_pending_request`) is a request event of the running turn, answered with request_answer (an option id, a text, or answers keyed by question id); the thread's preset declines it when nobody answers, and T3 is then told no answers. A permission approval cannot be answered over MCP (T3's tool says so), so a turn that waits on one ends `error` with `error_kind: "t3_approval_required"` and the T3 thread's link: approve or deny it in T3 Code, then send again. Under `full-access` T3 asks for none.
+- Recovery after a dead runner: the run is read from the bridge's own answer in the turn's record, then followed on the server to its end: a turn whose runner died is collected, never sent again.
+- Loop guard: an agent in a T3 thread can call this harness again, and T3 starts it from its own server, so `OMO_HARNESS_THREAD` never reaches it; T3 gives it `T3CODE_THREAD_ID` instead. Each launch records how many t3code hops lead to its T3 thread (`<state>/t3code/lineage/`, removed at close), and a create from a T3 thread 3 hops deep is refused `unsupported` with `details.reason: "lineage_too_deep"`. A T3 thread this harness did not start counts as 0. The record lives in this machine's state folder, so only chains that share that folder are counted.
+- `usable()` answers `no_running_server`, `sign_in_refused` or `t3_too_old` with a next action, and a create on such a machine is refused `unsupported` with that reason in `details.surfaces`; no call waits past its deadline. A client made with `connect({ env })` cannot use the surface (`env_not_shared`), as for every shared server. `extra_args` are refused.
+- `harnesses({ account: true })` reads the stored sign-in: `oauth` or `session` and its access.
+- One direction only: this harness drives T3 Code's threads. T3 Code driving threads of another harness is not this driver; an ACP client reaches them through `cli.ts acp` (`references/sdk.md` section 11).
+
+| surface | steer | resume | fork | structured_output | usage | presets | reasoning | handover | models | account | live_reconfigure |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| mcp | yes | yes | yes | native | none | all four, cut per provider and sign-in | minimal to max, per model | native | free (listed by `models()`, checked at create) | yes | yes |
+
+Why each: steer, T3 answers whether the running run took it; resume, the T3 thread is the session; fork, `t3_thread_transfer`; native output, T3 holds the run to the schema; usage `none`, T3 reports no tokens to an MCP client; handover `native`, T3 runs each provider with that provider's own skills and memory on this machine; live reconfigure, the bridge sets a changed model or level on the T3 thread before the next send, in the same conversation.
+
+Recorded against T3 Code 0.1.13 (`scripts/tests/fixtures/wire/t3code-*.ndjson`). The stand-in server the tests and the conformance kit use is `scripts/tests/support/fake-t3-server.ts`, with `fake-t3-cli.ts` as the `t3` command.
 
 ## Signing in without a browser
 
@@ -250,5 +298,6 @@ A machine reached over herdr-core or ssh has no browser and nobody at its keyboa
 | `omp` | Provider keys through `connect({ env })`; an `oauth` provider needs `/login` once in an interactive `omp` on that machine | none |
 | `omo` | `omo login --device --no-browser` on this machine, approved on another device; the relay reaches the other devices of the account | `omo whoami` |
 | `omo-compatible` | The providers already set up for that binary on that machine (`omo setup` for omo) | none |
+| `t3code` | Nothing per thread: the first call signs in through `t3 auth session issue` as the machine's owner, which needs a T3 Code server running there (the desktop app or `t3 serve`) | `harnesses({ account: true })` reads the stored sign-in and its access |
 
 A row that reads signed in can still lose a turn when the account refuses it (a revoked key, an exhausted quota); `turn.error` names it. Sign in again rather than resend the message.

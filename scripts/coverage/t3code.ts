@@ -9,6 +9,7 @@ import { driver as codexDriver } from "../src/drivers/codex.ts";
 import { driver as omoCompatibleDriver } from "../src/drivers/omo-compatible.ts";
 import { driver as omoDriver } from "../src/drivers/omo.ts";
 import { driver as ompDriver } from "../src/drivers/omp.ts";
+import { driver as t3codeDriver } from "../src/drivers/t3code.ts";
 import { rows, slices, source, type Row, type Works } from "./t3code-rows.ts";
 
 const scripts = resolve(import.meta.dir, "..");
@@ -25,14 +26,15 @@ for (const factory of [
   omoDriver,
   omoCompatibleDriver,
   ompDriver,
+  t3codeDriver,
 ]) {
   const driver = factory(kit);
   const surfaces = driver.surfaces ?? [{ id: "default", capabilities: driver.capabilities }];
+  // A driver whose one surface is its default (declared only to carry a hook, such as a fork) is
+  // named by its id, as a driver without surfaces is.
+  const named = surfaces.length > 1 || surfaces[0]?.id !== "default";
   for (const surface of surfaces)
-    declarations.set(
-      driver.surfaces ? `${driver.id}/${surface.id}` : driver.id,
-      surface.capabilities,
-    );
+    declarations.set(named ? `${driver.id}/${surface.id}` : driver.id, surface.capabilities);
 }
 
 const supports = (

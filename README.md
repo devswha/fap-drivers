@@ -24,6 +24,31 @@ ln -sfn ~/.omo-harness-skill-src ~/.agents/skills/omo-harness
 Nothing is built: the SDK has no runtime dependency and Bun runs the TypeScript sources directly.
 To put the skill on another machine, call `harness.device("build-box").install()`.
 
+## Limiting what a machine runs
+
+By default a machine answers every call and runs threads at any preset. To limit it, write
+`~/.config/omo-harness/access.json` on that machine:
+
+```json
+{ "access": "operate", "preset_ceiling": "auto" }
+```
+
+- `access` is `read` (reads only), `operate` (thread calls, but no `install`) or `full`.
+- `preset_ceiling` is the most permissive preset a thread there may run with: `full-access`,
+  `auto`, `accept-edits` or `read-only`. Below `full-access`, `extra_args`, `checks` and handed
+  names that steer the agent (`FAP_*`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, model overrides) are
+  refused, and a create that names no preset gets the harness's default kept under the ceiling.
+- A field left out stays at the top. The file is read on every call, and again as each queued
+  turn starts: a turn queued before `preset_ceiling` dropped under its thread ends `error` with
+  the `scope_denied` a new send gets, its harness never started. A running turn goes on.
+- **A file that cannot be read or parsed fails closed**: the machine answers read calls only and
+  runs no thread above `read-only` until it is fixed, and every refusal says what is wrong with it.
+
+A call above a ceiling is refused with `scope_denied` (`details.reason` is `access_ceiling` or
+`preset_ceiling`) on every face: the SDK, `cli.ts`, the MCP server and calls from other machines,
+which also refuse it before sending once they have seen the machine's `hello`. Only the machine's
+own environment can point at another file (`OMO_HARNESS_ACCESS_CONFIG`); a caller cannot.
+
 ## Example
 
 ```js

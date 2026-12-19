@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { now, waitForFile, writeJson } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
@@ -7,8 +7,9 @@ import { claimLock } from "../src/core/lock.ts";
 import { threadPath } from "../src/core/store.ts";
 import { claimTurn, finishTurn, turnFiles } from "../src/core/turns.ts";
 import { ok, quiet, WAIT_MS } from "./support/client.ts";
-import { FAKE_OMO, omoClient, standInOmo } from "./support/omo-stand-in.ts";
+import { omoClient, standInCall, standInOmo } from "./support/omo-stand-in.ts";
 import { makeRig } from "./support/rig.ts";
+import { movedClock } from "./support/steer-clock.ts";
 
 const device = "00000000000040008000000000000002";
 const turn = TurnId("t0001");
@@ -23,12 +24,7 @@ test("confirmed relay close returns a warning if its local finalization fails", 
   const dir = join(client.settings.stateDir, "threads", thread);
   try {
     await quiet(client, thread);
-    writeFileSync(
-      omo,
-      `#!/bin/sh\nout=$("${FAKE_OMO}" "$@") || exit $?
-case "$*" in *"remote close"*) chmod 0555 "${dir}";; esac
-printf '%s' "$out"\n`,
-    );
+    standInCall(rig, { call: "close", ran: true, keep: true, lock: dir });
     expect(await client.thread_close({ thread })).toMatchObject({
       kind: "ok",
       thread,
@@ -37,10 +33,8 @@ printf '%s' "$out"\n`,
       warning: expect.any(String),
     });
     chmodSync(dir, 0o755);
-    writeFileSync(
-      omo,
-      `#!/bin/sh\ncase "$*" in *"remote close"*) exit 255;; esac\nexec "${FAKE_OMO}" "$@"\n`,
-    );
+    // A second close, whose answer is lost, of a thread already closed.
+    standInCall(rig, { call: "close", ran: false });
     expect(await client.thread_close({ thread })).toMatchObject({
       kind: "ok",
       thread,
@@ -88,24 +82,16 @@ for (const interrupted of [true, false]) {
     const rig = makeRig();
     rig.hold();
     const gate = join(rig.base, "steer-release");
-    const files = join(import.meta.dir, "../src/core/files.ts");
     const omo = standInOmo(rig, "unused", false, { code: 1 });
-    writeFileSync(
-      omo,
-      `#!/bin/sh
-case "$*" in
-  *"--steer"*) out=$("${FAKE_OMO}" "$@") || exit $?
-    touch "${gate}.held"
-    bun -e 'import {waitForFile} from ${JSON.stringify(files)}; process.exit(await waitForFile(${JSON.stringify(gate)}, 45000) ? 0 : 1)' || exit $?
-    printf '%s' "$out";;
-  *"remote sessions"*) out=$("${FAKE_OMO}" "$@") || exit $?
-    case "$out" in *'"state": "running"'*) :;; *) touch "${gate}.idle";; esac
-    printf '%s\\n' "$out";;
-  *"remote interrupt"*) echo '{"kind":"ok","interrupted":${interrupted}}';;
-  *) exec "${FAKE_OMO}" "$@";;
-esac\n`,
+    // The steer is taken and its answer held at the gate; the listing says when nothing runs.
+    standInCall(
+      rig,
+      { call: "steer", ran: true, keep: true, hold: gate },
+      { call: "list", ran: true, idle: `${gate}.idle` },
+      { call: "interrupt", ran: false, answer: JSON.stringify({ kind: "ok", interrupted }) },
     );
-    const client = omoClient(rig, omo);
+    const time = movedClock();
+    const client = omoClient(rig, omo, time.clock);
     const { thread } = ok(
       await client.device(device).thread_create({ harness: "omo", prompt: "first" }),
     ).thread;
@@ -116,6 +102,9 @@ esac\n`,
       expect(await waitForFile(`${gate}.held`, WAIT_MS)).toBe(true);
       rig.release();
       expect(await waitForFile(`${gate}.idle`, WAIT_MS)).toBe(true);
+      // The steer's deadline passes on its own clock while its reply is still held.
+      await time.armed();
+      time.move(10_000);
       expect(await sending).toMatchObject({ status: "pending" });
       expect(await client.thread_interrupt({ thread })).toMatchObject({
         kind: "ok",
@@ -125,7 +114,10 @@ esac\n`,
       expect(ok(await client.thread_read({ thread })).turn?.status).toBe(
         interrupted ? "interrupted" : "running",
       );
-      if (!interrupted) writeFileSync(gate, "");
+      // The held reply of an interrupted turn never comes: its answer is lost, not delivered. The
+      // gate is published whole: the fake reads it as soon as it exists.
+      writeFileSync(`${gate}.tmp`, interrupted ? "lost" : "");
+      renameSync(`${gate}.tmp`, gate);
       await quiet(client, thread);
       expect(await client.thread_send(params)).toMatchObject({
         thread,
@@ -138,5 +130,5 @@ esac\n`,
       await quiet(client, thread);
       rig.dispose();
     }
-  }, 50_000);
+  }, 20_000);
 }

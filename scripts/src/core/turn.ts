@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { hiddenValues } from "./mcp-servers.ts";
 import { rm } from "node:fs/promises";
 import type {
   InterruptAnswer,
@@ -14,11 +15,13 @@ import { signalGroup } from "./child.ts";
 import { childEnv } from "./env.ts";
 import { turnRefusal } from "./env-check.ts";
 import { persistenceWarning } from "./result.ts";
-import { narrate } from "./events.ts";
+import { narrate } from "./narrate.ts";
 import { now, writeJson } from "./files.ts";
+import { openControls, type Control, type Controls } from "./controls.ts";
 import { openInbox, type Inbox } from "./inbox.ts";
-import { spawnFor } from "./lifetime.ts";
+import { runnerHolds, spawnFor } from "./lifetime.ts";
 import { recordSessionAlias } from "./lineage.ts";
+import { appendStep, readSteps } from "./steps.ts";
 import { unsafeSession } from "./publication.ts";
 import { saveSession } from "./store.ts";
 import { withSchema } from "./structured.ts";
@@ -40,8 +43,12 @@ const readRecorded = async (threadDir: string, turn: TurnId): Promise<Recorded> 
     const file = Bun.file(path);
     return (await file.exists()) ? file.text() : "";
   };
-  const [raw, stderr] = await Promise.all([read(files.raw), read(files.stderr)]);
-  return { lines: raw.split("\n").filter((line) => line !== ""), stderr };
+  const [raw, stderr, steps] = await Promise.all([
+    read(files.raw),
+    read(files.stderr),
+    readSteps(files.steps),
+  ]);
+  return { lines: raw.split("\n").filter((line) => line !== ""), stderr, steps };
 };
 
 async function* noSteers(): AsyncGenerator<SteerOffer> {}
@@ -115,7 +122,8 @@ const openSteers = (job: TurnJob): Inbox | undefined =>
         target: job.request.turn_id,
         model: job.record.model,
         accepts: (check) =>
-          turnRefusal(check, job.lifetime.env, job.lifetime.conversationEnv ?? {}) === undefined,
+          turnRefusal(check, runnerHolds(job.lifetime), job.lifetime.conversationEnv ?? {}) ===
+          undefined,
         onApplied: (steer_id) => {
           job.lifetime.log.append(job.request.turn_id, { kind: "steered", steer_id });
         },
@@ -145,7 +153,7 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   const narrator = narrate(lifetime.log, turn_id);
   const finish = async (outcome: Ended): Promise<void> => {
     const result = await withChecks(job, resultOf(job, outcome, narrator));
-    await finishTurn(lifetime.threadDir, result, Object.values(lifetime.handed));
+    await finishTurn(lifetime.threadDir, result, hiddenValues(lifetime.handed));
     const { status, response, error } = outcome;
     lifetime.log.append(turn_id, {
       kind: "turn_ended",
@@ -161,6 +169,16 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   }
   const interrupt = armInterrupt(job);
   const inbox = openSteers(job);
+  // Opened by the first reader: only a driver whose harness raises requests reads its controls.
+  let controls: Controls | undefined;
+  const posted: AsyncIterable<Control> = {
+    [Symbol.asyncIterator]: () =>
+      (controls ??= openControls({
+        threadDir: lifetime.threadDir,
+        turn: turn_id,
+        rescan_ms: rescanOf(lifetime.env),
+      })).items[Symbol.asyncIterator](),
+  };
   let sessions: Promise<void> = Promise.resolve();
   // A session ref is stored, named in the lineage and handed back on a resume: one holding a
   // handed value is none of these, and its turn fails naming the variable (a masked ref would
@@ -184,6 +202,7 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   const io: TurnIo = {
     emit: narrator.emit,
     recorded: () => readRecorded(lifetime.threadDir, turn_id),
+    record: (entry) => appendStep(turnFiles(lifetime.threadDir, turn_id).steps, entry),
     session: saveRef,
     spawn: (command) => {
       const child = spawnFor(lifetime, command, turn_id, request.env);
@@ -211,12 +230,18 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
     },
     interruptTaken: interrupt.taken,
     steers: inbox?.steers ?? noSteers(),
+    controls: posted,
+  };
+  const asked = {
+    message: request.message,
+    ...(request.content === undefined ? {} : { content: request.content }),
   };
   const input: TurnInput = {
     turn_id,
-    message: prompted(job) ? withSchema(request.message, job.json_schema) : request.message,
+    ...(prompted(job) ? withSchema(asked, job.json_schema) : asked),
     model,
     ...(job.record.reasoning === undefined ? {} : { reasoning: job.record.reasoning }),
+    ...(job.record.config === undefined ? {} : { config: job.record.config }),
   };
   let stopPublished = false;
   let outcome: Ended;
@@ -230,6 +255,7 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
       await interrupt.disarm();
     } finally {
       await inbox?.close();
+      await controls?.close();
     }
   }
   narrator.flush();

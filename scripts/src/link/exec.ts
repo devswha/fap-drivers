@@ -201,7 +201,7 @@ export function execLink(settings: Settings, device: string, opts: ExecClock = {
     if (stop.signal.aborted) return { kind: "error", error: closed().body };
     const limits = { ...options, signal: signalFor(options?.signal) };
     if (op !== "hello") {
-      const gated = await gate(op, limits);
+      const gated = await gate(op, params, limits);
       if (gated !== undefined) return gated;
     }
     return dispatched(op, await ask(op, params, limits), (next) => ask(next, {}, limits));

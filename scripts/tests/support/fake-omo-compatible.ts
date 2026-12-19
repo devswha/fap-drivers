@@ -68,10 +68,14 @@ if (inherited.length > 0) {
   process.exit(78);
 }
 
-// `--session` takes a session file (named `<stamp>_<id>.jsonl`) or a session id.
+// `--session` takes a session file (named `<stamp>_<id>.jsonl`) or a session id; `--fork` copies
+// that session into a new one, which this child runs.
+const idOf = (named: string): string => /_([^_/]+)\.jsonl$/.exec(named)?.[1] ?? named;
 const resumed = flag("--session");
-const session =
-  resumed === undefined ? crypto.randomUUID() : (/_([^_/]+)\.jsonl$/.exec(resumed)?.[1] ?? resumed);
+const forkedFrom = flag("--fork");
+const session = resumed === undefined ? crypto.randomUUID() : idOf(resumed);
+if (forkedFrom !== undefined)
+  recordFact(env, { kind: "fork", source: idOf(forkedFrom), copy: session });
 const recorded = readFileSync(WIRE, "utf8")
   .replaceAll(RECORDED_SESSION, session)
   .split("\n")

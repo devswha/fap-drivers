@@ -1,9 +1,11 @@
 import { appendFileSync, closeSync, statSync, writeSync } from "node:fs";
+import { hiddenValues } from "./mcp-servers.ts";
 import { join } from "node:path";
 import type { ChildExit, ChildHandle, SpawnCommand, Stdin } from "../driver/contract.ts";
 import { ANCHOR_FD, ENV_FD } from "./exec-harness.ts";
 import { hasCode } from "./files.ts";
 import { privatePipe } from "./private-pipe.ts";
+import { freshReading, isAlive, processStart, ZOMBIE } from "./process-identity.ts";
 import { maskedTail, redactInto } from "./masked-tail.ts";
 import { HIDDEN, lineRedactor } from "./redact.ts";
 import { appendTextSync, contentNames } from "./publication.ts";
@@ -41,6 +43,43 @@ const send = (kill: Kill, target: number, signal: Signal): void => {
   }
 };
 
+// The one rule for a group whose leader has exited: until the leader is reaped the group holds
+// only exiting processes, and macOS refuses to signal such a group (EPERM) where Linux takes it.
+// The group is ending, which is what the signal asked for. While the leader runs, EPERM is a real
+// refusal.
+const endingRefusal = (error: unknown, leaderExited: boolean): boolean =>
+  leaderExited && hasCode(error, "EPERM");
+
+/** What the system answers about the processes this one started: signals, and whether a leader exited. */
+export type Processes = {
+  readonly kill: Kill;
+  /** True once the process has exited, reaped or not: gone from the table, or only a zombie in it. */
+  readonly leaderExited: (pid: number) => Promise<boolean>;
+};
+
+export const systemProcesses: Processes = {
+  kill: systemKill,
+  leaderExited: async (pid) =>
+    !isAlive(pid) || (await freshReading(() => processStart(pid))) === ZOMBIE,
+};
+
+/**
+ * Signals the group `pid` leads, which this process started without spawnChild. A group that is
+ * already gone is not an error, nor is one that refuses the signal once its leader has exited.
+ */
+export const endGroup = async (
+  pid: number,
+  signal: Signal,
+  processes: Processes = systemProcesses,
+): Promise<void> => {
+  try {
+    send(processes.kill, -pid, signal);
+  } catch (error) {
+    if (!hasCode(error, "EPERM")) throw error;
+    if (!endingRefusal(error, await processes.leaderExited(pid))) throw error;
+  }
+};
+
 const stdinOf = (stdin: Stdin): "ignore" | "pipe" | Blob => {
   switch (stdin.kind) {
     case "ignore":
@@ -59,7 +98,7 @@ const stdinOf = (stdin: Stdin): "ignore" | "pipe" | Blob => {
 // this process kills the group, closes the anchor's pipe or dies. A group's id can be given to
 // another group only once its last member is gone, so while the anchor lives the id is still
 // this group's, whether or not the harness has been reaped.
-const EXEC_HARNESS = join(import.meta.dir, "exec-harness.ts");
+export const EXEC_HARNESS = join(import.meta.dir, "exec-harness.ts");
 
 const isPipeClosed = (error: unknown): boolean =>
   hasCode(error, "EPIPE") || hasCode(error, "ECONNRESET");
@@ -128,7 +167,7 @@ export const spawnChild = (
     throw new Error(`argv_handed: unsafe command line (${names.join(", ")})`);
   appendTextSync(files.stdout, "");
   appendTextSync(files.stderr, "");
-  const hide = Object.values(files.handed ?? {});
+  const hide = hiddenValues(files.handed ?? {});
   const hiding = hide.some((value) => value !== "");
   // With values to hide, stdout comes over a private pipe and its frames are masked before they
   // are stored, so the turn reads, keeps and answers only masked frames (private-pipe.ts says
@@ -185,9 +224,8 @@ export const spawnChild = (
       try {
         send(kill, -child.pid, signal);
       } catch (error) {
-        // Once the harness has exited, a group whose last members are exiting may refuse the
-        // signal (EPERM on macOS): it is going, and its end is not the turn's failure.
-        if (reaped && hasCode(error, "EPERM")) return;
+        // Its end is not the turn's failure.
+        if (endingRefusal(error, reaped)) return;
         throw error;
       }
     },
@@ -216,7 +254,9 @@ export const spawnChild = (
   // With handed values the driver consumes only masked lines, and only masked text is kept;
   // otherwise the runner copies what the child wrote and tails its copy.
   const masked =
-    out === undefined ? undefined : maskedTail(out.reader, files.stdout, files.onLine, hide);
+    out === undefined
+      ? undefined
+      : maskedTail(out.reader, files.stdout, files.onLine, hide, command.encoded?.(hide));
   const output = child.stdout;
   const copied =
     masked?.drained ??

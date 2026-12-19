@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { narrate, type EventLog } from "../src/core/events.ts";
+import type { EventLog } from "../src/core/events.ts";
+import { narrate } from "../src/core/narrate.ts";
 import { decodeAs } from "../src/device/decode.ts";
 import { TurnId } from "../src/core/ids.ts";
 import type { HarnessEvent } from "../src/driver/contract.ts";

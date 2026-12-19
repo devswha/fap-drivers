@@ -7,10 +7,11 @@ import type { TurnId } from "./ids.ts";
 import type { Lifetime } from "./lifetime.ts";
 import { earlierGenerations, identify, systemLiveness, type Liveness } from "./lock.ts";
 import { freshReading } from "./process-identity.ts";
+import { cancelCut } from "./request-log.ts";
 import { assertNever } from "./result.ts";
 import type { ThreadRecord } from "./store.ts";
 import { runTurn } from "./turn.ts";
-import { claimTurn, finishTurn, readTurns, type TurnRequest } from "./turns.ts";
+import { claimTurn, finishTurn, readTurns, takeOverClaim, type TurnRequest } from "./turns.ts";
 
 /** Finishes every queued turn with `error`, for a thread whose driver cannot be run. */
 export const failQueued = async (threadDir: string, error: string): Promise<void> => {
@@ -106,6 +107,7 @@ export const announceEnded = async (threadDir: string, log: EventLog): Promise<v
 // Until this is written `lost` is only how the turn reads while no runner lives; a result file
 // is what a caller waiting on the turn is woken by.
 const lose = async (threadDir: string, log: EventLog, turn_id: TurnId): Promise<void> => {
+  await cancelCut(threadDir, log, turn_id);
   await finishTurn(threadDir, { turn_id, status: "lost", response: "", ended_at: now() });
   log.append(turn_id, { kind: "turn_ended", status: "lost", response: "" });
 };
@@ -129,6 +131,8 @@ export const recoverClaimed = async (recovery: Recovery): Promise<void> => {
     // Absence is not false: an older runner did not record its own inherited protection.
     const safeReplay = request.env === undefined && claim?.["protected_output"] === false;
     if (recover !== undefined && safeReplay && (recovery.shared_server || !recovery.orphan_alive)) {
+      await cancelCut(lifetime.threadDir, lifetime.log, request.turn_id);
+      await takeOverClaim(lifetime.threadDir, request.turn_id);
       await runTurn({ ...recovery, request }, recover);
       continue;
     }

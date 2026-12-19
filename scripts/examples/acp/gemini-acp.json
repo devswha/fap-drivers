@@ -1,0 +1,25 @@
+{
+  "fap": 1,
+  "id": "gemini-acp",
+  "label": "Gemini CLI over ACP",
+  "wire": "acp",
+  "command": ["gemini", "--experimental-acp"],
+  "usage": "tokens",
+  "acp": {
+    "versions": [1],
+    "presets": {
+      "full-access": {
+        "mode": "yolo"
+      },
+      "accept-edits": {
+        "mode": "autoEdit"
+      },
+      "auto": {
+        "mode": "default"
+      },
+      "read-only": {
+        "mode": "plan"
+      }
+    }
+  }
+}

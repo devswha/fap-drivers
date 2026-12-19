@@ -1,0 +1,9 @@
+{
+  "from": "agentclientprotocol/agent-client-protocol",
+  "revision": "927e31867b31b1e3c961c7edee7e3680b90be718",
+  "license": "Apache-2.0",
+  "files": {
+    "v1/schema.unstable.json": "3363a5573693c513239029a06add9a5666165484222db9e09d1876ffcc9ef526",
+    "v2/schema.unstable.json": "e95cbe06df795ca393379a7872cf99ff477d16e8adc8d7feef715f45a60ce971"
+  }
+}

@@ -1,28 +1,42 @@
 import type { Driver, Host, ThreadContext } from "./contract.ts";
-import { changeRefused, isOk, runDirect, type Run } from "./relay-steps.ts";
-import { asText, isRecord, type Json } from "../core/files.ts";
+import { answerOrLost, changeRefused, openRelay, placeFor, type Relay } from "./relay-sdk.ts";
+import { scoped } from "./relay-turn.ts";
+import { asText, type Json } from "../core/files.ts";
 import { assertNever, Refusal } from "../core/result.ts";
 import { deliveryUnknown } from "../device/omo-outcome.ts";
 
-// The verbs of an omo thread that run outside a turn: interrupt an idle session, close it, and
-// change its model. Each is one short `omo remote` command.
+// The calls of an omo thread that run outside a turn: interrupt an idle session, close it, and
+// change its model. Each is one thread SDK call, on a relay opened for it and disposed after.
 
-const omo = (thread: ThreadContext, host: Host): Run => runDirect(thread.binary, host.env);
+export const withRelay = async <T>(
+  binary: string,
+  host: Host,
+  act: (relay: Relay) => Promise<T>,
+): Promise<T> => {
+  const relay = await openRelay(placeFor(binary, host.env, host.home));
+  try {
+    return await act(relay);
+  } finally {
+    await relay.dispose();
+  }
+};
 
 const command = async (
   thread: ThreadContext,
   host: Host,
-  verb: "interrupt" | "close",
+  op: "interrupt" | "close",
 ): Promise<Json | undefined> => {
   const ref = thread.session?.id;
   if (ref === undefined) return undefined;
-  const answer = await omo(thread, host)(["remote", verb, ref, "--json"]);
+  const call = op === "interrupt" ? "thread_interrupt" : "thread_close";
+  const answer = await withRelay(thread.binary, host, (relay) =>
+    answerOrLost(relay.call(call, { thread: scoped(thread, ref), all_scope: true })),
+  );
   if (
-    !isOk(answer) ||
-    !isRecord(answer.json) ||
-    (verb === "interrupt" && typeof answer.json["interrupted"] !== "boolean")
+    answer.kind === "error" ||
+    (op === "interrupt" && typeof answer.json["interrupted"] !== "boolean")
   ) {
-    throw changeRefused(answer, `omo remote ${verb}`, verb);
+    throw changeRefused(answer, call, op);
   }
   return answer.json;
 };
@@ -32,10 +46,13 @@ export const reconfigure: NonNullable<Driver["reconfigure"]> = async (thread, ch
   if (ref === undefined) return;
   switch (change.kind) {
     case "model": {
-      const answer = await omo(thread, host)(["remote", "model", ref, change.model, "--json"]);
-      if (!isOk(answer)) {
-        throw changeRefused(answer, "omo remote model", "set_model");
-      }
+      const target = scoped(thread, ref);
+      const answer = await withRelay(thread.binary, host, (relay) =>
+        answerOrLost(
+          relay.call("thread_set_model", { thread: target, model: change.model, all_scope: true }),
+        ),
+      );
+      if (answer.kind === "error") throw changeRefused(answer, "thread_set_model", "set_model");
       break;
     }
     case "reasoning":

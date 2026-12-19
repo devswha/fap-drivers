@@ -5,6 +5,7 @@ import { clip } from "./progress.ts";
 import { assertNever, Refusal } from "./result.ts";
 import { lineReader } from "./tail.ts";
 import { FINAL, parseUsage, type TurnState } from "./turns.ts";
+import { parseVocabulary, type VocabularyEvent } from "./vocabulary.ts";
 
 export type Item = {
   readonly seq: number;
@@ -63,9 +64,8 @@ const bodyOf = (json: Json): EventBody | undefined => {
   }
 };
 
-export const parseEvent = (line: string): StoredEvent | undefined => {
-  const json = parseLine(line);
-  if (!isRecord(json)) return undefined;
+const eventOf = (json: Json | undefined): StoredEvent | undefined => {
+  if (!isRecord(json) || json["v"] !== undefined) return undefined;
   const seq = asNumber(json["seq"]);
   const turn_id = asText(json["turn_id"]);
   const body = bodyOf(json);
@@ -75,12 +75,27 @@ export const parseEvent = (line: string): StoredEvent | undefined => {
   return { seq, turn_id, at: asText(json["at"]) ?? "", ...body };
 };
 
-/** The one reader of a thread's events.ndjson: each call returns the events written since. */
-export const eventReader = (threadDir: string): (() => Promise<StoredEvent[]>) => {
-  const read = lineReader(eventsFile(threadDir));
-  return async () =>
-    (await read()).map(parseEvent).filter((event): event is StoredEvent => event !== undefined);
+export const parseEvent = (line: string): StoredEvent | undefined => eventOf(parseLine(line));
+
+/** A line of either vocabulary: today's events, and the entity vocabulary's, marked `v: 2`. */
+export type StoredEntry = StoredEvent | VocabularyEvent;
+
+export const parseEntry = (line: string): StoredEntry | undefined => {
+  const json = parseLine(line);
+  return json?.["v"] === undefined ? eventOf(json) : parseVocabulary(json);
 };
+
+const readerOf =
+  <T>(parse: (line: string) => T | undefined) =>
+  (threadDir: string): (() => Promise<T[]>) => {
+    const read = lineReader(eventsFile(threadDir));
+    return async () => (await read()).flatMap((line) => parse(line) ?? []);
+  };
+
+/** The one reader of a thread's events.ndjson: each call returns today's events written since. */
+export const eventReader = readerOf(parseEvent);
+/** The same reader for both vocabularies, for a stream that asks for the entity one. */
+export const entryReader = readerOf(parseEntry);
 
 type Draft = Omit<Item, "seq">;
 
@@ -114,7 +129,8 @@ export const readItems = async (
   return drafts.map((draft, index) => ({ seq: index + 1, ...draft }));
 };
 
-const encodeCursor = (before: number): string => Buffer.from(String(before)).toString("base64url");
+export const encodeCursor = (before: number): string =>
+  Buffer.from(String(before)).toString("base64url");
 
 const decodeCursor = (cursor: string, total: number): number => {
   const before = Number.parseInt(Buffer.from(cursor, "base64url").toString(), 10);

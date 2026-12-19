@@ -1,6 +1,8 @@
+import { resolveServers } from "./mcp-servers.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Env, ThreadContext } from "../driver/contract.ts";
+import { eventsFile, parseLine } from "./events.ts";
 import { hasCode } from "./files.ts";
 import { readSession, type ThreadRecord } from "./store.ts";
 import { checkPublication, checkSession } from "./publication.ts";
@@ -27,12 +29,44 @@ export const threadSchema = async (record: ThreadRecord): Promise<unknown> => {
   return schema === undefined ? undefined : JSON.parse(schema);
 };
 
+// An adopted session's history is in the log once its `replay_complete` is: no later runner
+// replays it again.
+const replayed = async (threadDir: string): Promise<boolean> =>
+  ((await readOptional(eventsFile(threadDir))) ?? "").includes('"kind":"replay_complete"');
+
+// The agent has been told `name` once an `info` event of the thread carries it as its title.
+// Whether the newest title the agent was told is `name`: a rename back to an earlier name is
+// told again.
+const titled = async (threadDir: string, name: string): Promise<boolean> =>
+  ((await readOptional(eventsFile(threadDir))) ?? "")
+    .split("\n")
+    .map(parseLine)
+    .findLast((event) => event?.["kind"] === "info" && typeof event["title"] === "string")?.[
+    "title"
+  ] === name;
+
+/** What a thread's every session open carries beside its cwd, from `handed` for the secrets. */
+export const openingOf = (
+  record: ThreadRecord,
+  handed: Readonly<Record<string, string>>,
+): Pick<ThreadContext, "add_dirs" | "mcp" | "system_prompt"> => ({
+  add_dirs: record.add_dirs,
+  ...(record.mcp_servers === undefined ? {} : { mcp: resolveServers(record.mcp_servers, handed) }),
+  ...(record.system_prompt === undefined ? {} : { system_prompt: record.system_prompt }),
+});
+
 // Read fresh at every open, so a runner started long after the thread was created hands the
 // harness the same context text the first runner did, beside the session ref it has now.
 export const threadContext = async (
   threadDir: string,
   record: ThreadRecord,
-  setup: { readonly binary: string; readonly env: Env },
+  setup: {
+    readonly binary: string;
+    readonly env: Env;
+    readonly hide: readonly string[];
+    /** The values handed to this process, where a thread's MCP secrets come from. */
+    readonly handed: Readonly<Record<string, string>>;
+  },
 ): Promise<ThreadContext> => {
   const json_schema = await threadSchema(record);
   const context = await readOptional(contextFile(threadDir));
@@ -53,7 +87,15 @@ export const threadContext = async (
     ...(context === undefined ? {} : { context }),
     ...(session === undefined ? {} : { session }),
     ...(record.device === undefined ? {} : { device: record.device }),
+    ...(record.requests === undefined ? {} : { requests: record.requests }),
+    ...(record.config === undefined ? {} : { config: record.config }),
+    ...(record.client === undefined ? {} : { client: record.client }),
+    ...(record.adopt === true && !(await replayed(threadDir)) ? { adopt: true as const } : {}),
+    ...(record.renamed === true && !(await titled(threadDir, record.name))
+      ? { title: record.name }
+      : {}),
   };
   checkPublication(fields);
-  return { ...fields, env: setup.env };
+  // The secrets join after the publication check: they go to the agent in the session open only.
+  return { ...fields, ...openingOf(record, setup.handed), env: setup.env, hide: setup.hide };
 };

@@ -2,6 +2,7 @@ import { LEVELS, PRESETS } from "../driver/capabilities.ts";
 import { CorruptStateError, isRecord, type Json } from "./files.ts";
 import { ThreadId, TurnId } from "./ids.ts";
 import { storedOrigin } from "./origin.ts";
+import { requestsSetting } from "./request-setting.ts";
 import type { ThreadView } from "./views.ts";
 import { assertNever } from "./result.ts";
 
@@ -115,6 +116,8 @@ export const TURN = {
     summary: opt("text"),
     response: opt("text"),
     error: opt("text"),
+    error_kind: opt("text"),
+    next_action: opt("text"),
     structured_output: opt("json"),
     structured_error: opt("text"),
     usage: opt(USAGE),
@@ -135,6 +138,7 @@ export const THREAD = {
     model: "text",
     reasoning: opt(LEVELS),
     permission_preset: PRESETS,
+    requests: opt("json"),
     parent_thread: opt("text"),
     handed_skills: "number",
     memory_dirs: { list: "text" },
@@ -156,11 +160,13 @@ export const firstView = (first: Json): ThreadView => {
   const shape = { fields: { ...THREAD.fields, last_turn: opt(last), origin: opt("json") } };
   if (!conforms(shape, value))
     throw new CorruptStateError("idempotency record", "has no thread view");
-  const { thread, last_turn, origin: rawOrigin, ...rest } = value;
+  const { thread, last_turn, origin: rawOrigin, requests: rawRequests, ...rest } = value;
   const origin = storedOrigin(rawOrigin, "idempotency record");
+  const requests = requestsSetting(rawRequests);
   return {
     ...rest,
     thread: ThreadId(thread),
+    ...(requests === undefined ? {} : { requests }),
     ...(origin === undefined ? {} : { origin }),
     ...(last_turn === undefined
       ? {}

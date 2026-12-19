@@ -29,8 +29,14 @@ const served = (client: Caller, listed: Listed): AnyOp =>
     run: async (input) => {
       const answer = await client.call(listed.name, input);
       if (answer.kind === "ok") return answer;
-      const { code, message, next_action } = answer.error;
-      throw new SurfaceError(code, message, next_action);
+      const { code, message, next_action, details } = answer.error;
+      // The library's error carries a kind, a message and a hint only; the details (a reason, the
+      // names or files refused) ride in the message, so the command line and MCP keep them.
+      const said =
+        details === undefined || Object.keys(details).length === 0
+          ? message
+          : `${message} details: ${JSON.stringify(details)}`;
+      throw new SurfaceError(code, said, next_action);
     },
   });
 
@@ -54,8 +60,27 @@ export const harnessOps = (client: Caller): HarnessOps => {
   return { thread: named(true), calls: named(false) };
 };
 
+// Calls named `<group>_<verb>` form that group the way the thread calls form `thread`:
+// `lane send` and `writes handoff` on the command line, `lane_send` and `writes_handoff` as tools.
+const GROUPS = ["lane", "writes"] as const;
+
+const grouped = (calls: HarnessOps["calls"]) => {
+  const entries = Object.entries(calls);
+  const inGroup = (group: string) =>
+    Object.fromEntries(
+      entries
+        .filter(([name]) => name.startsWith(`${group}_`))
+        .map(([name, each]) => [name.slice(group.length + 1), each]),
+    );
+  const rest = Object.fromEntries(
+    entries.filter(([name]) => !GROUPS.some((group) => name.startsWith(`${group}_`))),
+  );
+  return { groups: Object.fromEntries(GROUPS.map((group) => [group, inGroup(group)])), rest };
+};
+
 export const harnessSurface = ({ thread, calls }: HarnessOps) => {
-  const ops: Ops = { thread, ...calls };
+  const { groups, rest } = grouped(calls);
+  const ops: Ops = { thread, ...groups, ...rest };
   return defineSurface({
     name: "omo-harness",
     // The link version the ops are answered at (`hello` reports it).

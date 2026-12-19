@@ -34,6 +34,25 @@ const ITEM = {
   },
 } as const;
 const DEVICE = "text";
+// A pending request as thread_read lists it (core/request-log.ts).
+const REQUEST = {
+  fields: {
+    request_id: "text",
+    turn_id: "text",
+    at: "text",
+    request_kind: "text",
+    approval_kind: opt("text"),
+    title: "text",
+    description: opt("text"),
+    subject: opt("json"),
+    options: opt({ list: "json" }),
+    schema: opt("json"),
+    url: opt("text"),
+    blocking: "flag",
+    deadline: opt("text"),
+    fallback: opt("json"),
+  },
+} as const;
 
 const SHAPES = {
   created: {
@@ -53,6 +72,8 @@ const SHAPES = {
       next_cursor: opt("text"),
       turn: opt(TURN),
       wait: opt({ fields: { waited_ms: "number", ended: "flag" } }),
+      // A host from before requests answers none: it raises none.
+      requests: opt({ list: REQUEST }),
     },
   },
   receipt: RECEIPT,
@@ -87,6 +108,21 @@ const SHAPES = {
     },
   },
   updated: { fields: { device: DEVICE, thread: THREAD } },
+  configured: {
+    fields: { device: DEVICE, thread: "text", options: { list: "json" }, held: "json" },
+  },
+  entity_cancelled: {
+    fields: {
+      device: DEVICE,
+      thread: "text",
+      entity: ["tool_call", "terminal"],
+      entity_id: "text",
+      cancelled: "flag",
+    },
+  },
+  answered: {
+    fields: { device: DEVICE, thread: "text", request_id: "text", outcome: ["answered"] },
+  },
 } as const;
 
 type Shapes = typeof SHAPES;
@@ -95,7 +131,10 @@ export type DeviceThreadView = Out<typeof THREAD>;
 export type DeviceCreated = Omit<Out<Shapes["created"]>, "prompt"> & {
   readonly prompt?: Out<Shapes["receipt"]> & { readonly address: string };
 };
-export type DeviceRead = Out<Shapes["read"]> & { readonly address: string };
+export type DeviceRead = Omit<Out<Shapes["read"]>, "requests"> & {
+  readonly address: string;
+  readonly requests: readonly Out<typeof REQUEST>[];
+};
 export type DeviceSent = (
   | Out<Shapes["receipt"]>
   | Out<Shapes["pending"]>
@@ -147,6 +186,7 @@ export const decodeRead = (device: string, answer: Json, qualifier?: string): De
   const read = decodeAs("read", device, answer);
   return {
     ...read,
+    requests: read.requests ?? [],
     address: reachAddress(device, read.thread.thread, answer["address"], qualifier),
   };
 };

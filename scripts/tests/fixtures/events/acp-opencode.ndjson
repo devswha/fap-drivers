@@ -1,0 +1,25 @@
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":"We"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" need"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" to run echo"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" fap-capture-ok"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" via"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" bash, then reply exactly"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" D"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":"ONE. The user said output"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" no"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" preamble?"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" Need"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" use"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" tool. Then"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" final"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" exactly \"D"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":"ONE\". Let's"}}
+{"kind":"message_chunk","message_id":"prt_215e9d462001zwa9yJJbpzRrRX","role":"thought","content":{"type":"text","text":" do."}}
+{"title":"bash","locations":[{"path":"/work"}],"raw_input":{"cwd":"/work"},"kind":"tool_call","tool_call_id":"chatcmpl-tool-b3f38b459a04729c","tool_kind":"execute","status":"pending"}
+{"title":"echo fap-capture-ok","locations":[{"path":"/work"}],"raw_input":{"command":"echo fap-capture-ok","cwd":"/work"},"kind":"tool_call","tool_call_id":"chatcmpl-tool-b3f38b459a04729c","tool_kind":"execute","status":"in_progress"}
+{"title":"echo fap-capture-ok","locations":[{"path":"/work"}],"raw_input":{"command":"echo fap-capture-ok","cwd":"/work"},"kind":"tool_call","tool_call_id":"chatcmpl-tool-b3f38b459a04729c","tool_kind":"execute","status":"in_progress"}
+{"title":"echo fap-capture-ok","locations":[{"path":"/work"}],"raw_input":{"command":"echo fap-capture-ok","cwd":"/work"},"content":[{"type":"content","content":{"type":"text","text":"fap-capture-ok\n"}}],"kind":"tool_call","tool_call_id":"chatcmpl-tool-b3f38b459a04729c","tool_kind":"execute","status":"in_progress"}
+{"title":"echo fap-capture-ok","content":[{"type":"content","content":{"type":"text","text":"fap-capture-ok\n"}}],"raw_output":{"output":"fap-capture-ok\n","metadata":{"output":"fap-capture-ok\n","exit":0,"truncated":false}},"kind":"tool_call","tool_call_id":"chatcmpl-tool-b3f38b459a04729c","status":"completed"}
+{"kind":"message_chunk","message_id":"msg_215e9d7fe001yQD5ykpwZxUMP1","role":"assistant","content":{"type":"text","text":"D"}}
+{"kind":"message_chunk","message_id":"msg_215e9d7fe001yQD5ykpwZxUMP1","role":"assistant","content":{"type":"text","text":"ONE"}}
+{"kind":"usage","context_used":19634,"context_size":200000,"cost":{"amount":0,"currency":"USD"}}

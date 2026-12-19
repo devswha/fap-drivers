@@ -7,7 +7,7 @@ import { waitForFile } from "../src/core/files.ts";
 import { Refusal } from "../src/core/result.ts";
 import { relayCall } from "../src/device/relay-call.ts";
 import { testEnv, WAIT_MS } from "./support/client.ts";
-import { DEVICE, FAKE_OMO } from "./support/omo-relay.ts";
+import { DEVICE, FAKE as FAKE_OMO } from "./support/omo-rig.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // Without thread tools a read by name runs `omo thread read`. A relay CLI that never answers

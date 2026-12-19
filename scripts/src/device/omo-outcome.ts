@@ -21,6 +21,8 @@ export type Op =
   | "send"
   | "interrupt"
   | "retract"
+  | "answer"
+  | "cancel_entity"
   | "close"
   | "rename"
   | "set_model"
@@ -84,6 +86,10 @@ const BEFORE_OP: Readonly<Record<Op, readonly string[]>> = {
   interrupt: [...UNADMITTED, "no_active_turn"],
   // omo has no retract: a receiver refuses one at admission, before anything is withdrawn.
   retract: UNADMITTED,
+  // omo has no request answers: a receiver refuses one at admission, before anything is answered.
+  answer: UNADMITTED,
+  // omo has no entity cancel: a receiver refuses one at admission, before anything is stopped.
+  cancel_entity: UNADMITTED,
   close: UNADMITTED,
   rename: [...UNADMITTED, "name_conflict"],
   // A level a model does not take is refused after the model was switched (and switched back).
@@ -103,6 +109,13 @@ const BEFORE_OP: Readonly<Record<Op, readonly string[]>> = {
 
 // This harness's own refusals, raised before it asks omo anything.
 const HARNESS_BEFORE = [
+  // connect({ check_env }) refuses at the link before the call is written (lane/env-gate.ts), and
+  // the env check's own refusals come before any op of the caller's reaches that machine.
+  "env_mismatch",
+  "env_not_listed",
+  "rate_limited",
+  "challenge_unknown",
+  "env_check_unsupported",
   "env_relay",
   "env_reserved",
   "env_scrubbed",
@@ -117,8 +130,17 @@ const HARNESS_BEFORE = [
   "steer_unsupported",
   // A route that cannot withdraw a queued message (the thread tools): refused before asking.
   "retract_unsupported",
+  // A route whose harness raises no requests here (the thread tools): refused before asking.
+  "requests_unsupported",
+  // A route whose harness reports no cancellable entity here (the thread tools): refused before asking.
+  "entities_unsupported",
   "preset_unsupported",
   "reasoning_unsupported",
+  // A host's ceiling (core/access.ts): the caller refuses against the far host's hello before
+  // writing the call (link/ceiling.ts), and a host refuses at dispatch, before a thread folder
+  // exists or before a turn is published, so nothing was opened, queued or set either way.
+  "access_ceiling",
+  "preset_ceiling",
   // The caller's thread tools were not passed, or lack the op: nothing was asked.
   "tools_missing",
   // A thread on a shared server surface a client given env may not reach: refused before asking.

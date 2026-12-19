@@ -6,7 +6,15 @@ import { ok, quiet, WAIT_MS } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
 import { toolsWith } from "./support/thread-tools.ts";
-import { FAKE_OMO, DEVICE, RECORDED_ID, named } from "./support/omo-relay.ts";
+import {
+  delivered,
+  DEVICE,
+  FAKE,
+  named,
+  omoSdk,
+  ON_DEVICE,
+  RECORDED_ID,
+} from "./support/omo-rig.ts";
 
 // Machine 2 has its own empty state. It asks the coordinator over hc, and accepts
 // only the node ID actually printed on stdout (no reconstruction from machine/thread).
@@ -40,9 +48,10 @@ for (const harness of ["echo", "omo"])
   test(`machine 2 reuses fleet JSON ID for ${harness === "echo" ? "a coordinator thread" : "a coordinator-controlled third-device relay session"}`, async () => {
     const rig = makeRig();
     const reach = makeReach(rig, "hc");
-    const PATH = reach.program("omo", `exec '${FAKE_OMO}' "$@"`);
+    const PATH = reach.program("omo", `exec '${FAKE}' "$@"`);
     const common = {
       PATH,
+      ...omoSdk(rig),
       OMO_HARNESS_RELAY_POLL_MS: "0",
       FAKE_REMOTE_MACHINE: "coordinator",
       FAKE_HC_MACHINES: roster,
@@ -84,8 +93,8 @@ for (const harness of ["echo", "omo"])
       expect(settled.thread.turns).toBe(2);
       expect(settled.turn?.status).toBe("success");
       if (harness === "omo") {
-        expect(named("open").map((args) => args[2])).toEqual([DEVICE]);
-        expect(named("send").map((args) => args[2])).toEqual([RECORDED_ID, RECORDED_ID]);
+        expect(named("create").map((args) => args["device"])).toEqual([DEVICE]);
+        expect(named("send").map((args) => args["thread"])).toEqual([ON_DEVICE, ON_DEVICE]);
         // The ID at the upstream port is the opened session, not the controller's harness ID.
         // This bound fixture addresses only the one real session held by the stand-in driver.
         const reader = connect({
@@ -105,9 +114,9 @@ for (const harness of ["echo", "omo"])
                 };
               const argv =
                 args["op"] === "thread_read"
-                  ? ["thread", "read", RECORDED_ID, "--json"]
-                  : ["remote", "send", RECORDED_ID, String(args["message"]), "--no-wait", "--json"];
-              const child = Bun.spawn([FAKE_OMO, ...argv], {
+                  ? ["thread", "read", ON_DEVICE, "--json"]
+                  : ["remote", "send", ON_DEVICE, String(args["message"]), "--no-wait", "--json"];
+              const child = Bun.spawn([FAKE, ...argv], {
                 env: reach.env,
                 stdout: "pipe",
                 stderr: "pipe",
@@ -137,11 +146,8 @@ for (const harness of ["echo", "omo"])
         expect(
           await reader.thread_send({ thread: upstream, message: "upstream session only" }),
         ).toMatchObject({ kind: "ok", address: upstream });
-        expect(named("send").map((args) => args[2])).toEqual([
-          RECORDED_ID,
-          RECORDED_ID,
-          RECORDED_ID,
-        ]);
+        expect(named("send").map((args) => args["thread"])).toEqual([ON_DEVICE, ON_DEVICE]);
+        expect(delivered("upstream session only")).toBe(1);
         expect(ok(await coord.thread_read({ thread })).thread.turns).toBe(2);
       }
     } finally {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
-import { signalGroup } from "../src/core/child.ts";
+import { signalGroup, type Processes } from "../src/core/child.ts";
 import { processPipe } from "../src/link/providers.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -29,10 +29,13 @@ test("a pipe whose far end has exited closes without an error where the system r
   let refused = false;
   // The far end runs until the pipe signals its group; it is gone at that moment, and the system
   // answers as macOS does for a group of exited processes.
-  const exitedThenRefused: typeof signalGroup = (pid) => {
-    signalGroup(pid, "SIGKILL");
-    refused = true;
-    throw refusedAsOnMacos();
+  const exitedThenRefused: Processes = {
+    kill: (target) => {
+      signalGroup(-target, "SIGKILL");
+      refused = true;
+      throw refusedAsOnMacos();
+    },
+    leaderExited: () => Promise.resolve(refused),
   };
   // It says which group it leads first, so a close that never signals it cannot leave it behind.
   const pipe = processPipe(settings, ["sh", "-c", "echo $$; exec sleep 600"], exitedThenRefused);

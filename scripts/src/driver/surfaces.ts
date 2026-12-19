@@ -7,9 +7,10 @@ export const DEFAULT_SURFACE = "default";
 const OWN = new WeakSet<Surface>();
 
 /** A surface made from a driver's own fields, as a driver file lists its existing code. */
-export const ownSurface = (driver: Driver, id: string): Surface => {
+export const ownSurface = (driver: Driver, id: string, fork?: Surface["fork"]): Surface => {
   const made: Surface = {
     id,
+    ...(fork === undefined ? {} : { fork }),
     label: driver.label,
     capabilities: driver.capabilities,
     locate: driver.locate,
@@ -78,6 +79,11 @@ const OPTIONAL = [
   "interrupt_idle",
   "close_thread",
   "reconfigure",
+  "probe",
+  "sessions",
+  "delete_session",
+  "login",
+  "logout",
 ] as const;
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>

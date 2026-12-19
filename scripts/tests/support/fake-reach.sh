@@ -12,6 +12,8 @@
 # while <file> exists; FAKE_HC_CLEAN_ENV=1 a reached command and an `hc run --bg` terminal
 # start without the caller's environment, as real ones start with herdr-core's: only PATH, HOME
 # and the names a stand-in machine needs (its fakes' own switches included) are kept;
+# FAKE_HC_BG_PRELOAD=<file> an `hc run --bg` terminal's Bun processes preload <file> (a fault a
+# test injects into the runner it starts);
 # FAKE_REACH_LOG=<file> one line
 # "<program> <call|stream|terminal|roster|link> <pid>" per start, `link` for a pipe opened to
 # `link serve`. A reach started from inside a reached command is one hop further, and past
@@ -161,6 +163,10 @@ run)
     log terminal
     record=${HARNESS_KIT_RECORD:-}
     clean_env
+    if [ -n "${FAKE_HC_BG_PRELOAD:-}" ]; then
+      BUN_OPTIONS="--preload $FAKE_HC_BG_PRELOAD"
+      export BUN_OPTIONS
+    fi
     if [ -z "$record" ]; then
       nohup "$@" >/dev/null 2>&1 &
       exit 0

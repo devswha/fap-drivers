@@ -15,6 +15,19 @@ const PLACEMENT = ["local", "relay"] as const;
 
 export type Placement = (typeof PLACEMENT)[number];
 
+/** The content blocks every surface takes: text, and links it is handed as text (core/content.ts). */
+export const CONTENT_BASELINE = ["text", "resource_link"] as const;
+
+// ACP reserves a block type that begins with `_` for an implementation's own extension; one that
+// does not is a named or future ACP type, which only a surface that names it may take.
+export const isExtension = (type: string): boolean => type.startsWith("_");
+
+/** Whether a surface takes a block of this type: it lists the type, or `other` for an extension. */
+export const takesContent = (capabilities: Capabilities, type: string): boolean => {
+  const listed = [...CONTENT_BASELINE, ...(capabilities.content ?? [])];
+  return listed.includes(type) || (isExtension(type) && listed.includes("other"));
+};
+
 export type Capabilities = {
   readonly steer: boolean;
   readonly resume: boolean;
@@ -46,15 +59,39 @@ export type Capabilities = {
   readonly account?: boolean;
   /** A model or reasoning change reaches a live conversation. Absent means false. */
   readonly live_reconfigure?: boolean;
+  /**
+   * The content block types the surface takes beyond text and resource links, such as `image`,
+   * `audio` and `resource`, and `other` when it takes an extension block (a type that begins with `_`), whole.
+   * Absent means none: a message with another block is refused.
+   */
+  readonly content?: readonly string[];
+  /** The MCP server transports a thread may hand the harness's agent. Absent means none. */
+  readonly mcp?: readonly ("stdio" | "http" | "sse")[];
+  /** The system prompt modes a thread may give the agent. Absent means none. */
+  readonly system_prompt?: readonly ("append" | "override")[];
+  /** False when the harness cannot be told the thread's add_dirs. Absent means it can. */
+  readonly add_dirs?: false;
 };
 
+/** Whether `preset` allows no more than `ceiling`: PRESETS runs from the most permissive down. */
+export const presetCovers = (ceiling: Preset, preset: Preset): boolean =>
+  PRESETS.indexOf(preset) >= PRESETS.indexOf(ceiling);
+
 /**
- * The preset a create that names none runs with: `full-access` when the harness lists it, else
- * the first preset it lists. A harness that lists none is left with `full-access`, which its
- * preset check then refuses.
+ * The preset a create that names none runs with. Of the presets the harness lists at or under the
+ * host's ceiling (core/access.ts): `full-access` when it is one, else the first. With none under
+ * the ceiling it is the first preset listed, which the ceiling check refuses; a harness that lists
+ * none is left with `full-access`, which its preset check refuses.
  */
-export const defaultPreset = ({ presets }: Pick<Capabilities, "presets">): Preset =>
-  presets.includes("full-access") ? "full-access" : (presets[0] ?? "full-access");
+export const defaultPreset = (
+  { presets }: Pick<Capabilities, "presets">,
+  ceiling: Preset = "full-access",
+): Preset => {
+  const allowed = presets.filter((preset) => presetCovers(ceiling, preset));
+  return allowed.includes("full-access")
+    ? "full-access"
+    : (allowed[0] ?? presets[0] ?? "full-access");
+};
 
 const FEATURES = ["steer", "resume", "fork"] as const;
 const OPTIONAL_FLAGS = ["account", "live_reconfigure"] as const;
@@ -65,7 +102,8 @@ export type Need =
   | { readonly kind: "feature"; readonly feature: Feature }
   | { readonly kind: "preset"; readonly preset: string }
   | { readonly kind: "reasoning"; readonly level: string }
-  | { readonly kind: "placement"; readonly placement: string };
+  | { readonly kind: "placement"; readonly placement: string }
+  | { readonly kind: "content"; readonly type: string };
 
 type Capable = { readonly id: string; readonly capabilities: Capabilities };
 
@@ -79,6 +117,8 @@ const supportedFor = (capabilities: Capabilities, need: Need): readonly string[]
       return capabilities.reasoning;
     case "placement":
       return [capabilities.placement];
+    case "content":
+      return [...CONTENT_BASELINE, ...(capabilities.content ?? [])];
     default:
       return assertNever(need);
   }
@@ -94,6 +134,8 @@ const wantedOf = (need: Need): string => {
       return need.level;
     case "placement":
       return need.placement;
+    case "content":
+      return need.type;
     default:
       return assertNever(need);
   }
@@ -103,13 +145,22 @@ const nextAction = (need: Need, supported: readonly string[]): string => {
   if (need.kind === "feature" && need.feature === "steer") {
     return "Send with delivery follow_up, or call thread_interrupt first and send again.";
   }
+  if (need.kind === "content" && isExtension(need.type)) {
+    return "Use a surface whose capabilities.content lists other, such as acp-v2.";
+  }
+  if (need.kind === "content") {
+    return `Put the file on the thread's machine and send a resource_link block naming it, or use a harness that takes ${need.type}.`;
+  }
   return supported.length === 0 ? `Use another harness.` : `Use one of: ${supported.join(", ")}.`;
 };
 
 export const requireCapability = (driver: Capable, need: Need): void => {
   const supported = supportedFor(driver.capabilities, need);
   const wanted = wantedOf(need);
-  if (supported.includes(wanted)) return;
+  if (
+    need.kind === "content" ? takesContent(driver.capabilities, wanted) : supported.includes(wanted)
+  )
+    return;
   throw new Refusal(
     "unsupported",
     `The ${driver.id} harness does not support ${need.kind} "${wanted}".`,
@@ -139,6 +190,13 @@ const allOf = (choices: readonly string[], value: unknown): boolean =>
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const contentTypes = (value: unknown): boolean =>
+  value === undefined ||
+  (Array.isArray(value) &&
+    value.every(
+      (type: unknown) => typeof type === "string" && type !== "" && !oneOf(CONTENT_BASELINE, type),
+    ));
+
 // Says what is wrong with a driver's capabilities, or nothing when they are well formed.
 export const capabilitiesProblem = (value: unknown): string | undefined => {
   if (!isObject(value)) return "capabilities is not an object";
@@ -162,6 +220,9 @@ export const capabilitiesProblem = (value: unknown): string | undefined => {
     (name) => value[name] !== undefined && typeof value[name] !== "boolean",
   );
   if (optional !== undefined) return `capabilities.${optional} is not absent or a boolean`;
+  if (!contentTypes(value["content"])) {
+    return "capabilities.content is not absent or a list of block types other than text and resource_link";
+  }
   const failed = checks.find(([, valid]) => !valid);
   return failed === undefined ? undefined : `capabilities.${failed[0]} is not valid`;
 };

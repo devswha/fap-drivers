@@ -19,6 +19,7 @@ import {
 const claimed = {
   lines: [JSON.stringify({ id: "old", result: { turn: { id: TURN } } })],
   stderr: "",
+  steps: [],
 };
 
 test("the claimed turn is looked for on every page of the turn list", async () => {
@@ -95,7 +96,11 @@ test("a recovered turn is the one codex's reply named, not another turn started 
   const theirs = note("turn/started", {
     turn: { id: "other-turn", status: "inProgress", items: [] },
   });
-  const recorded = { lines: [JSON.stringify(theirs), claimed.lines[0] ?? ""], stderr: "" };
+  const recorded = {
+    lines: [JSON.stringify(theirs), claimed.lines[0] ?? ""],
+    stderr: "",
+    steps: [],
+  };
   const done = (id: string, text: string) => ({
     id,
     status: "completed",
@@ -160,7 +165,9 @@ test("a turn no reply of this runner named is lost, whatever another client star
 
   const outcome = await open({ kind: "attach", socket: "/s" }, THREAD).recover?.(
     input,
-    ioWith(child, { recorded: async () => ({ lines: [JSON.stringify(theirs)], stderr: "" }) }),
+    ioWith(child, {
+      recorded: async () => ({ lines: [JSON.stringify(theirs)], stderr: "", steps: [] }),
+    }),
   );
 
   expect(outcome).toBeUndefined();

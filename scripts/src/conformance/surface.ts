@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eventsFile, parseLine } from "../core/events.ts";
-import { asText, waitForFile } from "../core/files.ts";
+import { eventsFile } from "../core/events.ts";
+import { waitForFile } from "../core/files.ts";
 import { readRecord, readSession } from "../core/store.ts";
+import { parseEvent } from "../core/transcript.ts";
 import { APPROVAL_KINDS, approvalNotice, decide } from "../driver/approvals.ts";
 import { LEVELS, PRESETS, type Level, type Preset } from "../driver/capabilities.ts";
 import { hostOf } from "../core/env.ts";
@@ -131,8 +132,8 @@ const notices = (bench: Bench, thread: string): string[] =>
   readFileSync(eventsFile(bench.dir(thread)), "utf8")
     .split("\n")
     .flatMap((line) => {
-      const event = parseLine(line);
-      return event?.["kind"] === "notice" ? [asText(event["text"]) ?? ""] : [];
+      const event = parseEvent(line);
+      return event?.kind === "notice" ? [event.text] : [];
     });
 
 type Approved = {
@@ -211,27 +212,34 @@ export const fork: Check = async (kit) => {
   const result = required(await bench.result(copy, "t0001"), "the fork's turn");
   await bench.idle(copy);
   const after = await readSession(bench.dir(source));
+  // A fork made at launch stores the source's session marked `fork` at create; its first launch
+  // forks that session and names the copy, which is then the fork's own session.
+  const atLaunch = forked?.fork === true;
+  const own = atLaunch ? await readSession(bench.dir(copy)) : forked;
   const last = launches(bench.facts()).at(-1);
   const carried = [...(last?.argv ?? []), ...(last?.session_env ?? [])];
+  const launchedFrom = atLaunch ? before?.id : forked?.id;
   // The harness itself must say it copied the source into the fork's session: a fresh or
   // unrelated session would pass every other check.
   const copied = bench
     .facts()
-    .some((fact) => fact.kind === "fork" && fact.source === before?.id && fact.copy === forked?.id);
+    .some((fact) => fact.kind === "fork" && fact.source === before?.id && fact.copy === own?.id);
   return judge(
     [
       [forked !== undefined, "the fork stored no session ref at create"],
+      [!atLaunch || forked?.id === before?.id, "a fork made at launch names another session"],
       [copied, "the harness recorded no copy of the source's session into the fork's"],
-      [forked?.id !== before?.id, "the fork reuses the source's session"],
+      [own !== undefined && own.id !== before?.id, "the fork reuses the source's session"],
+      [own?.fork !== true, "the fork's launch did not name its copy"],
       [result.status === "success", `the fork's turn ended ${result.status}`],
       [
-        forked !== undefined && carried.some((arg) => arg.includes(forked.id)),
+        launchedFrom !== undefined && carried.some((arg) => arg.includes(launchedFrom)),
         "the fork's turn did not continue the forked session",
       ],
       [after?.id === before?.id, "the source's session changed"],
       [(await surfaceOf(bench, copy)) === (await surfaceOf(bench, source)), "moved surface"],
     ],
-    `the fork continues ${forked?.id ?? "?"}; the source keeps ${before?.id ?? "?"}`,
+    `the fork continues ${own?.id ?? "?"}; the source keeps ${before?.id ?? "?"}`,
   );
 };
 
@@ -239,6 +247,13 @@ export const account: Check = async (kit) => {
   if (kit.driver.capabilities.account !== true) return notClaimed("the surface reads no sign-in");
   const bench = kit.bench("account");
   await bench.serving;
+  // A surface that probes its agent offers the read only when the agent grants it (an ACP agent's
+  // auth.status): what harnesses() lists for the surface is what is claimed.
+  const listed = expectOk(await bench.client.harnesses({ refresh: true }), "harnesses")
+    .harnesses.find((each) => each.id === kit.driver.id)
+    ?.surfaces?.find((each) => each.id === (kit.surface?.id ?? ""));
+  if (kit.surface?.probe !== undefined && listed?.capabilities.account !== true)
+    return notClaimed("the surface's agent does not offer a sign-in read");
   // The named surface's own read is judged, whichever surface harnesses() would list first.
   const { settings } = bench.client;
   const host = hostOf(settings);

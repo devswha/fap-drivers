@@ -1,0 +1,29 @@
+{
+  "fap": 1,
+  "id": "codex-acp",
+  "label": "Codex over ACP (codex-acp)",
+  "wire": "acp",
+  "command": ["codex-acp"],
+  "usage": "tokens",
+  "acp": {
+    "versions": [1, 2],
+    "presets": {
+      "full-access": {
+        "config": {
+          "mode": "full-access"
+        }
+      },
+      "auto": {
+        "config": {
+          "mode": "auto"
+        }
+      },
+      "read-only": {
+        "config": {
+          "mode": "read-only"
+        }
+      }
+    },
+    "reasoning": ["minimal", "low", "medium", "high", "xhigh"]
+  }
+}

@@ -60,6 +60,19 @@ test("the claude driver fails no conformance clause against the fake", async () 
   expect(results.filter((result) => result.verdict === "fail")).toEqual([]);
 }, 240_000);
 
+test("a print-mode thread forks at launch: the copy continues the source and the source is kept", async () => {
+  const results = await runConformance(driver, {
+    binary: FAKE_CLAUDE,
+    state_dir: join(rig.base, "kit"),
+    surface: "print",
+  });
+
+  expect(results.filter((result) => result.verdict === "fail")).toEqual([]);
+  expect(results.find((result) => result.clause.endsWith("FORK"))).toMatchObject({
+    verdict: "pass",
+  });
+}, 240_000);
+
 test("an assistant record with an authentication error ends the turn as an error", async () => {
   client = clientWith({ FAKE_CLAUDE_WIRE: "claude-auth-failure" });
 

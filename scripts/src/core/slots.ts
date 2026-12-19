@@ -13,6 +13,7 @@ export const turnFiles = (threadDir: string, turn: TurnId) => {
     request: join(dir, "request.json"),
     result: join(dir, "result.json"),
     raw: join(dir, "raw.ndjson"),
+    steps: join(dir, "steps.ndjson"),
     stderr: join(dir, "stderr.log"),
     claim: join(dir, "claim.json"),
     interrupt: join(dir, "interrupt.json"),

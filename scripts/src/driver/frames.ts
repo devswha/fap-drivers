@@ -40,13 +40,18 @@ export const applyFrame = <State>(
 export const launchContext = (
   thread: ThreadContext,
   ref: SessionRef | undefined,
-  turn: { readonly model: string; readonly reasoning?: ThreadContext["reasoning"] },
+  turn: {
+    readonly model: string;
+    readonly reasoning?: ThreadContext["reasoning"];
+    readonly config?: ThreadContext["config"];
+  },
 ): ThreadContext => {
-  const { session: _old, reasoning: _level, ...rest } = thread;
+  const { session: _old, reasoning: _level, config: _config, ...rest } = thread;
   return {
     ...rest,
     model: turn.model,
     ...(turn.reasoning === undefined ? {} : { reasoning: turn.reasoning }),
+    ...(turn.config === undefined ? {} : { config: turn.config }),
     ...(ref === undefined ? {} : { session: ref }),
   };
 };

@@ -116,6 +116,14 @@ const decode = (schema: JsonSchema, value: unknown, key: string): Decoded => {
     return { key, phrase: allowed(key, schema) };
   if (Array.isArray(value)) return items(schema, value, key);
   if (isRecord(value) && isRecord(schema["properties"])) return fields(schema, value);
+  // A record's values are each of the one schema it names (s.record).
+  const each = schema["additionalProperties"];
+  if (isRecord(value) && isRecord(each)) {
+    for (const [name, inner] of Object.entries(value)) {
+      const decoded = decode(each, inner, `${key}.${name}`);
+      if (isProblem(decoded)) return decoded;
+    }
+  }
   return { value };
 };
 

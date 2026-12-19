@@ -71,6 +71,7 @@ export const pipeSubscription = (
     ...(options.from_turn === undefined ? {} : { from_turn: options.from_turn }),
     ...(options.replay === undefined ? {} : { replay: options.replay }),
     ...(options.until_idle === undefined ? {} : { until_idle: options.until_idle }),
+    ...(options.vocabulary === undefined ? {} : { vocabulary: options.vocabulary }),
     ...(asked.all_scope === true ? { all_scope: true } : {}),
     selector: byId === true ? "exact" : "bare",
   });

@@ -3,11 +3,12 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { defaultPreset, requireCapability, type Preset } from "../driver/capabilities.ts";
 import type { Driver } from "../driver/contract.ts";
+import { requirePresetCeiling, type HostCeilings } from "./access.ts";
 import type { CreateInput } from "./create-params.ts";
 import { checkModel } from "./drivers.ts";
 import { hostOf, locateBinary, type Settings } from "./env.ts";
 import { assertNever, Refusal } from "./result.ts";
-import { checkMessage } from "./send.ts";
+import { promptOf, requireContent, type Prompt } from "./content.ts";
 import { requireStrictSchema } from "./strict-schema.ts";
 
 /** Where a create runs: here (a relay harness with the device it is to reach) or on a machine. */
@@ -35,7 +36,7 @@ export const routeDevice = (driver: Driver, device: string | undefined): DeviceR
 export type Placed = { readonly driver: Driver; readonly device: string | undefined };
 
 export type Plan = {
-  readonly prompt: string | undefined;
+  readonly prompt: Prompt | undefined;
   readonly preset: Preset;
   readonly cwd: string;
   readonly model: string;
@@ -58,16 +59,24 @@ export const plan = async (
   settings: Settings,
   input: CreateInput,
   { driver, device }: Placed,
+  ceilings: HostCeilings,
 ): Promise<Plan> => {
-  const prompt = input.prompt === undefined ? undefined : checkMessage(input.prompt);
-  const preset = input.permission_preset ?? defaultPreset(driver.capabilities);
+  const prompt = promptOf("prompt", input.prompt, input.content);
+  requireContent(driver, prompt);
+  const preset =
+    input.permission_preset ?? defaultPreset(driver.capabilities, ceilings.preset_ceiling);
+  // A default with no listed preset under the ceiling is the first listed one: refused here.
+  requirePresetCeiling(ceilings, { preset });
   requireCapability(driver, { kind: "preset", preset });
   if (input.reasoning !== undefined) {
     requireCapability(driver, { kind: "reasoning", level: input.reasoning });
   }
   requireStrictSchema(driver, input.json_schema);
   if (input.skills !== undefined && prompt === undefined) {
-    throw new Refusal("invalid_arguments", "skills applies to the first turn, so it needs prompt.");
+    throw new Refusal(
+      "invalid_arguments",
+      "skills applies to the first turn, so it needs prompt or content.",
+    );
   }
   const cwd = resolve(settings.workspace, input.cwd ?? ".");
   const add_dirs = (input.add_dirs ?? []).map((extra) => resolve(cwd, extra));

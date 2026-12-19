@@ -1,11 +1,32 @@
 import { s } from "../../vendor/surface/index.ts";
-import type { CheckSpec } from "../core/check-spec.ts";
-import type { Origin } from "../core/origin.ts";
+import type { ContentBlock } from "../core/content.ts";
+import {
+  checks,
+  client,
+  mcp_servers,
+  mcp_values,
+  handover,
+  json_schema,
+  memory,
+  origin,
+  parent,
+  session,
+  system_prompt,
+  writes,
+} from "./create-fields.ts";
+import { entityFields } from "./entity-fields.ts";
+import { answerFields, requests } from "./request-fields.ts";
+import {
+  config_id,
+  config_value,
+  create_config,
+  method_id,
+  page_cursor,
+  session_id,
+} from "./agent-fields.ts";
 import { MAX_BYTES } from "../core/transcript.ts";
+import type { Vocabulary } from "../core/vocabulary.ts";
 import { LEVELS, PRESETS } from "../driver/capabilities.ts";
-import type { Parent } from "../handover/context.ts";
-import type { Memory } from "../handover/memory.ts";
-import type { Handover } from "../handover/skills.ts";
 
 // Every parameter of every call, declared once: one schema per field, and each call's input built
 // from them. `parseInput` (parse.ts) is the only reader of an input, and the order of its fields
@@ -27,7 +48,13 @@ export const idempotency_key = s.string({
   description: "A repeat with this key answers the first.",
 });
 
-export const message = s.string({ description: "The prompt of a turn." });
+export const message = s.string({ description: "The prompt of a turn; or pass content." });
+export const content = s.json<readonly ContentBlock[]>({
+  type: "array",
+  items: { type: "object" },
+  description:
+    "Content blocks instead of text: text, image, audio, resource_link, resource. A block is at most 5 MiB decoded, the message 20 MiB.",
+});
 export const delivery = s.enum(["auto", "steer", "follow_up"], { description: "Default: auto." });
 export const expected_turn_id = s.string({ description: "The running turn the message is for." });
 export const summary = s.string({ description: "A short label the turn is shown with." });
@@ -44,6 +71,10 @@ export const wait_ms = s.integer({
   minimum: 1,
   maximum: MAX_WAIT_MS,
   description: `Wait for the running turn first; at most ${MAX_WAIT_MS}.`,
+});
+export const limit = s.number({ description: "How many newest items, 1 to 200. Default 60." });
+export const view = s.enum(["messages", "full"], {
+  description: "Default: messages, a tool item as one line naming it; full keeps it whole.",
 });
 
 export const turn_id = s.string({ description: "Stop only this turn, if it is running." });
@@ -66,7 +97,9 @@ export const harness = s.string({ description: "A harness id, as harnesses lists
 export const refresh = s.boolean({ description: "Ask the harness again, past the cache." });
 export const account = s.boolean({ description: "Add each row's sign-in state." });
 
-export const prompt = s.string({ description: "First message; without it the thread waits." });
+export const prompt = s.string({
+  description: "First message, or pass content; without either the thread waits.",
+});
 export const cwd = s.string({ description: "A folder there. Default: the workspace." });
 export const fork_from = s.string({
   description: "A thread of the harness to continue a copy of.",
@@ -77,62 +110,6 @@ export const permission_preset = s.enum(PRESETS, { description: "Default: full-a
 export const skills = s.array(s.string(), { description: "Skills the first turn activates." });
 export const add_dirs = s.array(s.string(), { description: "Extra folders, against cwd." });
 export const extra_args = s.array(s.string(), { description: "Appended to the harness argv." });
-export const handover = s.json<Handover>({
-  anyOf: [
-    s.enum(["all", "none"]).json,
-    {
-      type: "object",
-      properties: { include: strings.json, exclude: strings.json, roots: strings.json },
-    },
-  ],
-  description: "The skills handed over. Default: all.",
-});
-export const memory = s.json<Memory>({
-  anyOf: [
-    s.enum(["auto"]).json,
-    { type: "object", properties: { dirs: { ...strings.json, default: [] } } },
-  ],
-  description: "The memory folders named. Default: auto.",
-});
-export const parent = s.json<Parent | "auto" | "none">({
-  anyOf: [
-    s.enum(["auto", "none"]).json,
-    {
-      type: "object",
-      properties: {
-        thread: s.string({ description: "The parent session's id." }).json,
-        session_file: s.string().json,
-        origin: s.string({ description: "The machine the parent runs on." }).json,
-      },
-      required: ["thread"],
-    },
-  ],
-  description: "The session the child reads. Default: auto, the calling one.",
-});
-// Typed as what thread_create makes of it: it reads an origin with parseOrigin (core/origin.ts).
-export const origin = s.json<Origin>({ type: "object", description: "Who creates the thread." });
-export const json_schema = s.record(s.unknown(), { description: "What each answer satisfies." });
-export const writes = s.array(s.string(), {
-  description: "PR refs, branches or files no other live thread may write.",
-});
-// An open object, like a handover's: a name a check does not declare is dropped.
-export const checks = s.json<readonly CheckSpec[]>({
-  type: "array",
-  items: {
-    type: "object",
-    properties: {
-      id: s.string({ description: "Unique among the thread's checks." }).json,
-      command: s.string({ description: "Run with /bin/sh -c." }).json,
-      cwd: s.string({ description: "Against the thread's cwd. Default: it." }).json,
-      inputs: s.array(s.string(), { description: "Files, folders or globs hashed before." }).json,
-      artifacts: s.array(s.string(), { description: "Files, folders or globs hashed after." }).json,
-      timeout_ms: s.integer({ description: "Default 600000, at most 3600000." }).json,
-    },
-    required: ["id", "command"],
-  },
-  description: "Commands the runner runs after every turn; receipts in turn.checks.",
-});
-
 export const machines = s.json<"all" | "local" | readonly string[]>({
   anyOf: [s.enum(["all", "local"]).json, strings.json],
   description: "all, local, or machine names. Default: all.",
@@ -146,6 +123,13 @@ export const from_turn = s.string({ description: "Yield from this turn's start o
 export const from_seq = s.integer({
   minimum: 0,
   description: "Yield every event from this seq on.",
+});
+
+export const vocabulary = s.json<Vocabulary>({
+  type: "integer",
+  enum: [1, 2],
+  description:
+    "2: the turn's lifecycle and the entity vocabulary instead of today's kinds. Default: 1.",
 });
 
 export const ref = s.string({ description: "What to check out. Default: origin/main." });
@@ -162,11 +146,12 @@ const none = s.object({});
 
 /** Each call's input, by call name; `events` is the input of the event stream. */
 export const inputs = {
-  harnesses: s.object({ account: s.optional(account) }),
+  harnesses: s.object({ account: s.optional(account), refresh: s.optional(refresh) }),
   models: s.object({ harness, refresh: s.optional(refresh) }),
   thread_create: s.object({
     harness: s.optional(harness),
     prompt: s.optional(prompt),
+    content: s.optional(content),
     name: s.optional(name),
     alias: s.optional(alias),
     cwd: s.optional(cwd),
@@ -186,6 +171,12 @@ export const inputs = {
     json_schema: s.optional(json_schema),
     writes: s.optional(writes),
     checks: s.optional(checks),
+    requests: s.optional(requests),
+    config: s.optional(create_config),
+    session: s.optional(session),
+    client: s.optional(client),
+    mcp_servers: s.optional(mcp_servers),
+    system_prompt: s.optional(system_prompt),
   }),
   thread_list: s.object({ all_scope: s.optional(all_scope), state: s.optional(state) }),
   thread_read: s.object({
@@ -193,16 +184,37 @@ export const inputs = {
     cursor: s.optional(cursor),
     max_bytes: s.optional(max_bytes),
     wait_ms: s.optional(wait_ms),
+    limit: s.optional(limit),
+    view: s.optional(view),
   }),
   thread_send: s.object({
     ...address,
-    message,
+    message: s.optional(message),
+    content: s.optional(content),
     delivery: s.optional(delivery),
     expected_turn_id: s.optional(expected_turn_id),
     summary: s.optional(summary),
     idempotency_key: s.optional(idempotency_key),
+    mcp_values: s.optional(mcp_values),
   }),
   thread_interrupt: s.object({ ...address, turn_id: s.optional(turn_id) }),
+  request_answer: s.object({ ...address, ...answerFields }),
+  thread_config_get: s.object({ ...address }),
+  thread_config_set: s.object({ ...address, config_id, value: config_value }),
+  sessions: s.object({
+    harness,
+    cwd: s.optional(cwd),
+    cursor: s.optional(page_cursor),
+    surface: s.optional(surface),
+  }),
+  session_delete: s.object({ harness, session_id, surface: s.optional(surface) }),
+  account_login: s.object({
+    harness,
+    method_id: s.optional(method_id),
+    surface: s.optional(surface),
+  }),
+  account_logout: s.object({ harness, surface: s.optional(surface) }),
+  entity_cancel: s.object({ ...address, ...entityFields }),
   thread_retract: s.object({ ...keyed, turn_id: queued_turn }),
   thread_close: s.object({
     ...address,
@@ -233,8 +245,100 @@ export const inputs = {
     replay: s.optional(replay),
     from_turn: s.optional(from_turn),
     from_seq: s.optional(from_seq),
+    vocabulary: s.optional(vocabulary),
+  }),
+  lane_send: s.object({
+    to: s.string({
+      description: "The thread the message is for: id, name, alias or <device>/<id>.",
+    }),
+    task: s.string({ description: "The task id the message is about." }),
+    attempt: s.integer({ description: "Which try at the task: 1 for the first." }),
+    message: s.string({ description: "The text, sent after the address line and the rules." }),
+    from: s.optional(
+      s.string({ description: "Your seat. Default: the thread or session calling." }),
+    ),
+    reply: s.optional(s.string({ description: "Where answers go. Default: the same as from." })),
+    dry_run: s.optional(s.boolean({ description: "Return the body; send and record nothing." })),
+  }),
+  lane_accept: s.object({
+    report: s.json<Readonly<Record<string, unknown>>>({
+      type: "object",
+      description:
+        "The worker's report, as REPORT_SCHEMA shapes it (a version 1 report reads as unknown).",
+    }),
+    input_hash: s.string({ description: "The head or tree as it is now." }),
+    now: s.optional(s.string({ description: "ISO 8601 time to judge at. Default: now." })),
+  }),
+  lane_report: s.object({
+    since_days: s.integer({ description: "How many days back to count.", minimum: 0 }),
+  }),
+  lane_keep: s.object({
+    paths: s.array(s.string(), {
+      description: "Files or folders to keep (a folder: every file under it).",
+    }),
+    dest: s.string({
+      description: "A folder outside the run folder; the receipt is written there.",
+    }),
+  }),
+  lane_clean: s.object({
+    dir: s.string({ description: "The run folder to remove." }),
+    receipt: s.string({ description: "The receipt.json lane_keep wrote." }),
+  }),
+  lane_env_check: s.object({
+    names: s.array(s.string(), { description: "The environment names to compare." }),
+  }),
+  env_state: s.object({
+    names: strings,
+    caller: s.string({
+      description: "Who asks, as its origin names it; each caller has its own bound.",
+    }),
+  }),
+  env_challenge: s.object({
+    names: strings,
+    caller: s.string({
+      description: "Who asks, as its origin names it; each caller has its own limit.",
+    }),
+  }),
+  env_match: s.object({
+    challenge: s.string({ description: "The challenge env_challenge answered." }),
+    digests: s.json<Readonly<Record<string, unknown>>>({
+      type: "object",
+      description: "Per name, the caller's salted sha256 of its own value, or null.",
+    }),
+  }),
+  lane_versions: s.object({
+    spec_ref: s.optional(
+      s.string({
+        description:
+          "The commit the spec describes, or the spec's line naming it (owner/repo@sha).",
+      }),
+    ),
+  }),
+  writes_handoff: s.object({
+    resource: s.string({ description: "A resource a live thread writes, as its writes name it." }),
+    to: s.string({ description: "The live thread that writes it from now on: id or name." }),
   }),
 } as const;
+
+/**
+ * The declared name a caller most likely meant by a name no input declares, as omo's thread contract
+ * spells its synonyms (code-yeongyu/oh-my-openagent#15221, vocabulary): a refusal of the name says
+ * the call with it renamed (`details.corrected_call`).
+ */
+export const CORRECTIONS: Readonly<Record<string, string>> = {
+  thread_id: "thread",
+  max_items: "limit",
+  tail: "limit",
+  last: "limit",
+  count: "limit",
+  limit_bytes: "max_bytes",
+  bytes: "max_bytes",
+  text: "message",
+  mode: "delivery",
+  title: "name",
+  thinking: "reasoning",
+  thinking_level: "reasoning",
+};
 
 /** What a refusal says a field must be, where callers already read words its schema does not give. */
 export const REFUSALS: Readonly<Record<string, string>> = {

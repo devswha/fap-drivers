@@ -1,8 +1,9 @@
 import type { Settings } from "../core/env.ts";
 import type { Json } from "../core/files.ts";
-import { Refusal, type Result } from "../core/result.ts";
+import { Refusal, type ErrorBody, type Result } from "../core/result.ts";
 import { execLink, type CallLimits } from "./exec.ts";
 import type { ExecClock } from "./gate.ts";
+import { withLastSeen } from "./last-seen.ts";
 import type { Delivered, Link, Subscribe } from "./link.ts";
 import { linkFailure, refusedStream, type LinkRoute } from "./outcome.ts";
 import { systemClock, type Clock } from "./pipe.ts";
@@ -17,7 +18,9 @@ import { lineLink } from "./stdio.ts";
 // does: the per-call route's calls under way, and its caller's pipe to the device, which that
 // caller's next call opens afresh. A call and a subscription also stop when their client is
 // closed (scope.ts); a subscription on the pipe takes only this link's close for its own, so one
-// whose pipe another link ended goes on as from a pipe that died (subscribe.ts).
+// whose pipe another link ended goes on as from a pipe that died (subscribe.ts). Every refusal of
+// a call, a hello or a subscription that never reached the device leaves here saying when that
+// device was last seen (last-seen.ts).
 
 const DONE: IteratorReturnResult<undefined> = { done: true, value: undefined };
 
@@ -69,7 +72,13 @@ export const selectedLink = (settings: Settings, device: string, options: ExecCl
     if (choice.route === "exec") return exec;
     return lineLink(settings, choice.line, () => closing !== undefined);
   };
-  const call = async (op: string, params: Json, limits?: CallLimits): Promise<Result<Json>> => {
+  const seen = (failure: ErrorBody) => withLastSeen(settings.stateDir, device, failure);
+  const told = async (error: unknown): Promise<never> => {
+    if (!(error instanceof Refusal)) throw error;
+    const body = await seen(error.body);
+    throw body === error.body ? error : new Refusal(body.code, body.message, body);
+  };
+  const sent = async (op: string, params: Json, limits?: CallLimits): Promise<Result<Json>> => {
     if (closing !== undefined) return { kind: "error", error: refused("link_closed").body };
     if (limits?.signal?.aborted === true) return { kind: "error", error: refused("aborted").body };
     const stops = scoped(settings, limits ?? {});
@@ -82,16 +91,32 @@ export const selectedLink = (settings: Settings, device: string, options: ExecCl
     }
     return link.call(op, params, stops);
   };
+  const subscribed = (params: Subscribe): AsyncIterableIterator<Delivered> =>
+    closing === undefined
+      ? deferred(chosen, scoped(settings, params), () => closing !== undefined)
+      : refusedStream(refused("link_closed"));
   return {
-    call,
-    hello: async () => {
-      if (closing !== undefined) throw refused("link_closed");
-      return (await chosen()).hello();
+    call: async (op, params, limits) => {
+      const reply = await sent(op, params, limits);
+      return reply.kind === "error" ? { kind: "error", error: await seen(reply.error) } : reply;
     },
-    subscribe: (params) =>
-      closing === undefined
-        ? deferred(chosen, scoped(settings, params), () => closing !== undefined)
-        : refusedStream(refused("link_closed")),
+    hello: async () => {
+      try {
+        if (closing !== undefined) throw refused("link_closed");
+        return await (await chosen()).hello();
+      } catch (error) {
+        return told(error);
+      }
+    },
+    subscribe: (params) => {
+      const under = subscribed(params);
+      const iterator: AsyncIterableIterator<Delivered> = {
+        next: () => under.next().catch(told),
+        return: async () => (await under.return?.()) ?? DONE,
+        [Symbol.asyncIterator]: () => iterator,
+      };
+      return iterator;
+    },
     close: () => {
       closing ??= (async () => {
         await exec.close();

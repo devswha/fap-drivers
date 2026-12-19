@@ -1,10 +1,11 @@
-import type { Driver, ThreadContext, Surface, Usable } from "../driver/contract.ts";
+import type { Driver, Probe, ThreadContext, Surface, Usable } from "../driver/contract.ts";
+import { hiddenValues } from "./mcp-servers.ts";
 import { kit } from "../driver/kit.ts";
 import { loadDrivers, loadPinned, type LoadedDriver, type Registry } from "../driver/registry.ts";
 import { findSurface, legacySurface, onSurface, surfacesOf } from "../driver/surfaces.ts";
 import { threadContext } from "./context.ts";
 import { checkPublication } from "./publication.ts";
-import { handedHost, harnessBinary, hostOf, type Settings } from "./env.ts";
+import { handedEnv, handedHost, harnessBinary, hostOf, type Settings } from "./env.ts";
 import { Refusal } from "./result.ts";
 import { threadPath, type ThreadRecord } from "./store.ts";
 
@@ -34,16 +35,22 @@ export const findDriver = async (
   );
 };
 
-/** The surface a thread runs on: the one recorded at create, else the driver's legacy one. */
+/**
+ * The surface a thread runs on: the one recorded at create, else the driver's legacy one, with the
+ * capabilities its probe granted at create when it probes.
+ */
 export const threadSurface = (record: ThreadRecord, driver: Driver): Surface => {
   const id = record.surface ?? legacySurface(driver);
   const found = findSurface(driver, id);
-  if (found !== undefined) return found;
+  if (found !== undefined) return withRecorded(record, found);
   throw new Refusal("driver_changed", `The ${record.harness} driver has no surface "${id}".`, {
     next_action: "Create a new thread.",
     details: { reason: "surface_missing", surface: id },
   });
 };
+
+const withRecorded = (record: ThreadRecord, surface: Surface): Surface =>
+  record.capabilities === undefined ? surface : { ...surface, capabilities: record.capabilities };
 
 export type OnSurface = { readonly driver: Driver; readonly surface: Surface };
 
@@ -58,8 +65,9 @@ export const pinnedSurface = async (
 ): Promise<OnSurface | { readonly reason: string }> => {
   const pinned = await loadPinned(record.driver, kit, builtin_dir);
   if (!("driver" in pinned)) return pinned;
-  const surface = findSurface(pinned.driver, record.surface ?? legacySurface(pinned.driver));
-  if (surface === undefined) return { reason: `no surface "${record.surface ?? ""}"` };
+  const found = findSurface(pinned.driver, record.surface ?? legacySurface(pinned.driver));
+  if (found === undefined) return { reason: `no surface "${record.surface ?? ""}"` };
+  const surface = withRecorded(record, found);
   return { driver: onSurface(pinned.driver, surface), surface };
 };
 
@@ -97,13 +105,17 @@ export const requireSharedEnv = async (settings: Settings, record: ThreadRecord)
   );
 };
 
-/** Whether a surface can run here now: its binary (the caller's `bins` entry first) and its check. */
-export type Probed = { readonly binary?: string; readonly usable: Usable };
+/**
+ * Whether a surface can run here now: its binary (the caller's `bins` entry first) and its check,
+ * and for a surface that asks its agent (Surface.probe), what it answered.
+ */
+export type Probed = { readonly binary?: string; readonly usable: Usable; readonly probe?: Probe };
 
 export const probeSurface = async (
   settings: Settings,
   driver: Driver,
   surface: Surface,
+  refresh = false,
 ): Promise<Probed> => {
   // A client given env never reaches a shared server: no hook of such a surface is even asked.
   if (surface.shared_server === true && settings.env_given) {
@@ -132,8 +144,18 @@ export const probeSurface = async (
     check === undefined
       ? { ok: true as const }
       : await check(host, binary, { env_given: settings.env_given });
-  return { binary, usable };
+  if (!usable.ok || surface.probe === undefined) return { binary, usable };
+  try {
+    return { binary, usable, probe: await surface.probe(host, binary, refresh) };
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return { binary, usable: { ok: false, reason: "probe_failed", next_action: error.message } };
+  }
 };
+
+/** The surface as its probe found it on this machine: its capabilities replaced by what it answered. */
+export const asProbed = (surface: Surface, probed: Probed): Surface =>
+  probed.probe === undefined ? surface : { ...surface, capabilities: probed.probe.capabilities };
 
 // A `listed` harness runs only the models it names; a `free` one takes any name. A name that is
 // no listed id is resolved as a case-insensitive fragment of one id or label.
@@ -177,6 +199,8 @@ export const hookContext = async (
   threadContext(threadPath(settings.stateDir, record.thread), record, {
     binary: harnessBinary(settings, driver, record.binary),
     env: handedHost(settings).env,
+    hide: hiddenValues(handedEnv(settings)),
+    handed: handedEnv(settings),
   });
 
 /**
@@ -196,7 +220,13 @@ export const modelSurface = async (settings: Settings, driver: Driver): Promise<
       reasons.push({ id: surface.id, reason: "models_unlisted" });
       continue;
     }
-    const { binary, usable } = await probeSurface(settings, driver, surface);
+    const probed = await probeSurface(settings, driver, surface);
+    const { binary, usable } = probed;
+    // A probing surface lists models only when its agent's answer granted them.
+    if (usable.ok && probed.probe !== undefined && probed.probe.capabilities.models !== "listed") {
+      reasons.push({ id: surface.id, reason: "models_unlisted" });
+      continue;
+    }
     if (usable.ok && binary !== undefined) return { driver: onSurface(driver, surface), binary };
     reasons.push({ id: surface.id, reason: usable.ok ? "not_located" : usable.reason });
   }

@@ -1,5 +1,5 @@
 import type { Conversation, TurnOutcome } from "../driver/contract.ts";
-import type { Narrator } from "./events.ts";
+import type { Narrator } from "./narrate.ts";
 import { now } from "./files.ts";
 import type { Lifetime } from "./lifetime.ts";
 import type { ThreadRecord } from "./store.ts";
@@ -49,6 +49,8 @@ export const resultOf = (job: TurnJob, outcome: Ended, narrator: Narrator): Turn
   ...structuredOf(job, outcome),
   ...(outcome.harness_status === undefined ? {} : { harness_status: outcome.harness_status }),
   ...(outcome.error === undefined ? {} : { error: outcome.error }),
+  ...(outcome.error_kind === undefined ? {} : { error_kind: outcome.error_kind }),
+  ...(outcome.next_action === undefined ? {} : { next_action: outcome.next_action }),
   ...(outcome.usage === undefined ? {} : { usage: outcome.usage }),
   ...(outcome.cost_usd === undefined ? {} : { cost_usd: outcome.cost_usd }),
   ...(outcome.duration_seconds === undefined ? {} : { duration_seconds: outcome.duration_seconds }),

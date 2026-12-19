@@ -42,6 +42,7 @@ export const makeRig = () => {
         [KIT_ENV.hold]: release,
         ...extra,
       },
+      hide: [],
     };
   };
 
@@ -61,7 +62,8 @@ export const makeRig = () => {
     }
     const turn: TurnIo = {
       emit: (event) => events.push(event),
-      recorded: () => Promise.resolve({ lines: [], stderr: "" }),
+      recorded: () => Promise.resolve({ lines: [], stderr: "", steps: [] }),
+      record: () => Promise.resolve(),
       session: () => undefined,
       spawn: (command) => {
         const child = spawnChild(command, {
@@ -76,6 +78,7 @@ export const makeRig = () => {
       interruptAnswered: () => Promise.resolve(),
       interruptTaken: () => undefined,
       steers: steers(),
+      controls: (async function* () {})(),
     };
     const offer = (id: string, text: string): void => {
       offers.push({

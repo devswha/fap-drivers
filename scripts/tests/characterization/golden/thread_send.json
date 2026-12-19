@@ -20,10 +20,12 @@
           "thread",
           "all_scope",
           "message",
+          "content",
           "delivery",
           "expected_turn_id",
           "summary",
-          "idempotency_key"
+          "idempotency_key",
+          "mcp_values"
         ]
       }
     }

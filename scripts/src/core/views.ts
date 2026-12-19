@@ -1,4 +1,5 @@
 import type { Level, Preset } from "../driver/capabilities.ts";
+import type { RequestsSetting } from "../driver/contract.ts";
 import type { CheckReceipt } from "./checks.ts";
 import { eventsFile } from "./events.ts";
 import type { Failures } from "./failures.ts";
@@ -26,6 +27,8 @@ export type TurnView = {
   readonly summary?: string;
   readonly response?: string;
   readonly error?: string;
+  readonly error_kind?: string;
+  readonly next_action?: string;
   readonly structured_output?: unknown;
   readonly structured_error?: string;
   readonly usage?: Usage;
@@ -49,6 +52,8 @@ export type ThreadView = {
   readonly model: string;
   readonly reasoning?: Level;
   readonly permission_preset: Preset;
+  /** Who answers the harness's requests, when not the preset at once. */
+  readonly requests?: RequestsSetting;
   readonly parent_thread?: string;
   /** Who created the thread; absent on threads created before origins were recorded. */
   readonly origin?: Origin;
@@ -72,6 +77,8 @@ export const turnView = (threadDir: string, state: TurnState): TurnView => {
     ...(request.summary === undefined ? {} : { summary: request.summary }),
     ...(result === undefined ? {} : { response: result.response }),
     ...(result?.error === undefined ? {} : { error: result.error }),
+    ...(result?.error_kind === undefined ? {} : { error_kind: result.error_kind }),
+    ...(result?.next_action === undefined ? {} : { next_action: result.next_action }),
     ...(result?.structured_output === undefined
       ? {}
       : { structured_output: result.structured_output }),
@@ -121,6 +128,7 @@ export const threadView = async (stateDir: string, record: ThreadRecord): Promis
     ...(record.alias === undefined ? {} : { alias: record.alias }),
     ...(record.surface === undefined ? {} : { surface: record.surface }),
     ...(record.reasoning === undefined ? {} : { reasoning: record.reasoning }),
+    ...(record.requests === undefined ? {} : { requests: record.requests }),
     ...(record.parent_thread === undefined ? {} : { parent_thread: record.parent_thread }),
     ...(record.origin === undefined ? {} : { origin: record.origin }),
     ...(session === undefined ? {} : { session_id: session.id }),

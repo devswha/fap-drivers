@@ -130,7 +130,9 @@ const outsideTurn = async (): Promise<() => { readonly interrupted: boolean }> =
   const file = sessionOf();
   const id = file.slice(file.lastIndexOf("fake-relay-") + 11, -5);
   rig.hold();
-  const sent = Bun.spawn([FAKE_OMO, "remote", "send", id, "outside", "--no-wait", "--json"], {
+  // omo takes a session only as it lives on its device.
+  const target = `${PROD}/${id}`;
+  const sent = Bun.spawn([FAKE_OMO, "remote", "send", target, "outside", "--no-wait", "--json"], {
     env: process.env,
     stdout: "ignore",
   });

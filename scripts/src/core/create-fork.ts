@@ -3,7 +3,8 @@ import type { Driver, SessionRef, Surface } from "../driver/contract.ts";
 import { surfacesOf } from "../driver/surfaces.ts";
 import type { CreateInput } from "./create-params.ts";
 import { hookContext, threadSurface } from "./drivers.ts";
-import { handedHost, type Settings } from "./env.ts";
+import { openingOf } from "./context.ts";
+import { handedEnv, handedHost, type Settings } from "./env.ts";
 import { hookOutcome } from "./handed.ts";
 import { checkSession } from "./publication.ts";
 import { Refusal } from "./result.ts";
@@ -55,11 +56,19 @@ export const forkInto = async (
   source: ThreadRecord,
   driver: Driver,
   surface: Surface,
+  made: ThreadRecord,
   call?: Call,
 ) => {
   const copy = surface.fork;
   if (copy === undefined) throw new TypeError(`surface ${surface.id} claims fork without one`);
-  const context = await hookContext(settings, source, driver);
+  // The copy is the new thread's session: it opens with the new thread's own servers, folders and
+  // prompt, and inherits none of the source's (a fork that wants them names them again).
+  const {
+    mcp: _servers,
+    system_prompt: _prompt,
+    ...from
+  } = await hookContext(settings, source, driver);
+  const context = { ...from, ...openingOf(made, handedEnv(settings)) };
   if (call) await markForking(settings.stateDir, call);
   // The reference is copied field by field inside the boundary: one that throws when read is the
   // hook's failure, never the caller's.
@@ -69,8 +78,13 @@ export const forkInto = async (
     (ref): SessionRef => {
       const id: unknown = ref.id;
       const file: unknown = ref.file;
+      const atLaunch: unknown = ref.fork;
       if (typeof id !== "string") throw new TypeError("a fork reference without an id");
-      return typeof file === "string" ? { id, file } : { id };
+      return {
+        id,
+        ...(typeof file === "string" ? { file } : {}),
+        ...(atLaunch === true ? { fork: true } : {}),
+      };
     },
   );
   if (!outcome.ok) {

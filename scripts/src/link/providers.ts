@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { signalGroup } from "../core/child.ts";
+import { endGroup, systemProcesses, type Processes } from "../core/child.ts";
 import { childEnv, type Settings } from "../core/env.ts";
 import { CorruptStateError, hasCode, isRecord, readJson } from "../core/files.ts";
 import { Refusal } from "../core/result.ts";
@@ -57,12 +57,12 @@ const headOf = async (chunks: AsyncIterable<Uint8Array>): Promise<string> => {
 
 /**
  * `argv` as a process whose stdin and stdout are the pipe; it leads its own process group, which
- * `signal` ends (a test hands in what the system answers).
+ * close ends. `processes` is what the system answers about that group (a test hands in its own).
  */
 export const processPipe = (
   settings: Settings,
   argv: readonly string[],
-  signal: typeof signalGroup = signalGroup,
+  processes: Processes = systemProcesses,
 ): Pipe => {
   const [program = "", ...args] = argv;
   const found = Bun.which(program, { PATH: settings.env["PATH"] ?? "" });
@@ -106,17 +106,9 @@ export const processPipe = (
         // The far end may still be answering; the whole group goes, the way a dropped
         // connection ends it, so nothing it started outlives the pipe. The group's id is this
         // child's until the child is reaped, so it is signalled only before then.
-        if (running()) {
-          try {
-            signal(child.pid, "SIGTERM");
-          } catch (error) {
-            // A far end that exited on its own (a skill without `link serve`, a reach that
-            // failed) is not reaped yet when its output ends, so its group holds only exited
-            // processes. macOS refuses to signal such a group (EPERM) where Linux takes it: the
-            // group is ending either way, and its leader's exit is awaited below.
-            if (!hasCode(error, "EPERM")) throw error;
-          }
-        }
+        // A far end that exited on its own (a skill without `link serve`, a reach that failed)
+        // may not be reaped yet when its output ends; endGroup says what that means for the signal.
+        if (running()) await endGroup(child.pid, "SIGTERM", processes);
       }
       await child.exited;
     },

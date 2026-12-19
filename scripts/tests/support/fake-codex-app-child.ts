@@ -20,6 +20,7 @@ export const context = (session?: string): ThreadContext => ({
   add_dirs: [],
   extra_args: [],
   env: {},
+  hide: [],
   ...(session === undefined ? {} : { session: { id: session } }),
 });
 
@@ -58,13 +59,15 @@ export const ioWith = (
   extra: Partial<TurnIo> = {},
 ): TurnIo => ({
   emit: () => undefined,
-  recorded: async () => ({ lines: [], stderr: "" }),
+  recorded: async () => ({ lines: [], stderr: "", steps: [] }),
+  record: async () => undefined,
   session: () => undefined,
   spawn: () => child.handle,
   interrupted: new AbortController().signal,
   interruptAnswered: () => Promise.resolve(),
   interruptTaken: () => undefined,
   steers: (async function* () {})(),
+  controls: (async function* () {})(),
   ...extra,
 });
 

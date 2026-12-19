@@ -30,6 +30,8 @@ const SWITCHES = [
   "FAKE_ECHO_HELPER",
 ];
 const KINDS = ["launch", "stdin", "spawned", "terminal"] as const;
+// The rig whose value each name holds now; a rig puts back only the names it still holds.
+const holders = new Map<string, symbol>();
 
 export type Mode = "print" | "rpc" | "rpc-queried";
 
@@ -47,6 +49,7 @@ export type FakeLine = {
   readonly text: string;
   /** On `launch` and `spawned` lines: the process start time, the evidence it is ours. */
   readonly started_at?: string;
+  readonly in_process: boolean;
 };
 
 export type ThreadSetup = {
@@ -85,6 +88,9 @@ const parseFake = (line: string): FakeLine | undefined => {
   return {
     pid,
     kind,
+    // A fake answering inside the process that loaded it (the omo SDK stand-in) is no process of
+    // its own: the pid it names is the runner's or the test's, ended as theirs.
+    in_process: json["in_process"] === true,
     argv: Array.isArray(argv) ? argv.filter((arg): arg is string => typeof arg === "string") : [],
     text: typeof json["text"] === "string" ? json["text"] : "",
     // An empty start is a start that could not be read: no evidence, as if none were recorded.
@@ -109,10 +115,20 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
   const retired = `${terminals}.retired`;
   mkdirSync(terminals);
   const hold = join(base, "go");
-  // Every name a test sets is put back by dispose, so no switch outlives its test.
-  const saved = new Map(SWITCHES.map((name) => [name, process.env[name]]));
+  // Every name a test sets is put back by dispose, so no switch outlives its test. The kit's own
+  // switches start unset, not as found: a rig whose test's hook timed out is never disposed in
+  // time, and its hold would keep this rig's fakes waiting on a release file nobody writes (#208).
+  // Only a value this rig set and that is still in place is put back: the late dispose of a timed
+  // out rig, which runs during a later test, must not reset that test's switches.
+  const saved = new Map<string, string | undefined>(SWITCHES.map((name) => [name, undefined]));
+  const self = Symbol(base);
+  for (const name of SWITCHES) {
+    delete process.env[name];
+    holders.delete(name);
+  }
   const set = (name: string, value: string): void => {
     if (!saved.has(name)) saved.set(name, process.env[name]);
+    holders.set(name, self);
     process.env[name] = value;
   };
   set(KIT_ENV.record, recordFile);
@@ -206,7 +222,7 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
           }
         });
         const processes = fake().flatMap((line) =>
-          line.kind === "stdin"
+          line.kind === "stdin" || line.in_process
             ? []
             : [
                 {
@@ -221,6 +237,8 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
         identified = true;
       } finally {
         for (const [name, value] of saved) {
+          if (holders.get(name) !== self) continue;
+          holders.delete(name);
           if (value === undefined) delete process.env[name];
           else process.env[name] = value;
         }

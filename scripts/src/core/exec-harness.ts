@@ -16,6 +16,15 @@ export const ENV_FD = 4;
 // a child to wait for that it did not start.
 const ANCHOR = `( trap "" INT TERM HUP QUIT; exec <&${ANCHOR_FD} ${ANCHOR_FD}<&-; read -r _ ) &`;
 
+/**
+ * With this first argument the anchor also ends its group once the pipe ends, which is when the
+ * runner closes it or dies, however it dies: a terminal the host started for an agent
+ * (wire/acp/terminal.ts) dies with the runner. The anchor runs with an empty environment, so
+ * nothing handed to the command (an exported shell function, a changed PATH) reaches it.
+ */
+export const END_GROUP_WITH_RUNNER = "--end-group-with-runner";
+const GUARD = `( trap "" INT TERM HUP QUIT; exec <&${ANCHOR_FD} ${ANCHOR_FD}<&-; read -r _; kill -KILL 0 ) &`;
+
 // What a shell answers for a command it cannot run, which callers of a harness already read.
 const CANNOT_RUN = 126;
 
@@ -41,11 +50,16 @@ const refuse = (file: string, problem: string): never => {
   return process.exit(CANNOT_RUN);
 };
 
-const become = async (cwd: string, file: string, argv: readonly string[]): Promise<never> => {
+const become = async (
+  cwd: string,
+  file: string,
+  argv: readonly string[],
+  anchorScript: string,
+): Promise<never> => {
   const env = parseEnv(readFileSync(ENV_FD, "utf8"));
   closeSync(ENV_FD);
   if (env === undefined) return refuse(file, "its environment did not arrive whole");
-  const anchor = Bun.spawn(["/bin/sh", "-c", ANCHOR], {
+  const anchor = Bun.spawn(["/bin/sh", "-c", anchorScript], {
     env: {},
     stdio: ["ignore", "ignore", "ignore", ANCHOR_FD],
   });
@@ -66,9 +80,13 @@ const become = async (cwd: string, file: string, argv: readonly string[]): Promi
 };
 
 if (import.meta.main) {
-  const [cwd, file, ...argv] = process.argv.slice(2);
+  const given = process.argv.slice(2);
+  const guarded = given[0] === END_GROUP_WITH_RUNNER;
+  const [cwd, file, ...argv] = guarded ? given.slice(1) : given;
   if (cwd === undefined || file === undefined) {
-    throw new TypeError("usage: exec-harness.ts <cwd> <file> <argv0> [argument...]");
+    throw new TypeError(
+      `usage: exec-harness.ts [${END_GROUP_WITH_RUNNER}] <cwd> <file> <argv0> [argument...]`,
+    );
   }
-  await become(cwd, file, argv);
+  await become(cwd, file, argv, guarded ? GUARD : ANCHOR);
 }

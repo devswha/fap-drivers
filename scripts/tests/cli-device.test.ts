@@ -146,12 +146,15 @@ test("harnesses and models take --device and answer for that machine", async () 
   expect(models).toMatchObject({ kind: "ok", harness: "far-listed", models: [{ id: "far-m1" }] });
 }, 60_000);
 
-test("a device no reach knows answers device_unavailable and exits 1", async () => {
+test("a device no reach knows answers not_found naming it and exits 1", async () => {
   const env = { ...reach.env, PATH: unknownHost(reach, "nowhere") };
 
   const { stderr, code } = await cli(["thread", "list", "--device", "nowhere"], "", env);
 
-  expect({ code, said: stderr.startsWith("error: device_unavailable: ") }).toEqual({
+  expect({
+    code,
+    said: stderr.startsWith("error: not_found: No machine is named nowhere."),
+  }).toEqual({
     code: 1,
     said: true,
   });

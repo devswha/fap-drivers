@@ -214,7 +214,7 @@ test("a device argument runs each tool on that machine: create, send, read, clos
   }
 }, 60_000);
 
-test("a device no reach knows is a tool error naming device_unavailable", async () => {
+test("a device no reach knows is a tool error naming not_found", async () => {
   const reach = makeReach(rig, "ssh");
   const env = { ...reach.env, PATH: unknownHost(reach, "nowhere") };
 
@@ -222,6 +222,8 @@ test("a device no reach knows is a tool error naming device_unavailable", async 
 
   expect(answered).toMatchObject({
     isError: true,
-    content: [{ type: "text", text: expect.stringMatching(/^device_unavailable: /) }],
+    content: [
+      { type: "text", text: expect.stringMatching(/^not_found: No machine is named nowhere\./) },
+    ],
   });
 });

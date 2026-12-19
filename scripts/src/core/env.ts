@@ -6,6 +6,7 @@ import { basename, delimiter, dirname, join, resolve } from "node:path";
 import type { Driver, Env, Host } from "../driver/contract.ts";
 import type { PipeProvider } from "../link/pipe.ts";
 import type { ClientScope } from "../link/scope.ts";
+import type { SteerClock } from "./receipts.ts";
 import { isSystemError } from "./files.ts";
 import { Refusal } from "./result.ts";
 
@@ -38,6 +39,13 @@ export type ConnectOptions = {
    * call of this client there.
    */
   readonly pipes?: readonly PipeProvider[];
+  /**
+   * Environment names this caller and every other machine it calls must hold the same values for:
+   * before a machine's first call, `lane_env_check` compares them there by salted hash (that
+   * machine must list them in its OMO_HARNESS_ENV_CHECK_NAMES), and a refusal answers every call
+   * on it. Off when absent; never checked against this machine.
+   */
+  readonly check_env?: readonly string[];
 };
 
 export type Settings = {
@@ -65,11 +73,20 @@ export type Settings = {
    * neither `env` nor `given`, and refused by name at admission (handed.ts), never echoed.
    */
   readonly not_strings: readonly string[];
+  /**
+   * The secrets of a thread's MCP servers for this call, under the names thread_create minted
+   * (core/mcp-servers.ts): handed over like `given`, and never a name a caller may hand itself.
+   */
+  readonly mcp_handed?: Readonly<Record<string, string>>;
   readonly tools?: ThreadTools;
   /** The pipes the caller passed to connect(), fixed at connect (link/select.ts asks them). */
   readonly pipes?: readonly PipeProvider[];
+  /** connect({ check_env }), fixed at connect. */
+  readonly checkEnv?: readonly string[];
   /** The client connect() made with these settings: what its close() stops (link/scope.ts). */
   readonly client?: ClientScope;
+  /** The clock a steer's deadline is read from; the system clock unless a test moves its own. */
+  readonly steerClock?: SteerClock;
 };
 
 /** Settings of a client connected with the caller's thread tools. */
@@ -148,6 +165,9 @@ export const resolveSettings = (options: ConnectOptions = {}): Settings => {
     not_strings: notStrings(options.env, options.handed_env).sort(),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.pipes === undefined ? {} : { pipes: [...options.pipes] }),
+    ...(options.check_env === undefined || options.check_env.length === 0
+      ? {}
+      : { checkEnv: [...options.check_env] }),
   };
 };
 
@@ -196,10 +216,12 @@ export const reservedNames = (settings: Settings): string[] =>
  * names that describe this machine. A child on another machine gets these on top of that machine's
  * environment, and a runner keeps their hashes so a later call can tell whether it has them.
  */
-export const handedEnv = (settings: Settings): Record<string, string> =>
-  Object.fromEntries(
+export const handedEnv = (settings: Settings): Record<string, string> => ({
+  ...Object.fromEntries(
     Object.entries(settings.given).filter(([key]) => !describesMachine(key) && !isReserved(key)),
-  );
+  ),
+  ...settings.mcp_handed,
+});
 
 /** The names `handedEnv` hands over, sorted. */
 export const handedNames = (settings: Settings): string[] =>

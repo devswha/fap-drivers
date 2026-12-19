@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { loadPointers } from "../src/device/pointers.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
-import { FAKE_OMO, omoClient, sessionText, standInOmo } from "./support/omo-stand-in.ts";
+import { omoClient, sessionText, standInCall, standInOmo } from "./support/omo-stand-in.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { toolsWith } from "./support/thread-tools.ts";
@@ -23,22 +23,12 @@ beforeEach(() => {
 
 afterEach(() => rig.dispose());
 
-const wrapper = (body: string): string => {
-  const bin = join(rig.base, "relay");
-  writeFileSync(bin, `#!/bin/sh\nset -e\n${body}\nexec "${FAKE_OMO}" "$@"\n`);
-  chmodSync(bin, 0o755);
-  return bin;
-};
-
 test("a named interrupt cannot stop the relay turn that replaced its target", async () => {
   rig.hold();
   const replaced = join(rig.base, "replaced");
-  const bin = wrapper(`if [ "$1 $2" = "remote sessions" ] && [ ! -e "${replaced}" ]; then
-    for file in "${rig.base}"/fake-relay-*.json; do id=\${file##*/fake-relay-}; id=\${id%.json}; done
-    "${FAKE_OMO}" remote interrupt "$id" --json >/dev/null
-    "${FAKE_OMO}" remote send "$id" replacement --no-wait --json >/dev/null
-    touch "${replaced}"
-  fi`);
+  const bin = standInOmo(rig, "unused", false, { code: 1 });
+  // At the first listing, before the runner sees it, the session's turn is replaced from elsewhere.
+  standInCall(rig, { call: "list", ran: true, replace: { text: "replacement", done: replaced } });
   const c = omoClient(rig, bin);
   const { thread } = ok(
     await c.device(device).thread_create({ harness: "omo", prompt: "first" }),
@@ -126,16 +116,17 @@ test("a missing launcher after publication cannot be a safe refusal", async () =
 
 test("a model selected on the receiver without a reply is unknown", async () => {
   const selected = join(rig.base, "selected");
-  const c = omoClient(
-    rig,
-    wrapper(`if [ "$1 $2" = "remote model" ]; then echo "$4" >> "${selected}"; exit 255; fi`),
-  );
+  const c = omoClient(rig, standInOmo(rig, "unused", false, { code: 1 }));
+  // omo selects the model, and its answer is lost.
+  standInCall(rig, { call: "set_model", ran: false, record: selected });
   const { thread } = ok(
     await c.device(device).thread_create({ harness: "omo", prompt: "first" }),
   ).thread;
   await quiet(c, thread);
   const changed = await c.thread_set_model({ thread, model: "test/second" });
-  expect(readFileSync(selected, "utf8")).toBe("test/second\n");
+  expect(JSON.parse(readFileSync(selected, "utf8"))).toMatchObject({
+    args: { model: "test/second" },
+  });
   expect(changed).toMatchObject(unknown);
 });
 

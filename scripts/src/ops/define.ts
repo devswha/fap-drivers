@@ -1,8 +1,10 @@
 import type { Op as SurfaceOp } from "../../vendor/surface/index.ts";
+import { accessCovers, accessDenied, readCeilings } from "../core/access.ts";
 import type { Settings } from "../core/env.ts";
 import type { Json } from "../core/files.ts";
 import { admitAsync } from "../core/handed.ts";
-import { settle, type Result } from "../core/result.ts";
+import { withoutSecrets } from "../core/mcp-servers.ts";
+import { Refusal, settle, type Result } from "../core/result.ts";
 import type { runtime } from "../device/client.ts";
 import type { FleetParams } from "../device/fleet.ts";
 import type { Op as Mutation } from "../device/omo-outcome.ts";
@@ -32,6 +34,11 @@ type Spec<N extends string, I extends object, X extends boolean> = Pick<
   readonly internal: X;
   /** Only for a call that refuses more than its schema says; any other is read by `parseInput`. */
   readonly parse?: (json: Json) => Parsed<I>;
+  /**
+   * The field whose MCP secrets are taken out of the arguments before anything reads them, and
+   * handed over instead (core/mcp-servers.ts): admission, parsing and every write see names only.
+   */
+  readonly secrets?: "mcp_servers" | "mcp_values";
 };
 
 export type Op<
@@ -46,6 +53,8 @@ export type Op<
 
 // Admission inspects the original arguments. Addressed calls also parse under their selection
 // lease, so give the dispatch boundary the parser rather than running it before admission.
+// Every face (the SDK, the command line, the MCP server, a link's far end) reaches an op through
+// this invoke, so the host's access ceiling (core/access.ts) is checked here and nowhere else.
 export function operation<
   const N extends string,
   I extends object,
@@ -59,7 +68,23 @@ export function operation<
   return {
     ...spec,
     parse: read,
-    invoke: (ctx, json) => dispatch(ctx, () => read(json), json),
+    invoke: async (ctx, json) => {
+      const ceilings = await readCeilings(ctx.settings);
+      if (!accessCovers(ceilings.access, spec.access)) {
+        return { kind: "error", error: accessDenied(ceilings, spec.name, spec.access).body };
+      }
+      const secrets = spec.secrets;
+      if (secrets === undefined) return dispatch(ctx, () => read(json), json);
+      let held: ReturnType<typeof withoutSecrets>;
+      try {
+        held = withoutSecrets(secrets, json);
+      } catch (error) {
+        if (error instanceof Refusal) return { kind: "error", error: error.body };
+        throw error;
+      }
+      const settings = { ...ctx.settings, mcp_handed: held.handed };
+      return dispatch({ ...ctx, settings }, () => read(held.json), held.json);
+    },
   };
 }
 

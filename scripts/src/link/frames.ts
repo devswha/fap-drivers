@@ -1,5 +1,6 @@
 import { isRecord, type Json } from "../core/files.ts";
 import { ERROR_CODES, type ErrorBody } from "../core/result.ts";
+import { VOCABULARIES, type Vocabulary } from "../core/vocabulary.ts";
 
 // The pipe route's frames: one JSON-RPC 2.0 object per line. The caller sends four requests
 // (hello, call, subscribe, close) and two notifications (credit, cancel); the host answers each
@@ -23,6 +24,7 @@ export type SubscribeParams = {
   readonly from_turn?: string;
   readonly replay?: boolean;
   readonly until_idle?: boolean;
+  readonly vocabulary?: Vocabulary;
   readonly all_scope?: boolean;
   readonly selector?: Selector;
 };
@@ -132,10 +134,20 @@ const callParams = (json: Json): CallParams | undefined => {
 };
 
 const subscribeParams = (json: Json): SubscribeParams | undefined => {
-  const { thread, from_seq, from_turn, replay, until_idle, all_scope, selector } = json;
+  const { thread, from_seq, from_turn, replay, until_idle, vocabulary, all_scope, selector } = json;
   const seq = from_seq === undefined ? undefined : position(from_seq);
   const chosen = selector === undefined ? undefined : selectorOf(selector);
-  const keys = ["thread", "from_seq", "from_turn", "replay", "until_idle", "all_scope", "selector"];
+  const asked = VOCABULARIES.find((known) => known === vocabulary);
+  const keys = [
+    "thread",
+    "from_seq",
+    "from_turn",
+    "replay",
+    "until_idle",
+    "vocabulary",
+    "all_scope",
+    "selector",
+  ];
   if (
     !only(json, keys) ||
     typeof thread !== "string" ||
@@ -144,6 +156,7 @@ const subscribeParams = (json: Json): SubscribeParams | undefined => {
     (from_turn !== undefined && typeof from_turn !== "string") ||
     !flag(replay) ||
     !flag(until_idle) ||
+    (vocabulary !== undefined && asked === undefined) ||
     !flag(all_scope) ||
     (selector !== undefined && chosen === undefined)
   )
@@ -154,6 +167,7 @@ const subscribeParams = (json: Json): SubscribeParams | undefined => {
     ...(typeof from_turn === "string" ? { from_turn } : {}),
     ...(typeof replay === "boolean" ? { replay } : {}),
     ...(typeof until_idle === "boolean" ? { until_idle } : {}),
+    ...(asked === undefined ? {} : { vocabulary: asked }),
     ...(typeof all_scope === "boolean" ? { all_scope } : {}),
     ...(chosen === undefined ? {} : { selector: chosen }),
   };

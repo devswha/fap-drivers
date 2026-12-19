@@ -14,7 +14,7 @@ import { ackOf, outcomeOf, promptAck, reduce, steerAck, type Fap } from "./fap-f
 import { FAP_VERSION, type FapSpec } from "./fap-spec.ts";
 import type { Frame, RpcSpec } from "./specs.ts";
 
-const which = (host: Host, program: string): string | undefined =>
+export const which = (host: Host, program: string): string | undefined =>
   program.includes("/") ? (Bun.file(program).size > 0 ? program : undefined) : host.which(program);
 
 /** The herdr-core bridge (bridges/hc-terminal.ts) that speaks FAP for an agent in a terminal. */
@@ -37,11 +37,24 @@ const INTERPRETER = /^(?:bun|node|deno|python[\d.]*|ruby|perl|sh|bash|zsh)$/;
 
 // Which word of the command is the agent: its script when an interpreter runs a path
 // (`bun ./agent.ts`, `python3 /opt/agent.py`), else the first word.
-const agentAt = (command: readonly string[]): number => {
+export const agentAt = (command: readonly string[]): number => {
   const [first = "", script = ""] = command;
   return INTERPRETER.test(basename(first)) && script.includes("/") && !script.startsWith("-")
     ? 1
     : 0;
+};
+
+type Launch = { readonly program?: string; readonly argv: string[] };
+
+/** How a spec's command runs as the thread's binary: the agent itself, or its interpreter. */
+export const launchOf = (
+  command: readonly string[],
+  thread: Pick<ThreadContext, "binary" | "env">,
+): Launch => {
+  const at = agentAt(command);
+  const [first = "", ...rest] = command.with(at, thread.binary);
+  if (at === 0) return { argv: rest };
+  return { program: Bun.which(first, { PATH: thread.env["PATH"] ?? "" }) ?? first, argv: rest };
 };
 
 const capabilitiesOf = (spec: FapSpec): Capabilities => ({
@@ -82,14 +95,10 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
       return host.which("hc") === undefined || host.which("bun") === undefined ? undefined : agent;
     },
   } as const;
-  const launch = (
-    thread: ThreadContext,
-  ): { readonly program?: string; readonly argv: string[] } => {
+  const launch = (thread: ThreadContext): Launch => {
+    if (spec.wire !== "terminal") return launchOf(spec.command, thread);
     const [first = "", ...rest] = spec.command.with(at, thread.binary);
-    if (spec.wire === "terminal")
-      return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
-    if (interpreter === undefined) return { argv: rest };
-    return { program: Bun.which(first, { PATH: thread.env["PATH"] ?? "" }) ?? first, argv: rest };
+    return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
   };
   const rpc: RpcSpec<Fap> = {
     ...identity,

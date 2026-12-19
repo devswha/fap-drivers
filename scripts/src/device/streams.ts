@@ -30,12 +30,30 @@ const subscribeOn = (
  * A device thread's events, read from `cli.ts events` running on that device through the reach.
  * The reach ends when the iteration ends or `signal` aborts, whichever comes first.
  */
+// A host that predates a vocabulary would answer today's stream for it without a word (its
+// command line ignores a flag it does not know), so the vocabulary is checked against its hello.
+const requireVocabulary = async (settings: Settings, route: Route, options: FollowOptions) => {
+  if (options.vocabulary === undefined || options.vocabulary === 1) return;
+  const hello = await linkTo(settings, route.device).hello();
+  const served = "legacy" in hello ? [] : (hello.vocabularies ?? []);
+  if (served.includes(options.vocabulary)) return;
+  throw new Refusal(
+    "unsupported",
+    `The skill on ${route.device} does not serve event vocabulary ${options.vocabulary}.`,
+    {
+      next_action: "Update the skill on both machines with device(name).install().",
+      details: { device: route.device, reason: "vocabulary_unsupported" },
+    },
+  );
+};
+
 export async function* deviceEvents(
   settings: Settings,
   route: Route,
   options: FollowOptions,
   signal?: AbortSignal,
 ): AsyncGenerator<ThreadEvent> {
+  await requireVocabulary(settings, route, options);
   let next = options;
   for (;;) {
     const before =

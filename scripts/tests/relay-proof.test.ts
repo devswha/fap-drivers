@@ -118,7 +118,8 @@ test("a session-only CLI refuses a named interrupt without invoking the interrup
     expect(await client.thread_interrupt({ thread: `${ID}/${U}`, turn_id: "t0001" })).toMatchObject(
       { kind: "error", error: { code: "unsupported", details: { reason: "session_only" } } },
     );
-    expect(await Bun.file(log).exists()).toBe(false);
+    const verbs = (await Bun.file(log).exists()) ? await Bun.file(log).text() : "";
+    expect(verbs).not.toContain("interrupt");
   } finally {
     rig.dispose();
   }

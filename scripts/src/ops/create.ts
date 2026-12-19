@@ -1,6 +1,10 @@
 import { checkList } from "../core/check-spec.ts";
+import { parseContent, promptOf } from "../core/content.ts";
 import type { Json } from "../core/files.ts";
+import { serversOf } from "../core/mcp-servers.ts";
 import { parseOrigin } from "../core/origin.ts";
+import { threadPrompt } from "../core/system-prompt.ts";
+import { REQUESTS_TAKES, requestsSetting } from "../core/request-setting.ts";
 import { Refusal } from "../core/result.ts";
 import { selecting } from "../core/writers.ts";
 import { normalWrite } from "../core/writes.ts";
@@ -17,8 +21,18 @@ const createParams = (json: Json) => {
       details: { unknown: ["device"], accepted: accepted(inputs.thread_create) },
     });
   }
-  const { writes, ...params } = parseInput(inputs.thread_create, json);
+  const { writes, ...given } = parseInput(inputs.thread_create, json);
+  // The servers arrive with their secrets already taken out (ops/define.ts): names, not strings.
+  serversOf(given);
+  if (given.system_prompt !== undefined) threadPrompt(given.system_prompt);
+  const params =
+    given.content === undefined ? given : { ...given, content: parseContent(given.content) };
+  promptOf("prompt", params.prompt, params.content);
   if (params.checks !== undefined) checkList(params.checks);
+  if (params.requests !== undefined && requestsSetting(params.requests) === undefined)
+    throw new Refusal("invalid_arguments", `requests must be ${REQUESTS_TAKES}.`, {
+      details: { field: "requests" },
+    });
   const parsed =
     params.origin === undefined ? params : { ...params, origin: parseOrigin(params.origin) };
   return writes === undefined || writes.length === 0
@@ -49,6 +63,7 @@ export const createOp = () =>
       mutation: "create",
       carries: "both",
       internal: false,
+      secrets: "mcp_servers",
     },
     ({ settings, name, runtime }, params) =>
       selecting(

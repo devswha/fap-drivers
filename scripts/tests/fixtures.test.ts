@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { PRIVATE } from "./support/private.ts";
 
 const ROOT = join(import.meta.dir, "fixtures");
 const WIRE = join(ROOT, "wire");
@@ -26,19 +27,6 @@ const frames = async (name: string): Promise<Json[]> =>
     .filter(isRecord);
 
 const document = async (name: string): Promise<unknown> => JSON.parse(await text(join(WIRE, name)));
-
-// Recorded wire is committed, so nothing that names a person, a machine, a gateway or the folder
-// a recording was made in may survive in it.
-const PRIVATE = [
-  /\/Users\//,
-  /\/home\/(?!user\b)/,
-  /\/var\/folders/,
-  /var-folders/,
-  /tmp\.[A-Za-z0-9]{8}/,
-  /[\w.+-]+@(?!example\.com)[\w-]+\.(com|ai|dev|io)\b/,
-  /mengmota|newyork|seoul/i,
-  /\bsk-[A-Za-z0-9]{12,}/,
-];
 
 test("every recorded line of a .ndjson fixture is one JSON object", async () => {
   for (const name of names(WIRE, ".ndjson")) {

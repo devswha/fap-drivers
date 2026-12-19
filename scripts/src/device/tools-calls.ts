@@ -4,7 +4,9 @@ import { deviceLease } from "./caller-writers.ts";
 import { asNumber, asText, asTexts, isRecord, now, type Json } from "../core/files.ts";
 import type { ReadParams } from "../core/reading.ts";
 import { cached, cachedRefusal, Refusal } from "../core/result.ts";
-import { checkMessage, type SendParams } from "../core/send.ts";
+import { requireContent, requiredPrompt } from "../core/content.ts";
+import type { SendParams } from "../core/send.ts";
+import { driver as omoDriver } from "../drivers/omo.ts";
 import type { CloseParams, InterruptParams } from "../core/stop.ts";
 import { retirePointer } from "./pointer-claims.ts";
 import { refreshPointer, type ToolsPointer } from "./pointers.ts";
@@ -66,12 +68,22 @@ export const callPointer = async (
 export const toolWarning = (answer: Json) =>
   typeof answer["warning"] === "string" ? { warning: answer["warning"] } : {};
 
+/**
+ * The text omo's thread tools are sent: they take text, so a block omo does not take is refused,
+ * and the rest is its text. Read before the call is made, so the refusal says nothing was sent.
+ */
+export const toolsMessage = (params: SendParams): string => {
+  const prompt = requiredPrompt(params.message, params.content);
+  requireContent(omoDriver(), prompt);
+  return prompt.message;
+};
+
 export const sendWithTools = async (
   settings: Settings,
   route: ToolsRoute,
   params: SendParams,
+  message: string,
 ): Promise<ToolsReceipt> => {
-  const message = checkMessage(params.message);
   // The thread tools take no environment, so what the caller handed over could not reach it.
   refuseHandedToTools(settings);
   const answer = await callPointer(settings, route, "thread_send", {

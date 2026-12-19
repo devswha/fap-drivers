@@ -1,55 +1,72 @@
 import { basename } from "node:path";
-import type { Capabilities, Preset } from "../driver/capabilities.ts";
-import type { Conversation, Driver, DriverKit, Env, ThreadContext } from "../driver/contract.ts";
-import {
-  acpOutcome,
-  call,
-  declinePermission,
-  isReplyTo,
-  reduceAcp,
-  request,
-  settledAcp,
-  type AcpTurn,
-} from "../driver/acp-frames.ts";
-import { contextFirst } from "../driver/context-first.ts";
-import type { Ask } from "../driver/specs.ts";
-import { asText } from "../core/files.ts";
-import { assertNever } from "../core/result.ts";
+import { acpDriver } from "../driver/acp.ts";
+import type { Capabilities } from "../driver/capabilities.ts";
+import type {
+  Conversation,
+  Driver,
+  DriverKit,
+  Env,
+  Surface,
+  ThreadContext,
+  TurnOutcome,
+} from "../driver/contract.ts";
+import type { FapSpec } from "../driver/fap-spec.ts";
 import { models } from "./agy.ts";
 
-// agy's Agent Client Protocol server, `agy acp`: one process per runner, a structured event for
-// every message chunk, thought and tool step, and the turn's usage in the prompt's reply. The ACP
-// session id is agy's conversation id, so `agy --conversation <session_id>` opens the same
-// conversation in agy's own TUI. Each of the two writes the whole conversation when it saves, so
-// a turn never starts while such a TUI is open: the one that saved last would drop the other's turns.
+// agy's Agent Client Protocol server, `agy acp`, on the generic ACP wire (wire/acp/): its spec
+// below is all that differs from any other ACP agent. The ACP session id is agy's conversation
+// id, so `agy --conversation <session_id>` opens the same conversation in agy's own TUI. Each of
+// the two writes the whole conversation when it saves, so a turn never starts while such a TUI is
+// open: the one that saved last would drop the other's turns.
 
-const capabilities: Capabilities = {
-  steer: false,
-  resume: true,
-  fork: false,
-  structured_output: "prompted",
+// `full-access` is a launch flag; the others are agy's session modes. agy lists its models
+// itself (agy.ts) and is handed the index handover, as it was before it ran on the generic wire.
+export const AGY_SPEC: FapSpec = {
+  fap: 1,
+  id: "agy-acp",
+  label: "Antigravity CLI over ACP (agy acp)",
+  wire: "acp",
+  command: ["agy", "acp"],
+  default_model: "gemini-4-neon-high",
   usage: "tokens",
-  presets: ["full-access", "auto", "accept-edits", "read-only"],
-  reasoning: ["low", "medium", "high", "xhigh"],
-  handover: "index",
-  models: "listed",
-  placement: "local",
+  acp: {
+    versions: [1],
+    presets: {
+      "full-access": { args: ["--dangerously-skip-permissions"] },
+      auto: { mode: "auto" },
+      "accept-edits": { mode: "accept-edits" },
+      "read-only": { mode: "plan" },
+    },
+    reasoning: ["low", "medium", "high", "xhigh"],
+  },
 };
 
-// `full-access` is a launch flag; the others are agy's session modes.
-const modeOf = (preset: Preset): string | undefined => {
-  switch (preset) {
-    case "full-access":
-      return undefined;
-    case "auto":
-      return "auto";
-    case "accept-edits":
-      return "accept-edits";
-    case "read-only":
-      return "plan";
-    default:
-      return assertNever(preset);
-  }
+// agy 1.5.18 advertises neither `_session/steering` nor a session fork: it never steers or forks,
+// whatever the wire's ceiling says.
+const agyFacts = (capabilities: Capabilities): Capabilities => ({
+  ...capabilities,
+  steer: false,
+  fork: false,
+  handover: "index",
+  models: "listed",
+});
+
+// agy reports a failure of its model backend (a refused request, an exhausted quota) not as an
+// error but as one message chunk of its own, `\n⚠ <message>\n`, then ends the prompt `end_turn`.
+// Such a notice closing the turn is the backend's failure, and the turn ends `error` with the
+// message; one the agent goes on past is part of its answer.
+const NOTICE = /\n\u26a0 ([^\n]+)\n$/u;
+
+export const backendFailure = (outcome: TurnOutcome): TurnOutcome => {
+  if (outcome.status !== "success" || outcome.harness_status !== "end_turn") return outcome;
+  const found = NOTICE.exec(outcome.response);
+  if (found === null || found[1] === undefined) return outcome;
+  return {
+    ...outcome,
+    status: "error",
+    response: outcome.response.slice(0, found.index),
+    error: found[1],
+  };
 };
 
 const RESUME_FLAGS = new Set(["--conversation", "--resume", "-r"]);
@@ -128,79 +145,41 @@ const singleHolder =
           io.emit({ type: "notice", text: `${late}; this turn may be missing from it` });
           await conversation.close();
         }
-        return outcome;
+        return backendFailure(outcome);
       },
     };
   };
 
-const openSession = async (ask: Ask, thread: ThreadContext): Promise<string> => {
-  const where = { cwd: thread.cwd, mcpServers: [] };
-  const sessionId = thread.session?.id;
-  if (sessionId === undefined) {
-    const made = await call(ask, "session/new", where);
-    const id = asText(made["sessionId"]);
-    if (id === undefined) throw new Error("session/new answered no sessionId");
-    return id;
-  }
-  await call(ask, "session/resume", { sessionId, ...where });
-  return sessionId;
-};
-
-const configure = async (ask: Ask, sessionId: string, thread: ThreadContext): Promise<void> => {
-  await call(ask, "session/set_model", { sessionId, modelId: thread.model });
-  if (thread.reasoning !== undefined) {
-    const value = thread.reasoning;
-    await call(ask, "session/set_config_option", { sessionId, configId: "thought_level", value });
-  }
-  const modeId = modeOf(thread.preset);
-  if (modeId !== undefined) await call(ask, "session/set_mode", { sessionId, modeId });
+// Each surface of the generic driver, with agy's own facts, its model list and the TUI check.
+const agySurface = (surface: Surface): Surface => {
+  // agy forks no session, so its surfaces carry no fork.
+  const { probe, fork: _fork, ...rest } = surface;
+  return {
+    ...rest,
+    capabilities: agyFacts(surface.capabilities),
+    models,
+    ...(probe === undefined
+      ? {}
+      : {
+          probe: async (...args: Parameters<typeof probe>) => {
+            const probed = await probe(...args);
+            return { ...probed, capabilities: agyFacts(probed.capabilities) };
+          },
+        }),
+    open: singleHolder(surface.open),
+  };
 };
 
 export const driver = (kit: DriverKit): Driver => {
-  const rpc = kit.rpcDriver<AcpTurn>({
-    id: "agy-acp",
-    contract_version: 1,
-    label: "Antigravity CLI over ACP (agy acp)",
-    capabilities,
-    default_model: "gemini-4-neon-high",
-    locate: (host) => host.which("agy"),
+  const generic = acpDriver(AGY_SPEC, kit);
+  const surfaces = (generic.surfaces ?? []).map(agySurface);
+  const [first] = surfaces;
+  if (first === undefined) throw new TypeError("agy-acp has no surface");
+  return {
+    ...generic,
+    capabilities: agyFacts(generic.capabilities),
     models,
-    command: (thread) => ({
-      argv: [
-        "acp",
-        ...(thread.preset === "full-access" ? ["--dangerously-skip-permissions"] : []),
-        ...thread.add_dirs.flatMap((dir) => ["--add-dir", dir]),
-        ...thread.extra_args,
-      ],
-      env: {},
-    }),
-    // agy says nothing until asked; its reply to `initialize` is the ready signal.
-    ready: (id) => ({
-      probe: request(id, "initialize", { protocolVersion: 1, clientCapabilities: {} }),
-      read: (frame) => isReplyTo(frame, id),
-    }),
-    opened: async (ask, thread) => {
-      const id = await openSession(ask, thread);
-      await configure(ask, id, thread);
-      return { id };
-    },
-    init: (_turn, id) => ({ id, text: "" }),
-    prompt: (turn, id, ref) => ({
-      send: request(id, "session/prompt", {
-        sessionId: ref?.id,
-        prompt: [{ type: "text", text: turn.message }],
-      }),
-    }),
-    abort: (_id, ref) => ({
-      jsonrpc: "2.0",
-      method: "session/cancel",
-      params: { sessionId: ref?.id },
-    }),
-    answer: declinePermission,
-    reduce: reduceAcp,
-    session: () => undefined,
-    settled: (state, frame) => settledAcp(state) || isReplyTo(frame, state.id),
-    finish: async (state) => acpOutcome(state),
-  });
-  return { ...rpc, open: contextFirst(singleHolder(rpc.open)) };
+    open: first.open,
+    surfaces,
+  };
 };

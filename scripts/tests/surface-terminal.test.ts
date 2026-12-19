@@ -52,6 +52,7 @@ const context: ThreadContext = {
   add_dirs: [],
   extra_args: [],
   env: {},
+  hide: [],
 };
 
 // What the terminal surface would start, read from the spawn it asks for and answered by an
@@ -61,7 +62,8 @@ const launched = async (driver: typeof claude): Promise<readonly string[]> => {
   let argv: readonly string[] = [];
   const io: TurnIo = {
     emit: () => undefined,
-    recorded: () => Promise.resolve({ lines: [], stderr: "" }),
+    recorded: () => Promise.resolve({ lines: [], stderr: "", steps: [] }),
+    record: () => Promise.resolve(),
     session: () => undefined,
     spawn: (command) => {
       argv = command.argv;
@@ -77,6 +79,7 @@ const launched = async (driver: typeof claude): Promise<readonly string[]> => {
     interruptAnswered: () => Promise.resolve(),
     interruptTaken: () => undefined,
     steers: (async function* () {})(),
+    controls: (async function* () {})(),
   };
   await terminal?.open(context).run({ turn_id: "t0001", message: "hi", model: "m" }, io);
   return argv;

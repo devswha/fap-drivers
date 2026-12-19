@@ -1,10 +1,12 @@
+import { followed, type Prompt } from "./content.ts";
 import { schemaMismatch } from "./schema-check.ts";
 
 const ASK =
   "Answer with one JSON value that satisfies this schema, in a fenced json block at the end of your reply:";
 
-export const withSchema = (message: string, schema: unknown): string =>
-  `${message}\n\n${ASK}\n${JSON.stringify(schema, null, 2)}`;
+/** The prompt followed by the request for an answer the schema satisfies, as text and as a block. */
+export const withSchema = (prompt: Prompt, schema: unknown): Prompt =>
+  followed(prompt, `${ASK}\n${JSON.stringify(schema, null, 2)}`);
 
 export type Parsed =
   | { readonly kind: "value"; readonly value: unknown }

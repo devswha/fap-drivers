@@ -165,6 +165,9 @@ for (const repeating of [false, true]) {
 
     expect(outcome).toContain("t0001 has no result");
     expect(outcome).toContain("for 1000 ms");
+    // The failure names what held the thread: its runner, stopped but alive, inside the turn.
+    expect(outcome).toContain(`runner pid ${runner} (running), turn t0001`);
+    expect(outcome).toContain("t0001 claimed");
   });
 }
 

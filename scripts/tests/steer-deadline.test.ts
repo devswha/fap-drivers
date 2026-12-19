@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
-import { steerAnswer, steerDeadline, type SteerClock } from "../src/core/send.ts";
+import { steerAnswer, steerDeadline } from "../src/core/send.ts";
 import { openSteer, publishSettlement, settleSteer } from "../src/core/steers.ts";
 import { readRecord } from "../src/core/store.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
+import { movedClock } from "./support/steer-clock.ts";
 
 // A steer has one 10 s deadline, taken before it is published; on a clock this test moves, its
 // receipt is waited for only for what is left: all of it at once, 1 ms just before, none at it.
@@ -48,29 +47,6 @@ test("a receipt that arrives just before the deadline settles the steer", async 
 
   expect([before, at]).toEqual([true, false]);
 });
-
-// A clock this test moves, whose waits end when the file appears or when the test moves past them.
-const movedClock = () => {
-  let now = 0;
-  const timers: { readonly at: number; readonly end: () => void }[] = [];
-  const clock: SteerClock = {
-    now: () => now,
-    waitFor: (path, ms) =>
-      new Promise<boolean>((resolve) => {
-        if (ms <= 0) return resolve(existsSync(path));
-        timers.push({ at: now + ms, end: () => resolve(existsSync(path)) });
-        void waitForFile(path, 60_000).then((found) => found && resolve(true));
-      }),
-  };
-  const move = (to: number): void => {
-    now = to;
-    for (const timer of timers.splice(0)) {
-      if (timer.at <= now) timer.end();
-      else timers.push(timer);
-    }
-  };
-  return { clock, move };
-};
 
 const steerOn = async () => {
   const rig = makeRig();

@@ -1,3 +1,4 @@
+import type { Control } from "../../src/core/controls.ts";
 import { isRecord } from "../../src/core/files.ts";
 import type { ChildExit, ChildHandle, HarnessEvent, TurnIo } from "../../src/driver/contract.ts";
 import type { Clock } from "../../src/driver/rpc-answers.ts";
@@ -75,13 +76,19 @@ export const manualClock = () => {
   };
 };
 
-export const ioFor = (child: ChildHandle, events: HarnessEvent[]): TurnIo => ({
+export const ioFor = (
+  child: ChildHandle,
+  events: HarnessEvent[],
+  controls: AsyncIterable<Control> = (async function* () {})(),
+): TurnIo => ({
   emit: (event) => events.push(event),
-  recorded: async () => ({ lines: [], stderr: "" }),
+  recorded: async () => ({ lines: [], stderr: "", steps: [] }),
+  record: async () => undefined,
   session: () => undefined,
   spawn: () => child,
   interrupted: new AbortController().signal,
   interruptAnswered: async () => undefined,
   interruptTaken: () => undefined,
   steers: (async function* () {})(),
+  controls,
 });

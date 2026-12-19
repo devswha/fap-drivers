@@ -1,4 +1,5 @@
 import { isRecord } from "../core/files.ts";
+import { LEVELS, PRESETS, type Level, type Preset } from "./capabilities.ts";
 
 /**
  * FAP ("for agent protocol") at the harness end: an agent attaches by speaking the wire below on
@@ -21,7 +22,7 @@ import { isRecord } from "../core/files.ts";
  */
 export const FAP_VERSION = 1;
 
-export const WIRES = ["fap", "terminal"] as const;
+export const WIRES = ["fap", "terminal", "acp"] as const;
 export type Wire = (typeof WIRES)[number];
 
 export type FapSpec = {
@@ -39,7 +40,30 @@ export type FapSpec = {
   readonly env?: Readonly<Record<string, string>>;
   /** What the agent's `usage` frames carry: "tokens" (the default), "tokens+cost" or "none". */
   readonly usage?: Usage;
+  /** For `wire: "acp"`: how the host speaks ACP to it (references/attach-a-harness.md). */
+  readonly acp?: AcpBlock;
 };
+
+/** What a preset means to an ACP agent: its own config values, its mode, or launch arguments. */
+export type PresetMap = {
+  readonly config?: Readonly<Record<string, string | boolean>>;
+  readonly mode?: string;
+  readonly args?: readonly string[];
+};
+
+export type AcpBlock = {
+  /** The ACP versions the surface list may hold, in order. */
+  readonly versions?: readonly number[];
+  /** The presets the agent offers, each mapped; without it only `full-access` is offered. */
+  readonly presets?: Readonly<Partial<Record<Preset, PresetMap>>>;
+  /** The levels the agent's `thought_level` option takes. */
+  readonly reasoning?: readonly Level[];
+  /** False: the host never declares file reads to the agent. */
+  readonly fs?: boolean;
+};
+
+/** The ACP versions this host's wire speaks. */
+export const ACP_VERSIONS = [1, 2] as const;
 
 const USAGES = ["tokens", "tokens+cost", "none"] as const;
 type Usage = (typeof USAGES)[number];
@@ -72,6 +96,12 @@ export const specProblem = (value: unknown): string | undefined => {
   if (value["usage"] !== undefined && !USAGES.some((usage) => usage === value["usage"])) {
     return `usage: one of ${USAGES.join(", ")}`;
   }
+  const acp = value["acp"];
+  if (acp !== undefined) {
+    if (value["wire"] !== "acp") return "acp: only with wire acp";
+    const problem = acpProblem(acp);
+    if (problem !== undefined) return `acp.${problem}`;
+  }
   const env = value["env"];
   if (
     env !== undefined &&
@@ -79,6 +109,58 @@ export const specProblem = (value: unknown): string | undefined => {
   ) {
     return "env: an object of strings";
   }
+  return undefined;
+};
+
+const presetProblem = (preset: string, map: unknown): string | undefined => {
+  if (!PRESETS.some((known) => known === preset)) return `${preset}: not a preset`;
+  if (!isRecord(map)) return `${preset}: an object of config, mode or args`;
+  const { config, mode, args, ...rest } = map;
+  if (Object.keys(rest).length > 0) return `${preset}: only config, mode and args`;
+  if (
+    config !== undefined &&
+    !(
+      isRecord(config) &&
+      Object.values(config).every((v) => typeof v === "string" || typeof v === "boolean")
+    )
+  )
+    return `${preset}.config: an object of strings or booleans`;
+  if (mode !== undefined && typeof mode !== "string") return `${preset}.mode: a string`;
+  if (args !== undefined && !stringList(args)) return `${preset}.args: a list of strings`;
+  return undefined;
+};
+
+const acpProblem = (acp: unknown): string | undefined => {
+  if (!isRecord(acp)) return "an object";
+  const { versions, presets, reasoning, fs, ...rest } = acp;
+  const extra = Object.keys(rest)[0];
+  if (extra !== undefined) return `${extra}: not a field`;
+  if (
+    versions !== undefined &&
+    !(
+      Array.isArray(versions) &&
+      versions.length > 0 &&
+      versions.every((v) => ACP_VERSIONS.some((known) => known === v))
+    )
+  )
+    return `versions: a non-empty list of ${ACP_VERSIONS.join(", ")}`;
+  if (presets !== undefined) {
+    if (!isRecord(presets) || Object.keys(presets).length === 0)
+      return "presets: an object of presets";
+    for (const [preset, map] of Object.entries(presets)) {
+      const problem = presetProblem(preset, map);
+      if (problem !== undefined) return `presets.${problem}`;
+    }
+  }
+  if (
+    reasoning !== undefined &&
+    !(
+      Array.isArray(reasoning) &&
+      reasoning.every((level) => LEVELS.some((known) => known === level))
+    )
+  )
+    return `reasoning: a list of ${LEVELS.join(", ")}`;
+  if (fs !== undefined && typeof fs !== "boolean") return "fs: true or false";
   return undefined;
 };
 

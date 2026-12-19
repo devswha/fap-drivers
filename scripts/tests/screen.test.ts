@@ -52,7 +52,7 @@ test("a folded thinking summary above the answer is not part of it", () => {
 
 test("a message that ends with a JSON schema keeps the JSON answer whole", () => {
   const schema = { type: "object", properties: { block: { type: "number" } } };
-  const message = withSchema("Report the block.", schema);
+  const { message } = withSchema({ message: "Report the block." }, schema);
   const echo = message.split("\n").map((line, at) => (at === 0 ? `> ${line}` : `  ${line}`));
   const answer = ["  ```json", "  {", '    "block": 2', "  }", "  ```"];
   const { before, after } = screens(echo, answer);

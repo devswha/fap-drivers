@@ -1,6 +1,7 @@
 {
   "accepted": {
     "kind": "ok",
+    "state": "idle",
     "address": "fixture/<id>",
     "thread": {
       "thread": "<id>",
@@ -32,16 +33,20 @@
       }
     },
     "items": [],
-    "truncated": false
+    "has_more": false,
+    "truncated": false,
+    "requests": []
   },
   "unknown parameter: details.accepted": {
     "kind": "error",
     "error": {
       "code": "invalid_arguments",
       "message": "Unknown parameter: surprise.",
+      "next_action": "Call thread_read({\"thread\":\"sample\"}).",
       "details": {
         "unknown": ["surprise"],
-        "accepted": ["thread", "all_scope", "cursor", "max_bytes", "wait_ms"]
+        "accepted": ["thread", "all_scope", "cursor", "max_bytes", "wait_ms", "limit", "view"],
+        "corrected_call": { "thread": "sample" }
       }
     }
   },

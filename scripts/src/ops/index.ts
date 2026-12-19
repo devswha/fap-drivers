@@ -3,10 +3,25 @@ import { receiptFrom, type Result } from "../core/result.ts";
 import { catalogOps } from "./catalog.ts";
 import type { Context } from "./define.ts";
 import { fleetOps } from "./fleet.ts";
+import { entityOps } from "./entity.ts";
 import { installOps } from "./install.ts";
+import { accountOps } from "./account.ts";
+import { configOps } from "./config.ts";
+import { laneOps } from "./lane.ts";
+import { requestOps } from "./requests.ts";
 import { threadOps } from "./thread.ts";
 
-export const ops = { ...threadOps(), ...catalogOps(), ...fleetOps(), ...installOps() } as const;
+export const ops = {
+  ...threadOps(),
+  ...requestOps(),
+  ...configOps(),
+  ...accountOps(),
+  ...catalogOps(),
+  ...fleetOps(),
+  ...installOps(),
+  ...entityOps(),
+  ...laneOps(),
+} as const;
 
 export const op_list = () => Object.values(ops);
 const named = new Map<string, (typeof ops)[keyof typeof ops]>(op_list().map((op) => [op.name, op]));

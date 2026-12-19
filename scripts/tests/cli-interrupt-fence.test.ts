@@ -17,7 +17,9 @@ test("a CLI-only relay without a pointer never substitutes a session interrupt f
     const target = `${device}/${thread}`;
     const named = await client.thread_interrupt({ thread: target, turn_id: "t0007" });
     const session = await client.thread_interrupt({ thread: target });
-    expect(await Bun.file(verbs).exists()).toBe(false);
+    // The roster may ask omo its version to find its SDKs; no interrupt verb is ever invoked.
+    const invoked = (await Bun.file(verbs).exists()) ? await Bun.file(verbs).text() : "";
+    expect(invoked).not.toContain("interrupt");
     expect(named).toMatchObject({
       kind: "error",
       error: { code: "unsupported", details: { reason: "session_only" } },

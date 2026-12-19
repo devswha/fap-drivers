@@ -11,7 +11,8 @@ import {
   originalCreate,
   rememberCreated,
 } from "./create-key.ts";
-import { build, firstMessage } from "./create-build.ts";
+import { promptOf } from "./content.ts";
+import { build, firstPrompt } from "./create-build.ts";
 import type { CreateInput } from "./create-params.ts";
 import { routeDevice } from "./create-plan.ts";
 import { refuseFork } from "./create-fork.ts";
@@ -61,6 +62,13 @@ export const createThread = async (
   input: CreateInput,
   device?: string,
 ): Promise<Created | DeviceThread | ToolsCreated> => {
+  const remote = (where: string) =>
+    new Refusal("unsupported", `MCP servers are not taken by a thread ${where}.`, {
+      next_action:
+        "Call thread_create on the machine that runs the thread (its own client), or leave mcp_servers out.",
+      details: { reason: "mcp_unsupported", field: "mcp_servers" },
+    });
+  const servers = (input.mcp_servers ?? []).length > 0;
   // With the caller's thread tools an omo thread is theirs to create, on any device.
   if (settings.tools !== undefined && input.harness === "omo") {
     // The caller's thread tools run the thread; there is no process surface to force.
@@ -74,6 +82,7 @@ export const createThread = async (
     const handed = handedNames(settings);
     if (handed.length > 0) throw relayRefusal(handed);
     refuseChecks(input, "made through thread tools");
+    if (servers) throw remote("made through thread tools");
     return createWithTools(
       settings,
       settings.tools,
@@ -84,7 +93,11 @@ export const createThread = async (
     );
   }
   const known = await knownDriver(settings, input.harness);
-  if (known === undefined && device !== undefined) return createOnDevice(settings, input, device);
+  if (known === undefined && device !== undefined) {
+    // Their secrets are handed values of this machine, which a create elsewhere never carries.
+    if (servers) throw remote("on another machine");
+    return createOnDevice(settings, input, device);
+  }
   const loaded = known ?? (await findDriver(settings, input.harness));
   if (input.fork_from !== undefined) refuseFork(loaded.driver);
   const machine = settings.createPlace?.machine;
@@ -97,13 +110,16 @@ export const createThread = async (
       ? relayTarget(machine)
       : device,
   );
-  if (route.kind === "device") return createOnDevice(settings, input, route.device);
+  if (route.kind === "device") {
+    if (servers) throw remote("on another machine");
+    return createOnDevice(settings, input, route.device);
+  }
   if (route.device !== undefined) refuseChecks(input, "on a relay harness");
   // A device create is checked on the device, which knows its own paths.
   checkDriver(settings, loaded.driver);
   const call = createCall(input, route.device);
-  const message =
-    input.prompt === undefined ? undefined : firstMessage(input.prompt, input.skills ?? []);
+  const asked = promptOf("prompt", input.prompt, input.content);
+  const first = asked === undefined ? undefined : firstPrompt(asked, input.skills ?? []);
   await mkdir(settings.stateDir, { recursive: true });
   // One operation (operation.ts) covers the key's claim, the build and the index entry or the
   // withdrawal; the thread joins it once it is known (a new one, or the one the key built).
@@ -140,7 +156,7 @@ export const createThread = async (
     const dir = threadPath(settings.stateDir, thread);
     return withOperation(settings, { thread: { dir } }, async () => {
       try {
-        if (prior && call) return await finishBuilt(settings, call, message, prior);
+        if (prior && call) return await finishBuilt(settings, call, first, prior);
         if (call && claim?.kind === "mine" && claim.forking === true) throw forkIndeterminate(call);
         // The record naming its writes is saved inside the admission, so no rival passes it.
         return await admitWrites(settings.stateDir, input.writes, () =>

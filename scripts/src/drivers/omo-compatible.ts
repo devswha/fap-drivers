@@ -7,6 +7,8 @@ import type {
   ThreadContext,
   TurnOutcome,
 } from "../driver/contract.ts";
+import { forkAtLaunch } from "../driver/fork-at-launch.ts";
+import { DEFAULT_SURFACE, ownSurface } from "../driver/surfaces.ts";
 import { answerDialog } from "../driver/omo-dialogs.ts";
 import { listOmoModels, omoDefaultModel } from "../driver/omo-models.ts";
 import {
@@ -31,11 +33,12 @@ import { asNumber, asText } from "../core/files.ts";
 const capabilities: Capabilities = {
   steer: true,
   resume: true,
-  fork: false,
+  // `--fork <session>` copies the source's session into a new one when the child starts.
+  fork: true,
   structured_output: "prompted",
   usage: "tokens+cost",
   // What `auto` and `accept-edits` would ask about is refused (omo-dialogs.ts).
-  presets: ["full-access", "auto", "accept-edits"],
+  presets: ["full-access", "auto", "accept-edits", "read-only"],
   reasoning: [...LEVELS],
   handover: "native",
   // `--list-models` lists the catalog, but omo also takes patterns, so any name is passed on.
@@ -67,7 +70,9 @@ const omoArgv = (thread: ThreadContext, ref: SessionRef | undefined): string[] =
   ...(thread.reasoning === undefined ? [] : ["--thinking", thread.reasoning]),
   "--permission-preset",
   thread.preset,
-  ...(ref === undefined ? spawnedBy(thread) : ["--session", ref.file ?? ref.id]),
+  ...(ref === undefined
+    ? spawnedBy(thread)
+    : [ref.fork === true ? "--fork" : "--session", ref.file ?? ref.id]),
   ...thread.extra_args,
 ];
 
@@ -156,7 +161,7 @@ const specFor = (thread: ThreadContext, known: () => SessionRef | undefined): Rp
   };
 };
 
-export const driver = (kit: DriverKit): Driver => ({
+const own = (kit: DriverKit): Driver => ({
   ...identity,
   open: (thread) => {
     let known = thread.session;
@@ -174,3 +179,9 @@ export const driver = (kit: DriverKit): Driver => ({
     };
   },
 });
+
+// One surface, the driver's own, which forks at launch.
+export const driver = (kit: DriverKit): Driver => {
+  const made = own(kit);
+  return { ...made, surfaces: [ownSurface(made, DEFAULT_SURFACE, forkAtLaunch("omo"))] };
+};

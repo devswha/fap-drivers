@@ -1,4 +1,6 @@
 import type { Driver, Surface } from "../driver/contract.ts";
+import { hiddenValues } from "./mcp-servers.ts";
+import { presetCeilingRefusal, readCeilings } from "./access.ts";
 import { systemChecks } from "./check-exec.ts";
 import { pinnedSurface } from "./drivers.ts";
 import { harnessBinary, resolveSettings } from "./env.ts";
@@ -11,6 +13,7 @@ import {
   KILL_AFTER_MS,
   killChildren,
   lockWriter,
+  runnerHolds,
   type Lifetime,
   type RunnerOptions,
 } from "./lifetime.ts";
@@ -50,6 +53,21 @@ const unanswered = async (threadDir: string): Promise<boolean> => {
     turns.states.some((state) => state.status === "queued") ||
     turns.steers.some((steer) => steer.state === "pending" || steer.state === "dispatching")
   );
+};
+
+// A turn queued before the host's preset ceiling was lowered under its thread is refused as a send
+// would be now: the ceilings are read afresh at every dequeue. A turn already running goes on.
+const ceilingRefusal = async (
+  record: ThreadRecord,
+  request: TurnRequest,
+): Promise<string | undefined> => {
+  const refusal = presetCeilingRefusal(await readCeilings(resolveSettings()), {
+    preset: record.permission_preset,
+    extra_args: record.extra_args,
+    checks: record.checks,
+    env: Object.keys(request.env?.hashes ?? {}),
+  });
+  return refusal === undefined ? undefined : `${refusal.body.code}: ${refusal.message}`;
 };
 
 type Seat = { readonly generation: number; readonly lock: RunnerLock };
@@ -160,7 +178,7 @@ const runOwned = async (threadDir: string, options: RunnerOptions): Promise<void
 const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): Promise<void> => {
   const writer = lockWriter({ threadDir, ...held });
   const handed = options.handed ?? {};
-  const values = Object.values(handed);
+  const values = hiddenValues(handed);
   // A runner that cannot work the thread answers everything published to it, with an error that
   // never holds a handed value, and lets go.
   const cannotWork = async (error: string): Promise<void> => {
@@ -207,6 +225,8 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
     const context = await threadContext(threadDir, first, {
       binary: loaded.binary,
       env: lifetime.env,
+      hide: values,
+      handed: lifetime.handed,
     });
     const { json_schema } = context;
     let conversation = lifetime.driver.open(context);
@@ -229,7 +249,7 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
         continue;
       }
       if (
-        lacking(request.env, lifetime.env).length > 0 &&
+        lacking(request.env, runnerHolds(lifetime)).length > 0 &&
         (await someoneWaits(threadDir, held.generation))
       ) {
         yielded = true;
@@ -240,7 +260,9 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
       // others: it raced a runner started with other values past the send's own check, or the
       // conversation child it would run in was started without them.
       const child = lifetime.conversationEnv ?? lifetime.env;
-      const refused = turnRefusal(request.env, lifetime.env, child);
+      const refused =
+        (await ceilingRefusal(record, request)) ??
+        turnRefusal(request.env, runnerHolds(lifetime), child);
       if (refused !== undefined) {
         await finishTurn(threadDir, {
           turn_id: request.turn_id,
@@ -261,6 +283,8 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
         const again = await threadContext(threadDir, record, {
           binary: loaded.binary,
           env: lifetime.env,
+          hide: values,
+          handed: lifetime.handed,
         });
         conversation = lifetime.driver.open(again);
       }

@@ -12,12 +12,28 @@ import {
   writeJson,
   type Json,
 } from "./files.ts";
-import { CONTRACT_VERSION, type SessionRef } from "../driver/contract.ts";
-import { LEVELS, PRESETS, type Level, type Preset } from "../driver/capabilities.ts";
+import {
+  CONTRACT_VERSION,
+  type ConfigValues,
+  type CreatingClient,
+  type RequestsSetting,
+  type SessionRef,
+} from "../driver/contract.ts";
+import {
+  isCapabilities,
+  LEVELS,
+  PRESETS,
+  type Capabilities,
+  type Level,
+  type Preset,
+} from "../driver/capabilities.ts";
 import type { DriverPin } from "../driver/registry.ts";
 import { storedChecks, type CheckSpec } from "./check-spec.ts";
+import { heldServers, type HeldServer } from "./mcp-servers.ts";
+import { storedPrompt, type ThreadPrompt } from "./system-prompt.ts";
 import { isThreadId, ThreadId } from "./ids.ts";
 import { storedOrigin, type Origin } from "./origin.ts";
+import { requestsSetting } from "./request-setting.ts";
 
 export type ThreadRecord = {
   readonly thread: ThreadId;
@@ -27,6 +43,11 @@ export type ThreadRecord = {
   readonly driver: DriverPin;
   /** The surface chosen at create, written once; absent on records written before surfaces. */
   readonly surface?: string;
+  /**
+   * What that surface's probe granted on the thread's binary at create (Surface.probe), kept for the
+   * thread's life as its surface is; absent for a surface that probes nothing.
+   */
+  readonly capabilities?: Capabilities;
   /** The harness binary resolved when the thread was created; runners launch this one. */
   readonly binary?: string;
   /** The device a `relay` thread runs on; every runner and hook reaches it by this value. */
@@ -52,6 +73,20 @@ export type ThreadRecord = {
   readonly writes?: readonly string[];
   /** What the runner runs after every turn (check-spec.ts), each cwd resolved at create. */
   readonly checks?: readonly CheckSpec[];
+  /** Who answers the harness's requests; absent, the preset at once. */
+  readonly requests?: RequestsSetting;
+  /** The agent's config options set with thread_config_set, applied from the next runner. */
+  readonly config?: ConfigValues;
+  /** The client that created the thread (thread_create({ client })). */
+  readonly client?: CreatingClient;
+  /** The MCP servers every session open sends, each secret only a handed name (mcp-servers.ts). */
+  readonly mcp_servers?: readonly HeldServer[];
+  /** The instructions every session open gives the agent. */
+  readonly system_prompt?: ThreadPrompt;
+  /** The thread adopted one of the agent's own sessions; its first runner replays that history. */
+  readonly adopt?: true;
+  /** A caller renamed the thread, so its name is one an agent that keeps titles is told. */
+  readonly renamed?: true;
   readonly created_at: string;
   readonly updated_at: string;
   /** Set when a close starts; the thread takes no message from then on. */
@@ -61,6 +96,15 @@ export type ThreadRecord = {
   /** The create's idempotency key and fingerprint, so a retry after a crash finds this thread. */
   readonly idempotency_key?: string;
   readonly idempotency_fingerprint?: string;
+};
+
+const configValues = (value: unknown): ConfigValues | undefined => {
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, string | boolean] =>
+      typeof entry[1] === "string" || typeof entry[1] === "boolean",
+  );
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 };
 
 export const threadPath = (stateDir: string, thread: ThreadId): string =>
@@ -85,6 +129,17 @@ const parsePin = (value: unknown): DriverPin | undefined => {
     contract_version: CONTRACT_VERSION,
     ...(realpath === undefined ? {} : { realpath }),
     ...(sha256 === undefined ? {} : { sha256 }),
+  };
+};
+
+const creatingClient = (json: Json): CreatingClient => {
+  const name = asText(json["name"]);
+  const version = asText(json["version"]);
+  const capabilities = json["capabilities"];
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(version === undefined ? {} : { version }),
+    ...(isRecord(capabilities) ? { capabilities } : {}),
   };
 };
 
@@ -130,6 +185,10 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
   const writes = asTexts(json["writes"]);
   const origin = storedOrigin(json["origin"], path);
   const checks = storedChecks(json["checks"], path);
+  const requests = requestsSetting(json["requests"]);
+  const config = configValues(json["config"]);
+  const system_prompt = storedPrompt(json["system_prompt"]);
+  const capabilities = isCapabilities(json["capabilities"]) ? json["capabilities"] : undefined;
   return {
     thread: ThreadId(thread),
     name,
@@ -147,6 +206,7 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
     updated_at,
     ...(alias === undefined ? {} : { alias }),
     ...(surface === undefined ? {} : { surface }),
+    ...(capabilities === undefined ? {} : { capabilities }),
     ...(binary === undefined ? {} : { binary }),
     ...(device === undefined ? {} : { device }),
     ...(device_name === undefined ? {} : { device_name }),
@@ -155,6 +215,15 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
     ...(json_schema_path === undefined ? {} : { json_schema_path }),
     ...(writes.length === 0 ? {} : { writes }),
     ...(checks === undefined ? {} : { checks }),
+    ...(requests === undefined ? {} : { requests }),
+    ...(config === undefined ? {} : { config }),
+    ...(json["adopt"] === true ? { adopt: true as const } : {}),
+    ...(json["renamed"] === true ? { renamed: true as const } : {}),
+    ...(isRecord(json["client"]) ? { client: creatingClient(json["client"]) } : {}),
+    ...(json["mcp_servers"] === undefined
+      ? {}
+      : { mcp_servers: storedServers(json["mcp_servers"], path) }),
+    ...(system_prompt === undefined ? {} : { system_prompt }),
     ...(parent_thread === undefined ? {} : { parent_thread }),
     ...(origin === undefined ? {} : { origin }),
     ...(closing_at === undefined ? {} : { closing_at }),
@@ -162,6 +231,15 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
     ...(idempotency_key === undefined ? {} : { idempotency_key }),
     ...(idempotency_fingerprint === undefined ? {} : { idempotency_fingerprint }),
   };
+};
+
+// Entries that hold anything but names are a record this version cannot run as written: never one
+// whose servers are quietly left out of the session.
+const storedServers = (value: unknown, path: string): readonly HeldServer[] => {
+  const servers = heldServers(value);
+  if (servers === undefined)
+    throw new Error(`${path}: mcp_servers is not entries holding handed names`);
+  return servers;
 };
 
 export const readRecord = async (threadDir: string): Promise<ThreadRecord | undefined> => {
@@ -195,7 +273,13 @@ export const readSession = async (threadDir: string): Promise<SessionRef | undef
   const id = asText(json?.["id"]);
   if (id === undefined) return undefined;
   const file = asText(json?.["file"]);
-  return file === undefined ? { id } : { id, file };
+  const cost_usd = asNumber(json?.["cost_usd"]);
+  return {
+    id,
+    ...(file === undefined ? {} : { file }),
+    ...(json?.["fork"] === true ? { fork: true } : {}),
+    ...(cost_usd === undefined ? {} : { cost_usd }),
+  };
 };
 
 export const saveSession = (threadDir: string, ref: SessionRef): Promise<void> => {

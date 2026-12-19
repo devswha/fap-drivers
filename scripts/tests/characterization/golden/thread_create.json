@@ -47,6 +47,7 @@
         "accepted": [
           "harness",
           "prompt",
+          "content",
           "name",
           "alias",
           "cwd",
@@ -65,7 +66,13 @@
           "origin",
           "json_schema",
           "writes",
-          "checks"
+          "checks",
+          "requests",
+          "config",
+          "session",
+          "client",
+          "mcp_servers",
+          "system_prompt"
         ]
       }
     }

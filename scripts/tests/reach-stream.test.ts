@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
-import { signalGroup } from "../src/core/child.ts";
+import { signalGroup, type Processes } from "../src/core/child.ts";
 import { streamFrom } from "../src/device/reach.ts";
 import { testEnv } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
@@ -30,10 +30,13 @@ test("a stream whose reach has exited stops without an error where the system re
   const PATH = makeReach(rig, "ssh").program("ssh", 'echo "$$"; exec sleep 600');
   const { settings } = connect({ env: { ...testEnv(rig), PATH, OMO_HARNESS_TRANSPORT: "ssh" } });
   let refused = false;
-  const exitedThenRefused: typeof signalGroup = (pid) => {
-    signalGroup(pid, "SIGKILL");
-    refused = true;
-    throw refusedAsOnMacos();
+  const exitedThenRefused: Processes = {
+    kill: (target) => {
+      signalGroup(-target, "SIGKILL");
+      refused = true;
+      throw refusedAsOnMacos();
+    },
+    leaderExited: () => Promise.resolve(refused),
   };
   const stream = streamFrom(settings, "box", "stream events", exitedThenRefused);
   const { value: leader } = await stream.lines[Symbol.asyncIterator]().next();

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isStoredContent, type ContentBlock } from "./content.ts";
 import { storedCheck, type EnvCheck } from "./env-check.ts";
 import { asText, CorruptStateError, now, readJson, writeJson, type Json } from "./files.ts";
 import { isTurnId, TurnId } from "./ids.ts";
@@ -14,6 +15,8 @@ export type SteerRequest = {
   readonly id: string;
   readonly target: TurnId;
   readonly message: string;
+  /** The blocks the steer was sent as; `message` holds their text. */
+  readonly content?: readonly ContentBlock[];
   readonly created_at: string;
   /** The send's idempotency key and fingerprint, so a retry after a crash finds this steer. */
   readonly idempotency_key?: string;
@@ -133,10 +136,15 @@ export const readSteer = async (
   const receipt = await readJson(files.receipt);
   const state = STEER_STATES.find((candidate) => candidate === stored?.["state"]) ?? "pending";
   const env = storedCheck(json["env"]);
+  const content = json["content"];
+  if (content !== undefined && !isStoredContent(content)) {
+    throw new CorruptStateError(files.steer, "holds content that is not a list of blocks");
+  }
   const request: SteerRequest = {
     id,
     target: TurnId(target),
     message,
+    ...(content === undefined ? {} : { content }),
     created_at,
     ...(env === undefined ? {} : { env }),
   };

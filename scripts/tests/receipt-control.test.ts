@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { connect } from "../sdk.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
-import { FAKE_OMO, standInOmo } from "./support/omo-stand-in.ts";
+import { standInCall, standInOmo } from "./support/omo-stand-in.ts";
 import { makeRig } from "./support/rig.ts";
 
 const device = "00000000000040008000000000000002";
@@ -56,9 +56,10 @@ for (const closed of ["declined", "lost"] as const) {
         : { code: 0, stdout: '{"kind":"ok","closed":false,"reason":"not_live"}' },
     );
     if (closed === "declined")
-      writeFileSync(
-        omo,
-        `#!/bin/sh\ncase "$*" in *"remote interrupt"*) echo '{"kind":"ok","interrupted":false}';exit 0;; *"remote close"*) echo '{"kind":"ok","closed":false,"reason":"not_live"}';exit 0;; esac\nexec "${FAKE_OMO}" "$@"\n`,
+      standInCall(
+        rig,
+        { call: "interrupt", ran: false, answer: '{"kind":"ok","interrupted":false}' },
+        { call: "close", ran: false, answer: '{"kind":"ok","closed":false,"reason":"not_live"}' },
       );
     const client = connect({
       env: { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },

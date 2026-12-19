@@ -19,9 +19,29 @@ export const MIN_HANDED = 8;
 // every non-ASCII character \u-escaped as some JSON writers do (other escapes are read by
 // decoding: value-cuts.ts). Longest first, so the first is the longest a stream holds
 // back. "" is no form: it hides nothing.
+// A value copied into base64 text (an agent that prints an encoded credential, a base64 string in
+// a tool's raw output) shows the same run of characters wherever it starts, one run for each of
+// the three byte alignments: the characters that encode only the value's own bits. Masking those
+// runs hides the copy. A value of MIN_HANDED bytes gives runs of at least 10 characters; a
+// shorter run (only a value under that minimum, which a caller cannot hand) would match unrelated
+// base64 by chance, so it is not a form.
+const BASE64_RUN = 10;
+const base64Runs = (value: string): string[] => {
+  const bytes = Buffer.from(value, "utf8");
+  return [0, 1, 2]
+    .map((shift) => {
+      const text = Buffer.concat([Buffer.alloc(shift), bytes]).toString("base64");
+      const first = Math.ceil((8 * shift) / 6);
+      const last = Math.floor((8 * (shift + bytes.length)) / 6);
+      return text.slice(first, last);
+    })
+    .filter((run) => run.length >= BASE64_RUN);
+};
+
 const formsOf = (values: readonly string[]): string[] => {
   const forms = values
     .filter((value) => value !== "")
+    .flatMap((value) => [value, ...base64Runs(value)])
     .flatMap((value) => {
       const json = JSON.stringify(value).slice(1, -1);
       const ascii = json.replace(
@@ -174,8 +194,9 @@ const certainIn = (forms: readonly string[], text: string): number => {
  * whatever the text is (JSON keys and numbers included): what could still be the start of a form
  * is held back until the next piece decides it, and given up by `end`.
  */
-export const textRedactor = (values: readonly string[]) => {
-  const forms = formsOf(values);
+export const textRedactor = (values: readonly string[]) => formsRedactor(formsOf(values));
+
+const formsRedactor = (forms: readonly string[]) => {
   const certain = (text: string) => certainEnd(forms, text);
   let held = "";
   return {
@@ -190,6 +211,23 @@ export const textRedactor = (values: readonly string[]) => {
       held = "";
       return rest;
     },
+  };
+};
+
+/**
+ * `textRedactor` over bytes that need not be UTF-8, such as a terminal's output: each form is
+ * matched as its UTF-8 bytes (read one byte to a character), so a value cut between two chunks,
+ * even inside a multi-byte character, is held back until the next chunk decides it.
+ */
+export const bytesRedactor = (values: readonly string[]) => {
+  const forms = formsOf(values)
+    .map((form) => Buffer.from(form, "utf8").toString("latin1"))
+    .sort((a, b) => b.length - a.length);
+  const text = formsRedactor([...new Set(forms)]);
+  return {
+    push: (bytes: Uint8Array): Buffer =>
+      Buffer.from(text.push(Buffer.from(bytes).toString("latin1")), "latin1"),
+    end: (): Buffer => Buffer.from(text.end(), "latin1"),
   };
 };
 

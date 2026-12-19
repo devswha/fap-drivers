@@ -70,7 +70,9 @@ const writeStandIns = (base: string): string => {
 export const testEnv = (rig: Rig): Record<string, string> => ({
   ...Object.fromEntries(
     Object.entries(process.env).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined,
+      (entry): entry is [string, string] =>
+        // The omo running the tests names its own SDK; a test's omo is the one it sets.
+        entry[1] !== undefined && entry[0] !== "OMO_SDK_ROOT",
     ),
   ),
   PATH: `${writeStandIns(rig.base)}:${process.env["PATH"] ?? ""}`,

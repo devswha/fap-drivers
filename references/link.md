@@ -23,7 +23,7 @@ A Link is four functions (`scripts/src/link/link.ts`):
 type Link = {
   hello(): Promise<Hello | { legacy: true }>
   call(op: string, params: Json, limits?: { signal?: AbortSignal }): Promise<Result<Json>>
-  subscribe(params: { thread: string, from_seq?, from_turn?, replay?, until_idle?, signal? }): AsyncIterable<Delivered>
+  subscribe(params: { thread: string, from_seq?, from_turn?, replay?, until_idle?, vocabulary?, signal? }): AsyncIterable<Delivered>
   close(): Promise<void>
 }
 ```
@@ -133,6 +133,8 @@ A call to another machine that fails says how far it got, on either route, becau
 
 What the reach printed, when it printed anything, is in `details.output`.
 
+A `not_reached` refusal (`device_unavailable`, or `not_found` with reason `device_unknown`) also says when this caller last saw that machine answer: `details.last_seen` is the later of its link record's `checked_at` (section 7) and the machine's `last_ok_at` in `<state_dir>/fleet/machines.json` (`references/fleet.md`), ignoring case and a `.local` suffix in its name, or `null` when neither holds one. The message ends with `<device> was last seen <time>.` or `<device> was never seen by this caller.` A call to a thread this caller holds a pointer for keeps the later of that and the pointer's own `last_seen`.
+
 On the pipe route `hello` waits 30 s, and a call 120 s, or its `wait_ms` plus 5 s when that is longer. A call past its deadline is given up alone when the host has sent anything since the call went out: the pipe is alive and that call is late, so the host is told to drop it (`cancel`). A pipe that carried nothing back for the whole deadline is taken for stalled. It ends at once, every call still on it fails by its phase, and a read's resend goes to a fresh pipe.
 
 A host that sat idle for a minute says goodbye (section 8). It runs nothing more and answers every request it still reads as not dispatched, and the caller sends such a request once more on a fresh pipe, write or read, since it never ran. The caller also sends nothing new on a pipe it has seen idle for a minute: it ends that pipe and opens a fresh one. An op that fails on the host with an error of its own, not a refusal, answers that call alone, with `device_unavailable` and the error in `details.output`, and the pipe goes on serving.
@@ -145,6 +147,7 @@ On every route one table decides whether a failed call that changes a thread may
 |---|---|---|---|
 | `delivery_unknown` | `device_unavailable` | A call that changes something was sent and never answered: it may have run | Read the thread (`thread_read`, or `thread_list` for a create) before anything else. A call repeated with the same `idempotency_key` and the same arguments answers the first call's result |
 | `hello_failed` | `device_unavailable` | The far end did not answer `hello`: the pipe did not start or its process ended, `hello` passed its deadline, the answer was no hello, or on the per-call route the reach brought no answer back. Nothing was sent | Check the machine with `devices()`, update it with `device(name).install()`, call again |
+| `device_unknown` | `not_found` | The call's `hello` met the reach's own word that no machine has that name: herdr-core knows no such machine, or ssh could not resolve that very name to any address. `details.device` names it; nothing was sent | Call a machine `devices()` lists, by the name it lists |
 | `link_serve_missing` | `unsupported` | The skill there has no `link serve`, and the per-call route may not serve it (section 3). Nothing was sent | `device(name).install()`, then call again |
 | `no_pipe` | `unsupported` | `OMO_HARNESS_LINK=pipe`, and no pipe can be held to that machine. Nothing was sent | Pass `connect({ pipes })` a provider for it, configure `links.json`, use ssh, or unset `OMO_HARNESS_LINK` |
 | `link_version` | `unsupported` | The far end speaks another link version. Nothing was sent | Update the skill on both machines |
@@ -193,7 +196,7 @@ The pipe route speaks JSON-RPC 2.0, one object per line (`link/frames.ts`). The 
 |---|---|---|---|
 | `hello` | caller | `{ versions: [1] }` | The `hello` call's answer without `kind` |
 | `call` | caller | `{ op, params, env_given?, env?, selector? }` | The call's own answer, `{ kind: "ok", ... }` or `{ kind: "error", error }` |
-| `subscribe` | caller | `{ thread, from_seq?, from_turn?, replay?, until_idle?, all_scope?, selector? }` | `{ sub }`, the request's own id |
+| `subscribe` | caller | `{ thread, from_seq?, from_turn?, replay?, until_idle?, vocabulary?, all_scope?, selector? }` | `{ sub }`, the request's own id |
 | `close` | caller | `{}` | `{}`; the host stops once what is under way has settled |
 | `credit` | caller, notification | `{ sub, n }` | |
 | `cancel` | caller, notification | `{ id }` of a call or a subscription | |
@@ -268,5 +271,4 @@ Until then a machine on the new skill keeps answering what older callers send it
 
 - A relay provider. The account relay carries `omo` threads today (`references/harnesses.md`), and no `PipeProvider` rides it yet. One is meant to be handed in through `connect({ pipes })`; section 5 and the kit say what it has to keep.
 - A host process that stays up. `cli.ts link serve` lives as long as its pipe, plus up to two minutes when idle: one before it says goodbye, and one after. Nothing listens on a socket, and a call on this machine runs in the calling process.
-- Access enforcement. Every op declares `read`, `operate` or `full` (`references/sdk.md` section 11), and `hello` reports `access: "full"` and `preset_ceiling: "full-access"`, but no route checks a call against them.
 - A pipe over herdr-core. herdr-core hands back a command's output only once the command has exited, so a machine it alone reaches stays on the per-call route.

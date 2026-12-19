@@ -1,6 +1,6 @@
 # Attaching a harness with a TypeScript driver
 
-Try a spec file first. Section 4 of [`fap.md`](fap.md) attaches an agent with one `<id>.json` file and no code: path (a) for an agent that speaks the FAP wire on its stdin and stdout, path (b) for an agent that only has a terminal UI, run through herdr-core. This file is path (c), a TypeScript driver.
+Try a spec file first. Section 4 of [`fap.md`](fap.md) attaches an agent with one `<id>.json` file and no code: path (a) for an agent that speaks the FAP wire on its stdin and stdout, path (b) for an agent that only has a terminal UI, run through herdr-core, path (c) for an agent that speaks the Agent Client Protocol. This file is path (d), a TypeScript driver.
 
 The decision rule between a spec file and a driver:
 
@@ -148,6 +148,7 @@ The capability object is what `harnesses()` shows a caller, and every call check
 | `message_on_argv` | Set to `true` only when the harness has no stdin form and the message travels on its argv, visible in the process list. |
 | `account` | Optional. `true` only with an `account` function on the surface: `harnesses({ account: true })` reads the sign-in from it without a turn. |
 | `live_reconfigure` | Optional. `true` when the runner applies a changed model and reasoning level to the conversation it holds at the next turn, without a new process or session. |
+| `content` | Optional. The content block types the harness takes beyond `text` and `resource_link`, such as `["image"]`; `other` takes an extension block, one whose `type` begins with `_`, whole. A turn sent as blocks carries them in `turn.content` (and a steer in `offer.content`), while `turn.message` holds their text and links for a harness that reads only text. A send with a type the surface does not list is refused before it is queued. |
 
 Two fields beside the capabilities matter as much: `default_model`, used when a create names no model, and `scrub_env`, the names the core drops from the child's environment. The example's capabilities, each with the reason it holds for the echo stand-in:
 
@@ -219,5 +220,4 @@ To contribute the driver to this skill, move it to `scripts/src/drivers/<id>.ts`
 These attachments do not exist yet. Each note says what it would need from the contract.
 
 - **A terminal screen shim without herdr-core.** Path (b) relies on herdr-core for the terminal that outlives each runner and for the working or idle status that ends a turn. A shim of its own would be an rpc driver whose child owns a pseudo-terminal, with `settled` derived from a status it would have to detect on its own and the answer cut from the screen as `scripts/src/bridges/screen.ts` does. The contract has what it needs; the missing piece is a reliable turn-end signal.
-- **An ACP driver** (Agent Client Protocol, JSON-RPC over stdio). Its session, prompt and cancel calls fit `kit.rpcDriver`: `prompt` sends the prompt request, `abort` sends the cancel notification, `reduce` folds the update notifications, `settled` matches the prompt's reply. The agent also sends requests to the client (permission, file reads), and the contract has no hook through which a driver answers a request from the harness. Until it has one, an ACP driver can claim only presets under which the agent asks nothing.
 - **The Claude Agent SDK and the Codex app server** arrive as surfaces of the built-in `claude` and `codex` drivers, ahead of `print` and `exec` (issue #28).

@@ -100,6 +100,7 @@ const ownRow = async (
         surface,
         surface.capabilities.placement === "relay" && !relay.online,
         versions,
+        params.refresh === true,
       ),
     ),
   );
@@ -111,7 +112,10 @@ const ownRow = async (
   const surface = surfaces[at];
   const binary = chosen?.binary;
   const account =
-    params.account === true && chosen?.available === true && surface !== undefined
+    params.account === true &&
+    chosen?.available === true &&
+    chosen.capabilities.account === true &&
+    surface !== undefined
       ? await accountOf(settings, surface, binary ?? "")
       : undefined;
   return {

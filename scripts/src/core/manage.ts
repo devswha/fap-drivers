@@ -85,7 +85,7 @@ export const renameThread = async (settings: Settings, params: RenameParams) => 
   }
   return keyedUpdate(settings, "thread_rename", params, ({ record, others }) => {
     const naming = {
-      ...(name === undefined ? {} : { name }),
+      ...(name === undefined ? {} : { name, renamed: true as const }),
       ...(alias === undefined ? {} : { alias }),
     };
     checkNames(others, naming);

@@ -46,7 +46,7 @@ Write a brief by hand only when the task does not fit these fields, and keep the
 
 ## Ask for the answer as data
 
-Pass `json_schema: REPORT_SCHEMA` to `thread_create`. Each turn's final answer must then carry `summary`, `files_changed`, `commands` (each `{ command, exit_code }`), `screenshots`, `deviations` and `unverified`, and `parseReport(read.turn.structured_output)` returns it typed, or `undefined` when it does not fit.
+Pass `json_schema: REPORT_SCHEMA` to `thread_create`. Each turn's final answer must then carry `status` (`delivered`, `partial` or `blocked`; a child never says done), `summary`, `files_changed`, `commands` (each `{ command, exit_code, ran, failed, input_hash, valid_until }`), `screenshots`, `deviations` and `unverified`, and `parseReport(read.turn.structured_output)` returns it typed, or `undefined` when it does not fit. Whether the report counts as done is `lane_accept`'s answer, not the child's (`references/sdk.md` section 12).
 
 How the schema reaches the child depends on the harness:
 

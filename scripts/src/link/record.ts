@@ -1,6 +1,8 @@
 import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { ACCESS, type Access } from "../core/access.ts";
 import type { Settings } from "../core/env.ts";
+import { PRESETS, type Preset } from "../driver/capabilities.ts";
 import { asText, asTexts, isRecord, readJson, writeJson, type Json } from "../core/files.ts";
 import { withOperation } from "../core/operation.ts";
 import { Refusal } from "../core/result.ts";
@@ -34,6 +36,9 @@ export type LinkRecord = {
   readonly host_id?: string;
   /** The ops that host answers; a host without the handshake reports none. */
   readonly ops?: readonly string[];
+  /** The host's ceilings as its last hello reported them (core/access.ts). */
+  readonly access?: Access;
+  readonly preset_ceiling?: Preset;
   readonly skill_head?: string;
   readonly legacy?: boolean;
   readonly checked_at?: string;
@@ -72,6 +77,8 @@ export const recordOf = async (
   if (json === undefined) return undefined;
   const host_id = asText(json["host_id"]);
   const ops = asTexts(json["ops"]);
+  const access = ACCESS.find((level) => level === json["access"]);
+  const preset_ceiling = PRESETS.find((preset) => preset === json["preset_ceiling"]);
   const skill_head = asText(json["skill_head"]);
   const checked_at = asText(json["checked_at"]);
   const route = routeOf(json["route"]);
@@ -79,6 +86,8 @@ export const recordOf = async (
   return {
     ...(host_id === undefined ? {} : { host_id }),
     ...(ops.length === 0 ? {} : { ops }),
+    ...(access === undefined ? {} : { access }),
+    ...(preset_ceiling === undefined ? {} : { preset_ceiling }),
     ...(skill_head === undefined ? {} : { skill_head }),
     ...(json["legacy"] === true ? { legacy: true } : {}),
     ...(checked_at === undefined ? {} : { checked_at }),
@@ -175,6 +184,8 @@ export const learn = (
         ? { legacy: true }
         : {
             ops: hello.ops,
+            access: hello.access,
+            preset_ceiling: hello.preset_ceiling,
             ...(hello.skill_head === undefined ? {} : { skill_head: hello.skill_head }),
           }),
       checked_at: new Date(now()).toISOString(),

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import type { Driver } from "../driver/contract.ts";
+import type { Prompt } from "./content.ts";
 import type { Created } from "./create.ts";
 import type { CreateInput } from "./create-params.ts";
 import { requireSharedEnv, threadDriver } from "./drivers.ts";
@@ -78,7 +79,7 @@ export const findBuilt = (settings: Settings, call: Call) => recordUnder(setting
 export const finishBuilt = async (
   settings: Settings,
   call: Call,
-  message: string | undefined,
+  prompt: Prompt | undefined,
   record: ThreadRecord,
 ): Promise<Created> => {
   if (!matchesFingerprint(call, record.idempotency_fingerprint)) throw conflict(call);
@@ -90,9 +91,9 @@ export const finishBuilt = async (
     await requireSharedEnv(settings, record);
     await ensureRunner(settings, dir, first, true);
     turn_id = first;
-  } else if (message !== undefined) {
+  } else if (prompt !== undefined) {
     const driver = await threadDriver(record);
-    turn_id = (await deliver(settings, record, driver, { message, model: record.model })).turn_id;
+    turn_id = (await deliver(settings, record, driver, { ...prompt, model: record.model })).turn_id;
   }
   return rememberCreated(settings, call, {
     thread: await threadView(settings.stateDir, record),

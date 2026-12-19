@@ -1,32 +1,13 @@
-import type { Env, TurnIo } from "./contract.ts";
-import { signalGroup } from "../core/child.ts";
-import { childEnv } from "../core/env.ts";
-import { asText, isRecord } from "../core/files.ts";
+import type { TurnIo } from "./contract.ts";
+import { stepped, type Baseline } from "./relay-record.ts";
+import type { Answer, Relay } from "./relay-sdk.ts";
+import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal } from "../core/result.ts";
-import { deliveryUnknown, outcomeOfCode, type Op } from "../device/omo-outcome.ts";
+import type { AccountDevice } from "../device/account-devices.ts";
 
-// The steps of the omo driver, which drives sessions through the account relay: one short `omo` command each, whose stdout is one JSON
-// document, plus the readers of the documents those commands print. They live here because
-// every file in src/drivers is loaded as a driver.
-
-const STDERR_TAIL = 600;
-const HOOK_TIMEOUT_MS = 60_000;
-
-/** The names the relay's `omo` children never see, as for every omo child. */
-export const SCRUB = ["PI_*", "SENPI_*", "OMO_*"] as const;
-
-export type Answer = {
-  readonly code: number | null;
-  readonly json: unknown;
-  readonly stderr: string;
-};
-
-/** A step; `deadline_ms` ends it (its group killed) when it has not answered by then. */
-export type Run = (
-  args: readonly string[],
-  deadline_ms?: number,
-  canceled?: AbortSignal,
-) => Promise<Answer>;
+// The steps of the omo driver, which drives sessions through the account relay with omo's thread
+// SDK, plus the readers of what it answers. They live here because every file in src/drivers is
+// loaded as a driver.
 
 const parseDocument = (text: string): unknown => {
   try {
@@ -37,121 +18,6 @@ const parseDocument = (text: string): unknown => {
   }
 };
 
-export type Place = { readonly binary: string; readonly cwd: string; readonly env: Env };
-
-/**
- * Runs a step inside a turn, through the core, so the core owns the process and its record.
- * Each step gets a log of its own (`conversation` scope) whose lines the core appends to the
- * turn's raw.ndjson: steps sharing the turn's own stdout file would write over each other.
- */
-export const runThrough =
-  (io: TurnIo, place: Place): Run =>
-  async (args, deadline_ms, canceled) => {
-    const env: Record<string, string> = {};
-    for (const [key, value] of Object.entries(place.env)) if (value !== undefined) env[key] = value;
-    const child = io.spawn({
-      argv: [place.binary, ...args],
-      scope: "conversation",
-      cwd: place.cwd,
-      env,
-      stdin: { kind: "ignore" },
-    });
-    const kill = () => signalGroup(child.pid, "SIGKILL");
-    canceled?.addEventListener("abort", kill, { once: true });
-    const late = deadline_ms === undefined ? undefined : setTimeout(kill, deadline_ms);
-    try {
-      const lines: string[] = [];
-      for await (const line of child.lines) lines.push(line);
-      const exit = await child.exited;
-      return {
-        code: exit.code,
-        json: parseDocument(lines.join("\n")),
-        stderr: await child.stderr(),
-      };
-    } finally {
-      clearTimeout(late);
-      canceled?.removeEventListener("abort", kill);
-    }
-  };
-
-/** Runs a step outside any turn (prepare and the hooks), where no runner owns a process. */
-export const runDirect =
-  (binary: string, env: Env): Run =>
-  async (args) => {
-    const child = Bun.spawn([binary, ...args], {
-      env: childEnv(env, { scrub: SCRUB }),
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: HOOK_TIMEOUT_MS,
-    });
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return { code, json: parseDocument(stdout), stderr };
-  };
-
-export const isOk = (answer: Answer): boolean =>
-  answer.code === 0 && isRecord(answer.json) && answer.json["kind"] === "ok";
-
-const errorOf = (answer: Answer) => {
-  const error = isRecord(answer.json) ? answer.json["error"] : undefined;
-  return isRecord(error) ? error : undefined;
-};
-
-/** The refusal's own reason when the device gave one, else its message, else the stderr tail. */
-export const failureOf = (answer: Answer, what: string): string => {
-  const error = errorOf(answer);
-  const details = isRecord(error?.["details"]) ? error["details"] : undefined;
-  const tail = answer.stderr.trim().slice(-STDERR_TAIL);
-  return (
-    asText(details?.["reason"]) ??
-    asText(error?.["message"]) ??
-    (tail === "" ? `${what} exited ${answer.code} with no answer` : tail)
-  );
-};
-
-export const refusalOf = (answer: Answer, what: string): Refusal => {
-  const error = errorOf(answer);
-  const next_action = asText(error?.["next_action"]);
-  return new Refusal("unsupported", asText(error?.["message"]) ?? failureOf(answer, what), {
-    ...(next_action === undefined ? {} : { next_action }),
-    details: { code: asText(error?.["code"]) ?? "unknown", reason: failureOf(answer, what) },
-  });
-};
-
-/**
- * A step that changes the session and did not answer ok: omo's refusal of it before it changed
- * anything stands; any other answer, or none, leaves it unknown whether the step ran.
- */
-export const changeRefused = (answer: Answer, what: string, op: Op): Refusal => {
-  const code = asText(errorOf(answer)?.["code"]);
-  const refusal = refusalOf(answer, what);
-  // The CLI model verb sets only the model: an explicit engine refusal is not a lost reply.
-  return (op === "set_model" && code === "unsupported") ||
-    (code !== undefined && outcomeOfCode(op, code) === "not_delivered")
-    ? refusal
-    : deliveryUnknown(refusal);
-};
-
-type Device = {
-  readonly id: string;
-  readonly name: string;
-  readonly online: boolean;
-  readonly self: boolean;
-};
-
-const parseDevices = (json: unknown): Device[] =>
-  (Array.isArray(json) ? json : []).flatMap((row: unknown) => {
-    if (!isRecord(row)) return [];
-    const id = asText(row["id"]);
-    if (id === undefined) return [];
-    const name = asText(row["name"]) ?? "";
-    return [{ id, name, online: row["online"] === true, self: row["self"] === true }];
-  });
-
 const unavailable = (message: string, details: Readonly<Record<string, unknown>>): Refusal =>
   new Refusal("device_unavailable", message, {
     next_action: "Pass a device id from `omo remote devices` that is online.",
@@ -159,8 +25,7 @@ const unavailable = (message: string, details: Readonly<Record<string, unknown>>
   });
 
 /** A device id, or a name only one device carries, that is online now; its id. */
-export const resolveDevice = (json: unknown, wanted: string): string => {
-  const devices = parseDevices(json);
+export const resolveDevice = (devices: readonly AccountDevice[], wanted: string): string => {
   const byId = devices.filter((device) => device.id === wanted);
   const found = byId.length > 0 ? byId : devices.filter((device) => device.name === wanted);
   const [device, ...more] = found;
@@ -174,8 +39,8 @@ export const resolveDevice = (json: unknown, wanted: string): string => {
 };
 
 /** This machine's own device on the relay, online now; its id. */
-export const selfDevice = (json: unknown): string => {
-  const own = parseDevices(json).find((device) => device.self);
+export const selfDevice = (devices: readonly AccountDevice[]): string => {
+  const own = devices.find((device) => device.self);
   if (own?.online === true) return own.id;
   throw new Refusal(
     "device_unavailable",
@@ -186,19 +51,28 @@ export const selfDevice = (json: unknown): string => {
   );
 };
 
+/** The session id in an address: a thread SDK row names a session on another device so. */
+export const bareOf = (address: string): string => address.slice(address.lastIndexOf("/") + 1);
+
 export type Row = { readonly state: string; readonly online: boolean };
 
-export const rowOf = (json: unknown, ref: string): Row | undefined => {
-  const rows: unknown = isRecord(json) ? json["rows"] : undefined;
-  const row = (Array.isArray(rows) ? rows : []).find(
-    (each: unknown) => isRecord(each) && each["durable_id"] === ref,
+/** The session's row in the thread SDK's listing, and whether its device is connected now. */
+export const rowOf = (json: Json, ref: string, device: string): Row | undefined => {
+  const listed = (key: string): Json[] => {
+    const rows: unknown = json[key];
+    return Array.isArray(rows) ? rows.filter(isRecord) : [];
+  };
+  const row = listed("threads").find(
+    (each) =>
+      bareOf(asText(each["thread"]) ?? "") === ref &&
+      (each["device"] === undefined || each["device"] === device),
   );
-  if (!isRecord(row)) return undefined;
-  const device = isRecord(row["device"]) ? row["device"] : {};
-  return { state: asText(row["state"]) ?? "", online: device["online"] !== false };
+  if (row === undefined) return undefined;
+  const presence = listed("devices").find((each) => each["device"] === device);
+  return { state: asText(row["state"]) ?? "", online: presence?.["online"] !== false };
 };
 
-type Item = { readonly role: string; readonly text: string };
+type Item = { readonly id: string | undefined; readonly role: string; readonly text: string };
 
 // An item's content is itself JSON: a list of parts for a message, a string for a notice.
 const textOf = (content: unknown): string => {
@@ -212,40 +86,242 @@ const textOf = (content: unknown): string => {
     .join("");
 };
 
-/**
- * The text of the last assistant item after this turn's own user item (one of `sent`), or
- * undefined when the transcript does not hold that item or no answer follows it yet.
- */
-export const answerOf = (json: unknown, sent: readonly string[]): string | undefined => {
-  const raw: unknown = isRecord(json) ? json["items"] : undefined;
-  const items: Item[] = (Array.isArray(raw) ? raw : []).flatMap((item: unknown) =>
-    isRecord(item) ? [{ role: asText(item["role"]) ?? "", text: textOf(item["content"]) }] : [],
+// An item's `seq` is its place inside the slice one read returned, never a place in the session,
+// so nothing here reads it. Its `id` (omo's session entry id) is the same on every read.
+const itemsOf = (json: Json): Item[] => {
+  const raw: unknown = json["items"];
+  return (Array.isArray(raw) ? raw : []).flatMap((item: unknown) =>
+    isRecord(item)
+      ? [
+          {
+            id: asText(item["id"]),
+            role: asText(item["role"]) ?? "",
+            text: textOf(item["content"]),
+          },
+        ]
+      : [],
   );
+};
+
+/** True when the items hold one of this turn's own user items (one of `sent`). */
+export const holds = (json: Json, sent: readonly string[]): boolean =>
+  itemsOf(json).some((item) => item.role === "user" && sent.includes(item.text));
+
+const matchesOf = (items: readonly Item[], sent: readonly string[]): number =>
+  items.filter((item) => item.role === "user" && sent.includes(item.text)).length;
+
+const sourceOf = (json: Json): string | undefined => asText(json["source"]);
+
+/**
+ * What a read just before a send knows of the session: with `floor` (omo names items durably),
+ * the newest item's id; else how many user items of the newest tail carry the text, and which
+ * transcript source that tail came from. A read without a cursor answers the newest items that
+ * fit its budget, a tail whose start only moves forward while the session grows: an item can leave
+ * a later tail, never enter it. So within one source, a later tail with MORE such items than this
+ * one holds an item that arrived after it.
+ */
+export const baselineOf = (
+  json: Json,
+  sent: readonly string[],
+  floor: boolean,
+  reach: Reach = "window",
+): Baseline => {
+  const items = itemsOf(json);
+  const source = sourceOf(json);
+  if (floor) {
+    const after = items.at(-1)?.id;
+    if (after !== undefined) return { after };
+  }
+  return {
+    matches: matchesOf(items, sent),
+    ...(source === undefined ? {} : { source }),
+    reach,
+  };
+};
+
+/**
+ * The text of the last assistant item after this turn's own user item, or undefined while the
+ * read does not prove which item is the turn's own. After a floor the read holds only newer
+ * items, all of them this turn's. Without one, the last user item carrying the text is this
+ * turn's only when the tail holds more of them than the baseline did, from the same source, read
+ * whole (`source_incomplete` unset): anything less, a revision or a source change included, may
+ * be an earlier turn's message and answer, so nothing is answered. Both counts are over the same
+ * range (readReach): omo's read window, or threads.messages from MESSAGES_SINCE.
+ * Known gap: an identical message another sender delivers between the baseline and this send
+ * raises the count too, and its answer can be taken for this turn's; only the durable item floor
+ * closes that.
+ */
+export const answerOf = (
+  json: Json,
+  sent: readonly string[],
+  baseline: Baseline,
+): string | undefined => {
+  const items = itemsOf(json);
+  if (baseline.after === undefined) {
+    if (baseline.matches === undefined) return undefined;
+    if (json["source_incomplete"] === true || sourceOf(json) !== baseline.source) return undefined;
+    if (matchesOf(items, sent) <= baseline.matches) return undefined;
+  }
   const asked = items.findLastIndex((item) => item.role === "user" && sent.includes(item.text));
   if (asked === -1) return undefined;
   return items.slice(asked + 1).findLast((item) => item.role === "assistant" && item.text !== "")
     ?.text;
 };
 
-/**
- * True when the turn's raw record, every step's answer in order, holds the receipt of a taken
- * send. Its absence means the send may or may not have reached the device.
- */
-export const wasSent = (lines: readonly string[]): boolean => {
-  let start = 0;
-  for (let end = 1; end <= lines.length; end += 1) {
-    const json = parseDocument(lines.slice(start, end).join("\n"));
-    if (json === undefined) continue;
-    if (isRecord(json) && json["kind"] === "ok" && "delivery" in json) return true;
-    start = end;
-  }
-  return false;
-};
-
-/** One turn's session, the texts this turn may have sent, and how its steps run. */
+/** One turn's session, the texts this turn may have sent, and how its steps reach the relay. */
 export type Turn = {
   readonly ref: string;
+  /** The session as omo takes it, `<relay device>/<session>`: never a bare id (device/omo-hop.ts). */
+  readonly target: string;
   readonly sent: readonly string[];
   readonly io: TurnIo;
-  readonly run: Run;
+  readonly relay: Relay;
+  /** The turn's own prefix of every idempotency key its steps send. */
+  readonly key: string;
+  /** What the session held just before this turn's send (relay-record.ts Baseline). */
+  readonly baseline: Baseline;
+  /** How its reads reach the session (relay-recover.ts MESSAGES_SINCE). */
+  readonly reach: Reach;
 };
+
+// A read after a floor pages forward by the last item's id (omo has no cursor for newer items);
+// past this many pages the read is not whole and proves nothing.
+const AFTER_PAGES = 20;
+
+// A read without a cursor answers omo's window, the newest 60 entries (v5.1.83 reader.ts:36, :376), cut
+// further by its byte budget; `truncated` then means only that the budget cut inside the window,
+// and `next_cursor` pages the older part of it, never below its floor (v5.1.83 reader.ts:380, :385). A revision
+// that moves past a cursor answers cursor_stale, and the read starts again.
+const WINDOW_PAGES = 50;
+const WINDOW_RESTARTS = 3;
+const READ_BYTES = 1_048_576;
+
+/**
+ * Every entry of omo's read window, the newest page first and its older pages after it, as one
+ * answer; a page read in part (`source_incomplete`) or from another source marks the whole so.
+ * Entries older than the window are not in it: a turn longer than the window cannot be read here.
+ */
+export const readWindow = async (turn: Pick<Turn, "relay" | "target">): Promise<Answer> => {
+  const base = { thread: turn.target, all_scope: true, max_bytes: READ_BYTES };
+  for (let restart = 0; restart <= WINDOW_RESTARTS; restart += 1) {
+    const first = await turn.relay.call("thread_read", base);
+    if (first.kind === "error") return first;
+    const items: unknown[] = [];
+    let page = first.json;
+    let incomplete = page["source_incomplete"] === true;
+    let stale = false;
+    for (let count = 0; ; count += 1) {
+      const got: unknown = page["items"];
+      items.unshift(...(Array.isArray(got) ? got : []));
+      const cursor = asText(page["next_cursor"]);
+      if (page["truncated"] !== true || cursor === undefined) {
+        return {
+          kind: "ok",
+          json: {
+            ...first.json,
+            items,
+            truncated: false,
+            ...(incomplete ? { source_incomplete: true } : {}),
+          },
+        };
+      }
+      if (count + 1 >= WINDOW_PAGES) break;
+      const older = await turn.relay.call("thread_read", { ...base, cursor });
+      if (older.kind === "error") {
+        if (older.error.code !== "cursor_stale") return older;
+        stale = true;
+        break;
+      }
+      page = older.json;
+      if (page["source_incomplete"] === true || page["source"] !== first.json["source"]) {
+        incomplete = true;
+      }
+    }
+    if (!stale) break;
+  }
+  return {
+    kind: "error",
+    error: { code: "delivery_unknown", message: "omo's read window could not be read whole." },
+  };
+};
+
+/**
+ * threads.messages (from MESSAGES_SINCE): the newest messages within the byte budget. One that
+ * omo cuts (`truncated`) is a size-limit error naming how many the session holds.
+ */
+export const readMessages = async (turn: Pick<Turn, "relay" | "target">): Promise<Answer> => {
+  const read = await turn.relay.call("thread_messages", {
+    thread: turn.target,
+    all_scope: true,
+    max_bytes: READ_BYTES,
+  });
+  if (read.kind === "error" || read.json["truncated"] !== true) return read;
+  const total = read.json["total_items"];
+  return {
+    kind: "error",
+    error: {
+      code: "read_size_limit",
+      message: `The session's ${typeof total === "number" ? total : "many"} messages do not fit omo's 1 MiB read; this turn's answer cannot be told from an earlier one.`,
+    },
+  };
+};
+
+/** How a turn's reads reach its session: omo's read window, or threads.messages. */
+export type Reach = "window" | "messages";
+
+/** One read of the session as this turn's reach takes it (the baseline before a send too). */
+export const readReach = (turn: Pick<Turn, "relay" | "target" | "reach">): Promise<Answer> =>
+  turn.reach === "messages" ? readMessages(turn) : readWindow(turn);
+
+/**
+ * Reads the session for this turn: after its floor, every newer item, page by page; without one,
+ * as its reach reads (readReach). A page omo refuses (an unknown floor id) is the answer.
+ */
+export const readOwn = async (
+  turn: Pick<Turn, "relay" | "target" | "baseline" | "reach">,
+): Promise<Answer> => {
+  const base = { thread: turn.target, all_scope: true };
+  const { after } = turn.baseline;
+  if (after === undefined) return readReach(turn);
+  const items: unknown[] = [];
+  let from = after;
+  for (let page = 0; page < AFTER_PAGES; page += 1) {
+    const read = await turn.relay.call("thread_read", { ...base, after: from });
+    if (read.kind === "error") return read;
+    const got: unknown = read.json["items"];
+    const listed = Array.isArray(got) ? got : [];
+    items.push(...listed);
+    const last = itemsOf(read.json).at(-1)?.id;
+    if (read.json["truncated"] !== true || last === undefined) {
+      return { kind: "ok", json: { ...read.json, items } };
+    }
+    from = last;
+  }
+  return {
+    kind: "error",
+    error: { code: "delivery_unknown", message: "The session's newer items did not fit the read." },
+  };
+};
+
+/** Sends `text` to the turn's session as one recorded step under `key`. */
+export const sendStep = (
+  turn: Pick<Turn, "io" | "relay" | "target" | "baseline">,
+  step: string,
+  key: string,
+  text: string,
+  delivery?: "steer",
+): Promise<Answer> =>
+  stepped(
+    turn.io,
+    step,
+    key,
+    () =>
+      turn.relay.call("thread_send", {
+        thread: turn.target,
+        message: text,
+        ...(delivery === undefined ? {} : { delivery }),
+        idempotency_key: key,
+        all_scope: true,
+      }),
+    delivery === undefined ? turn.baseline : {},
+  );

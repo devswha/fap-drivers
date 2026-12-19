@@ -28,6 +28,47 @@ export const refuseRetract = (route: ToolsRoute): Promise<never> =>
     }),
   );
 
+/** omo's thread tools answer their own requests, so none is raised here for a caller to answer. */
+export const refuseRequests = (route: ToolsRoute): Promise<never> =>
+  Promise.reject(
+    new Refusal("unsupported", "An omo thread of the thread tools raises no requests here.", {
+      details: {
+        harness: "omo",
+        reason: "requests_unsupported",
+        thread: `${route.device}/${route.thread}`,
+      },
+    }),
+  );
+
+/** An omo thread of the thread tools offers no agent config options here. */
+export const refuseConfig = (route: ToolsRoute): Promise<never> =>
+  Promise.reject(
+    new Refusal("unsupported", "An omo thread of the thread tools has no config options here.", {
+      details: {
+        harness: "omo",
+        reason: "config_unsupported",
+        thread: `${route.device}/${route.thread}`,
+      },
+    }),
+  );
+
+/** omo's thread tools stop no single entity of a turn, so none is asked. */
+export const refuseEntities = (route: ToolsRoute): Promise<never> =>
+  Promise.reject(
+    new Refusal(
+      "unsupported",
+      "An omo thread of the thread tools cannot stop one entity of its turn.",
+      {
+        next_action: "Interrupt the turn with thread_interrupt instead.",
+        details: {
+          harness: "omo",
+          reason: "entities_unsupported",
+          thread: `${route.device}/${route.thread}`,
+        },
+      },
+    ),
+  );
+
 /** An omo thread of the thread tools has no event stream here; its caller watches the thread. */
 export const refuseEvents = async (
   settings: Settings,

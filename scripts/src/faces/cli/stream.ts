@@ -1,15 +1,26 @@
-import { connect, host, option } from "../../../sdk.ts";
+import { connect, host, option, Refusal, VOCABULARIES } from "../../../sdk.ts";
 import { print, reported } from "./io.ts";
 
 // `events` and `poll` as another machine asks for them, answered by the SDK's host, and `events`
 // by hand, which follows a thread wherever it lives.
 
+/** `--vocabulary`, refused when it names one this skill does not serve. */
+export const vocabularyFlag = (args: readonly string[]) => {
+  const given = option(args, "--vocabulary");
+  if (given === undefined) return undefined;
+  const known = VOCABULARIES.find((each) => String(each) === given);
+  if (known !== undefined) return known;
+  throw new Refusal("invalid_arguments", `vocabulary must be one of ${VOCABULARIES.join(", ")}.`);
+};
+
 const fromFlags = (args: readonly string[]) => {
   const from_seq = option(args, "--from-seq");
   const from_turn = option(args, "--from-turn");
+  const vocabulary = vocabularyFlag(args);
   return {
     ...(from_seq === undefined ? {} : { from_seq: Number(from_seq) }),
     ...(from_turn === undefined ? {} : { from_turn }),
+    ...(vocabulary === undefined ? {} : { vocabulary }),
   };
 };
 

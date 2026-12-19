@@ -18,6 +18,8 @@ export const ERROR_CODES = [
   "expected_turn_mismatch",
   "driver_changed",
   "writes_held",
+  "already_answered",
+  "approval_unavailable",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

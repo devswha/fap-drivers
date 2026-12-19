@@ -39,7 +39,7 @@ idle
 
 ## The JSON stream
 
-`cli.ts events <thread> [--from-seq <n>] [--from-turn <turn>] [--replay] [--until-idle] [--cursor]` prints each event whole, one JSON object per line, with `seq`, `turn_id`, `at` and the kind's fields (`references/sdk.md` section 7). With `--cursor` it first prints `{"kind":"cursor","seq":n}`, the `seq` the events start after. In code, `harness.events({ thread, until_idle: true, from_turn })` yields the same values:
+`cli.ts events <thread> [--from-seq <n>] [--from-turn <turn>] [--replay] [--until-idle] [--vocabulary 2] [--cursor]` prints each event whole, one JSON object per line, with `seq`, `turn_id`, `at` and the kind's fields (`references/sdk.md` section 7). With `--cursor` it first prints `{"kind":"cursor","seq":n}`, the `seq` the events start after. In code, `harness.events({ thread, until_idle: true, from_turn })` yields the same values:
 
 ```js
 for await (const event of harness.events({ thread: "api-client", until_idle: true, from_turn: "t0002" })) {

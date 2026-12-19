@@ -6,7 +6,12 @@ import type { Frame } from "./specs.ts";
 
 const CLOSE_GRACE_MS = 5_000;
 
-export type Launched = { readonly model: string; readonly reasoning: string | undefined };
+export type Launched = {
+  readonly model: string;
+  readonly reasoning: string | undefined;
+  /** The config values it was launched with, as one comparable text. */
+  readonly config?: string | undefined;
+};
 
 // One long-lived harness process and the frames it writes. Every frame goes to whoever listens
 // at that moment; a listener is registered before the frame it waits for is written.

@@ -3,7 +3,7 @@ import { Refusal } from "../core/result.ts";
 import { ERROR_REPLY, LINK_VERSIONS as VERSIONS } from "./frames.ts";
 import { helloOf } from "./gate.ts";
 import type { Hello } from "./link.ts";
-import { isOldSkill, linkFailure } from "./outcome.ts";
+import { helloLost, isOldSkill, linkFailure } from "./outcome.ts";
 import type { Clock, Exit, Pipe, PipeProvider } from "./pipe.ts";
 import { learn } from "./record.ts";
 import { sessionOver, type Session } from "./session.ts";
@@ -94,7 +94,9 @@ const open = async (
     await session.close();
     if (exit !== undefined && isOldSkill(exit))
       throw linkFailure(device, "not_reached", "old_skill", exit.stderr);
-    throw linkFailure(device, "not_reached", "hello_failed", exit?.stderr ?? session.cause());
+    // ssh that ended with nothing on stdout may have said no machine has that name.
+    const quiet = provider.name === "ssh" && exit?.stdout_bytes === 0 ? "ssh" : undefined;
+    throw helloLost(device, "pipe", exit?.stderr ?? session.cause(), quiet);
   }
   // No pipe outlives an open that failed: it is ended before the failure goes on.
   const failed = async (error: unknown): Promise<never> => {

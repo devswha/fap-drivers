@@ -4,7 +4,7 @@ import { signalProcess } from "../core/child.ts";
 import { eventsFile } from "../core/events.ts";
 import { waitForFile } from "../core/files.ts";
 import { isSameProcess, readLock } from "../core/lock.ts";
-import { gone, until, untilEvent, WAIT_MS } from "./waits.ts";
+import { gone, until, WAIT_MS } from "./waits.ts";
 import { turnFiles } from "../core/turns.ts";
 import { TurnId } from "../core/ids.ts";
 import {
@@ -74,7 +74,7 @@ export const lost: Check = async (kit) => {
   // A replacement collects the cut turn by resuming the session it ran in, which only a persisted
   // session ref names: on a shared server the cut falls once that ref is persisted, never before.
   const persisted = async () => (await readSession(bench.dir(thread))) !== undefined;
-  if (shared && !(await untilEvent(persisted, [bench.dir(thread)], WAIT_MS))) {
+  if (shared && !(await until(persisted, [bench.dir(thread)], WAIT_MS))) {
     throw new ClauseFailed("the held turn's session ref was never persisted");
   }
   // The session the cut turn ran in, taken before the cut: the witness must name this one.

@@ -8,10 +8,21 @@ import type { Ask, Frame, RpcSpec } from "./specs.ts";
 
 export type Turn<State> = { state: State; ref: SessionRef | undefined };
 
-export const failed = (error: string, aborted: boolean): TurnOutcome => ({
+export const failed = (
+  error: string,
+  aborted: boolean,
+  kind?: string,
+  next_action?: string,
+): TurnOutcome => ({
   status: aborted ? "interrupted" : "error",
   response: "",
-  ...(aborted ? {} : { error }),
+  ...(aborted
+    ? {}
+    : {
+        error,
+        ...(kind === undefined ? {} : { error_kind: kind }),
+        ...(next_action === undefined ? {} : { next_action }),
+      }),
 });
 
 export const exitText = async (live: RpcChild, what: string): Promise<string> => {
@@ -20,6 +31,11 @@ export const exitText = async (live: RpcChild, what: string): Promise<string> =>
   const how = exit.signal === null ? `code ${exit.code}` : `signal ${exit.signal}`;
   return `the harness exited with ${how} ${what}${stderr === "" ? "" : `: ${stderr}`}`;
 };
+
+// What the spec learned of the session during the turn (an ACP session's cost) is kept on the
+// child's ref; a ref naming another session is not the child's and changes nothing.
+const refAfter = (held: SessionRef, told: SessionRef | undefined): SessionRef =>
+  told === undefined || told.id !== held.id ? held : { ...held, ...told };
 
 export const askOf =
   (live: RpcChild): Ask =>
@@ -44,7 +60,16 @@ const forwardSteers = async <State>(
   for await (const offer of io.steers) {
     const turn = running();
     const exchange =
-      turn === undefined ? undefined : spec.steer?.({ id: offer.id, text: offer.text }, turn.state);
+      turn === undefined
+        ? undefined
+        : spec.steer?.(
+            {
+              id: offer.id,
+              text: offer.text,
+              ...(offer.content === undefined ? {} : { content: offer.content }),
+            },
+            turn.state,
+          );
     if (exchange === undefined) {
       offer.refuse();
       continue;
@@ -136,7 +161,7 @@ export const follow = async <State>(
       ...(io.interrupted.aborted && (spec.stopped?.(turn.state) ?? true)
         ? { status: "interrupted" }
         : {}),
-      ...(turn.ref === undefined ? {} : { session_ref: turn.ref }),
+      ...(turn.ref === undefined ? {} : { session_ref: refAfter(turn.ref, outcome.session_ref) }),
     };
   } finally {
     running = false;

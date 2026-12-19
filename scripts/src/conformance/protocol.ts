@@ -110,6 +110,11 @@ export type Fact =
       /** The surface this launch runs, as the fake knows it (C16 requires it on a surface run). */
       readonly surface?: string;
       readonly started_at?: string;
+      /**
+       * The harness answered inside the runner (an in-process SDK): no process of its own was
+       * started, so there is none to end or to find left running.
+       */
+      readonly in_process?: true;
     }
   | { readonly pid: number; readonly kind: "stdin"; readonly text: string }
   | { readonly pid: number; readonly kind: "ready" }
@@ -164,6 +169,7 @@ const parseFact = (line: string): Fact | undefined => {
                   : JSON.stringify(json["surface"]),
             }),
         ...(typeof started_at === "string" ? { started_at } : {}),
+        ...(json["in_process"] === true ? { in_process: true } : {}),
       };
     }
     case "stdin":

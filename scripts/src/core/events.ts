@@ -1,14 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { appendEvent } from "./event-append.ts";
 import { join } from "node:path";
-import type { HarnessEvent, Usage } from "../driver/contract.ts";
-import { tallyFailures, type Failures } from "./failures.ts";
+import type { Usage } from "../driver/contract.ts";
 import { hasCode, isRecord, now, type Json } from "./files.ts";
 import type { TurnId } from "./ids.ts";
 import { maskJson } from "./redact.ts";
 import { storedJson } from "./publication.ts";
-import { assertNever } from "./result.ts";
 import type { FinalStatus } from "./turns.ts";
+import type { VocabularyBody } from "./vocabulary.ts";
 
 export type EventBody =
   | { readonly kind: "turn_started"; readonly model: string }
@@ -29,6 +28,9 @@ export type EventBody =
       readonly response: string;
       readonly error?: string;
     };
+
+/** A line of the entity vocabulary as a writer hands it to the log: marked `v: 2`. */
+export type VocabularyLine = { readonly v: 2 } & VocabularyBody;
 
 export type StoredEvent = {
   readonly seq: number;
@@ -72,7 +74,7 @@ export const endedTurns = async (threadDir: string): Promise<Set<string>> => {
 };
 
 export type EventLog = {
-  readonly append: (turn_id: TurnId, body: EventBody) => void;
+  readonly append: (turn_id: TurnId, body: EventBody | VocabularyLine) => void;
   /** Appends a turn's `turn_ended` unless the log already has one; answers whether it did. */
   readonly end: (turn_id: TurnId, body: Extract<EventBody, { kind: "turn_ended" }>) => boolean;
 };
@@ -81,7 +83,7 @@ export type EventLog = {
 // `hide`: values no event of this log may hold (a runner's handed values), hidden wherever they are.
 export const openEventLog = (threadDir: string, hide: readonly string[] = []): EventLog => {
   const path = eventsFile(threadDir);
-  const line = (turn_id: TurnId, body: EventBody) => (seq: number) =>
+  const line = (turn_id: TurnId, body: EventBody | VocabularyLine) => (seq: number) =>
     storedJson(path, maskJson(hide, { seq, turn_id, at: now(), ...body }), "event");
   return {
     append: (turn_id, body) => {
@@ -89,70 +91,4 @@ export const openEventLog = (threadDir: string, hide: readonly string[] = []): E
     },
     end: (turn_id, body) => appendEvent(path, line(turn_id, body), turn_id),
   };
-};
-
-export type Narrator = {
-  readonly emit: (event: HarnessEvent) => void;
-  /** Writes the text gathered so far as one `assistant` event. */
-  readonly flush: () => void;
-  /** The turn's failed tool calls so far, folded as their events pass. */
-  readonly failures: () => Failures;
-};
-
-// A harness streams its answer in pieces. Consecutive text pieces are joined into one
-// `assistant` event, written when a tool starts or the turn ends.
-export const narrate = (log: EventLog, turn_id: TurnId): Narrator => {
-  let text = "";
-  const tools = new Map<string, string>();
-  const tally = tallyFailures();
-  const write = (body: EventBody): void => {
-    log.append(turn_id, body);
-  };
-  const flush = (): void => {
-    if (text === "") return;
-    write({ kind: "assistant", text });
-    text = "";
-  };
-  const emit = (event: HarnessEvent): void => {
-    switch (event.type) {
-      case "text":
-        text += event.text;
-        return;
-      case "thinking":
-        write({ kind: "thinking", text: event.text });
-        return;
-      case "tool_start":
-        flush();
-        tools.set(event.id, event.name);
-        tally.started(event);
-        write({
-          kind: "tool",
-          name: event.name,
-          content: event.input === undefined ? "" : JSON.stringify(event.input),
-        });
-        return;
-      case "tool_end":
-        tally.ended(event);
-        write({
-          kind: "tool",
-          name: tools.get(event.id) ?? event.id,
-          content: event.output ?? "",
-          ...(event.failed === undefined ? {} : { failed: event.failed }),
-        });
-        return;
-      case "usage":
-        write({
-          kind: "usage",
-          usage: event.usage,
-          ...(event.cost_usd === undefined ? {} : { cost_usd: event.cost_usd }),
-        });
-        return;
-      case "notice":
-        write({ kind: "notice", text: event.text });
-        return;
-      default:
-        assertNever(event);
-    }
-  };
-  return { emit, flush, failures: tally.failures };
 };

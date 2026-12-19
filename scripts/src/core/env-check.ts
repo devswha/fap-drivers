@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Env } from "../driver/contract.ts";
 import { asText, isRecord } from "./files.ts";
+import { MCP_PREFIX } from "./mcp-servers.ts";
 
 // What a caller handed over in connect({ env }) is compared by value, never kept: a runner's lock
 // and a queued turn each hold a salted hash of every handed value, so a later send (or the runner
@@ -68,7 +69,12 @@ export const turnRefusal = (
   if (changed.length > 0) {
     return `env_changed_while_running: the runner working this thread was started without the values of ${changed.join(", ")} this turn was sent with; send it again once the thread is idle.`;
   }
-  const lost = unmatched(check, child, names);
+  // An MCP server's secret is never in a child's env: it reaches the agent in the session open.
+  const lost = unmatched(
+    check,
+    child,
+    names.filter((name) => !name.startsWith(MCP_PREFIX)),
+  );
   if (lost.length === 0) return undefined;
   return `env_scrubbed: the child of this turn would start without the values of ${lost.join(", ")} it was sent with (its driver scrubs them, or the path is unusable), so it was not started.`;
 };

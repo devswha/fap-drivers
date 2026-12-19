@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { capabilitiesProblem } from "./capabilities.ts";
 import { CONTRACT_VERSION, type Driver, type DriverKit, type Env } from "./contract.ts";
+import { acpDriver } from "./acp.ts";
 import { fapDriver } from "./fap.ts";
 import { parseSpec } from "./fap-spec.ts";
 import { surfacesProblem } from "./surfaces.ts";
@@ -100,7 +101,7 @@ const fromSpec = async (path: string, kit: DriverKit): Promise<Made> => {
   const spec = parseSpec(await readFile(path, "utf8"));
   return "reason" in spec
     ? { reason: `FAP spec: ${spec.reason}` }
-    : { driver: fapDriver(spec, kit) };
+    : { driver: spec.wire === "acp" ? acpDriver(spec, kit) : fapDriver(spec, kit) };
 };
 
 const make = async (path: string, kit: DriverKit): Promise<Made> => {

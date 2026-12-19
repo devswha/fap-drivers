@@ -3,6 +3,7 @@ import type { inputs } from "../ops/fields.ts";
 import type { Parsed } from "../ops/parse.ts";
 import { machineId, nodeId } from "./origin.ts";
 import type { Settings } from "./env.ts";
+import { heldRequests, readRequests, type PendingRequest } from "./request-log.ts";
 import { threadPath } from "./store.ts";
 import { waitForTurns } from "./turn-wait.ts";
 import { locate } from "./target.ts";
@@ -22,6 +23,8 @@ export type ReadResult = {
   /** The newest turn, with its response and structured output once it has ended. */
   readonly turn?: TurnView;
   readonly wait?: { readonly waited_ms: number; readonly ended: boolean };
+  /** The requests the harness waits on, which request_answer answers. */
+  readonly requests: readonly PendingRequest[];
 };
 
 export const readThread = async (settings: Settings, params: ReadParams): Promise<ReadResult> => {
@@ -31,7 +34,8 @@ export const readThread = async (settings: Settings, params: ReadParams): Promis
   const { record } = await locate(settings, params.thread, params.all_scope);
   const dir = threadPath(settings.stateDir, record.thread);
   const wait = wait_ms === undefined ? undefined : await waitForTurns(settings, dir, wait_ms);
-  const { states } = await readTurns(dir);
+  const turns = await readTurns(dir);
+  const { states } = turns;
   const page = pageItems(await readItems(dir, states), {
     max_bytes,
     ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
@@ -43,5 +47,6 @@ export const readThread = async (settings: Settings, params: ReadParams): Promis
     ...page,
     ...(last === undefined ? {} : { turn: turnView(dir, last) }),
     ...(wait === undefined ? {} : { wait }),
+    requests: await heldRequests(dir, await readRequests(dir), turns),
   };
 };

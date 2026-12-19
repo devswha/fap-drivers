@@ -2,6 +2,7 @@ import type { Settings } from "../core/env.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal, type ErrorBody } from "../core/result.ts";
 import { linkTo } from "../link/link.ts";
+import { noSuchMachine } from "../link/outcome.ts";
 import { keptRelay, learnRelay, recordOf } from "../link/record.ts";
 import type { Machine } from "./machines.ts";
 import { transportOf } from "./reach.ts";
@@ -103,31 +104,15 @@ const askHost = async (
   return { kind: "ids", ids };
 };
 
-// No host of that name at all, as the reach itself says so (never anything the host printed): ssh
-// that could not resolve that very name (a jump host it could not resolve says nothing of the
-// target), hc that knows no such machine.
+// No host of that name at all, as the reach itself says so (link/outcome.ts): the hello's own
+// `not_found`, or the words of a reach that failed a call sent without one.
 const noSuchHost = (settings: Settings, host: string, error: ErrorBody): boolean => {
+  if (error.code === "not_found" && error.details?.["reason"] === "device_unknown") return true;
   const output = asText(error.details?.["output"]);
   if (error.code !== "device_unavailable" || output === undefined) return false;
   if (error.details?.["answered_by"] === "device") return false;
-  return transportOf(settings) === "ssh" ? missesOnly(output, host) : HC_NO_HOST.test(output);
+  return noSuchMachine(transportOf(settings), host, output);
 };
-
-const SSH_NO_HOST = /^ssh: Could not resolve hostname (\S+): (.*)$/gm;
-// What a resolver says when a name has no address at all; a temporary failure says nothing of it.
-const NO_SUCH_NAME =
-  /Name or service not known|nodename nor servname provided|No address associated with hostname|Name does not resolve|Unknown host/i;
-
-// ssh names the host it could not resolve, lowercased: every such line must name the target, and
-// say the name has no address, not that it could not be looked up now.
-const missesOnly = (stderr: string, host: string): boolean => {
-  const missed = [...stderr.matchAll(SSH_NO_HOST)];
-  return (
-    missed.length > 0 &&
-    missed.every(([, name, why]) => name === host.toLowerCase() && NO_SUCH_NAME.test(why ?? ""))
-  );
-};
-const HC_NO_HOST = /^\{"error":\{.*"kind":"machine_unknown"|^hc: no machine named /m;
 
 // The id the relay CLI gives the one row it lists in a home that is on no relay (its kind
 // "local"): the machine itself, never a relay device.

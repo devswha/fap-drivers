@@ -22,7 +22,10 @@ import type { Fact } from "./protocol.ts";
 
 // The bench's own server outlives every turn by design; only what a runner started is judged.
 const survivors = async (facts: readonly Fact[], server?: number): Promise<number[]> => {
-  const pids = [...launches(facts), ...facts.filter((fact) => fact.kind === "probe")]
+  const pids = [
+    ...launches(facts).filter((launch) => launch.in_process !== true),
+    ...facts.filter((fact) => fact.kind === "probe"),
+  ]
     .map((fact) => fact.pid)
     .filter((pid) => pid !== server);
   const alive = await Promise.all(pids.map(async (pid) => ((await gone(pid)) ? [] : [pid])));

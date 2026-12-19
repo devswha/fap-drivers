@@ -5,6 +5,7 @@ import { runConformance } from "../conformance.ts";
 import { connect, type Harness } from "../sdk.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
 import { isRecord } from "../src/core/files.ts";
+import { parseEvent } from "../src/core/transcript.ts";
 import { kit } from "../src/driver/kit.ts";
 import type { Preset } from "../src/driver/capabilities.ts";
 import { answerDialog } from "../src/driver/omo-dialogs.ts";
@@ -65,6 +66,19 @@ const twoRunnerLifetimes = async (client: Harness) => {
   await quiet(client, thread);
   return thread;
 };
+
+test("an omo-compatible thread forks at launch with --fork, and the source is kept", async () => {
+  const results = await runConformance(driver, {
+    binary: FAKE_OMO,
+    state_dir: join(rig.base, "kit"),
+    surface: "default",
+  });
+
+  expect(results.filter((result) => result.verdict === "fail")).toEqual([]);
+  expect(results.find((result) => result.clause.endsWith("FORK"))).toMatchObject({
+    verdict: "pass",
+  });
+}, 240_000);
 
 test("the omo-compatible driver fails no conformance clause against the fake, steer included", async () => {
   const results = await runConformance(driver, {
@@ -160,8 +174,8 @@ const askedTurn = async (preset: Preset, extra: Names = {}) => {
   const notices = readFileSync(join(rig.base, "state", "threads", thread, "events.ndjson"), "utf8")
     .split("\n")
     .flatMap((line) => {
-      const event: unknown = line === "" ? undefined : JSON.parse(line);
-      return isRecord(event) && event["kind"] === "notice" ? [event["text"]] : [];
+      const event = parseEvent(line);
+      return event?.kind === "notice" ? [event.text] : [];
     });
   return { turn: read.turn, answers: sent("extension_ui_response"), notices };
 };
@@ -176,7 +190,7 @@ test("a permission dialog under full-access is answered Allow once", async () =>
   expect(notices).toEqual(["allowed permission (full-access): Permission required: eval"]);
 });
 
-test.each(["auto", "accept-edits"] as const)(
+test.each(["auto", "accept-edits", "read-only"] as const)(
   "a permission dialog under %s is declined, so the turn ends instead of waiting",
   async (preset) => {
     const { turn, answers, notices } = await askedTurn(preset);

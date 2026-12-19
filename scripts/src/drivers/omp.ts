@@ -130,7 +130,7 @@ const agentEnd = (state: Omp, frame: Frame): Omp => {
   };
 };
 
-const reduce = (state: Omp, frame: Frame): Step<Omp> => {
+export const reduce = (state: Omp, frame: Frame): Step<Omp> => {
   switch (frame["type"]) {
     case "message_update": {
       const events = streamEvents(field(frame, "assistantMessageEvent"));

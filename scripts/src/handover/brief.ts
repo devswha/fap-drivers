@@ -1,3 +1,5 @@
+import { ruleLine, RULES } from "../lane/rules.ts";
+
 export type Brief = {
   /** What to build, in one or two sentences. Rendered last, after everything it depends on. */
   readonly goal: string;
@@ -80,7 +82,7 @@ const verification = (brief: Brief): string[] => {
 const rules = (brief: Brief): string[] => {
   const scoped = (brief.files?.edit?.length ?? 0) > 0;
   const checked = verification(brief).length > 0;
-  return [
+  const numbered = [
     ...(brief.contract === undefined
       ? []
       : [
@@ -94,6 +96,9 @@ const rules = (brief: Brief): string[] => {
       : []),
     "End with: the files you changed, each command with its exit code, screenshot paths, every deviation from the contract, and what you could not verify.",
   ].map((rule, index) => `${index + 1}. ${rule}`);
+  // A lane brief (one that names its task) carries the standing rules lane_send attaches, by the
+  // same ids, so a report can cite them; a plain brief renders as it always did.
+  return brief.task === undefined ? numbered : [...numbered, "", ...RULES.map(ruleLine)];
 };
 
 /**

@@ -10,6 +10,7 @@ import { loadPointers, pointerAt, refreshPointer, type Pointer } from "./pointer
 import { opOf } from "../ops/index.ts";
 import { deliveryUnknown, outcomeOf } from "./omo-outcome.ts";
 import { answered, linkTo } from "../link/link.ts";
+import { later } from "../link/last-seen.ts";
 
 /** Where a call about a thread goes when the thread lives on another machine. */
 export type Route = {
@@ -84,9 +85,11 @@ const forwardOwned = async <T extends object>(
         : error;
     if (pointer === undefined) throw refused;
     const body = refused.body;
+    // The pointer's last answer, or the link's (link/last-seen.ts), whichever is later.
+    const last_seen = later(asText(body.details?.["last_seen"]), pointer.last_seen);
     const annotated = new Refusal(body.code, body.message, {
       ...body,
-      details: { ...body.details, pointer: pointer.id, last_seen: pointer.last_seen },
+      details: { ...body.details, pointer: pointer.id, last_seen },
     });
     if (code === "device_unavailable") throw annotated;
     throw await cachedRefusal(annotated, () =>

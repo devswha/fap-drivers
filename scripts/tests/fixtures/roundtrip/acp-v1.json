@@ -1,0 +1,765 @@
+{
+  "version": "v1",
+  "agent_capabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+      "image": true,
+      "audio": true,
+      "embeddedContext": true,
+      "_meta": {
+        "example.com/key": "promptCapabilities"
+      }
+    },
+    "mcpCapabilities": {
+      "http": true,
+      "sse": true,
+      "acp": true,
+      "_meta": {
+        "example.com/key": "mcpCapabilities"
+      }
+    },
+    "sessionCapabilities": {
+      "list": {
+        "_meta": {
+          "example.com/key": "list"
+        }
+      },
+      "delete": {
+        "_meta": {
+          "example.com/key": "delete"
+        }
+      },
+      "additionalDirectories": {
+        "_meta": {
+          "example.com/key": "additionalDirectories"
+        }
+      },
+      "systemPrompt": {
+        "mode": {
+          "override": {
+            "_meta": {
+              "example.com/key": "override"
+            }
+          },
+          "_meta": {
+            "example.com/key": "mode"
+          }
+        },
+        "_meta": {
+          "example.com/key": "systemPrompt"
+        }
+      },
+      "fork": {
+        "_meta": {
+          "example.com/key": "fork"
+        }
+      },
+      "archive": {
+        "_meta": {
+          "example.com/key": "archive"
+        }
+      },
+      "status": {
+        "_meta": {
+          "example.com/key": "status"
+        }
+      },
+      "options": {
+        "_meta": {
+          "example.com/key": "options"
+        }
+      },
+      "title": {
+        "_meta": {
+          "example.com/key": "title"
+        }
+      },
+      "resume": {
+        "_meta": {
+          "example.com/key": "resume"
+        }
+      },
+      "close": {
+        "_meta": {
+          "example.com/key": "close"
+        }
+      },
+      "_meta": {
+        "example.com/key": "sessionCapabilities"
+      }
+    },
+    "auth": {
+      "status": {
+        "_meta": {
+          "example.com/key": "status"
+        }
+      },
+      "logout": {
+        "_meta": {
+          "example.com/key": "logout"
+        }
+      },
+      "_meta": {
+        "example.com/key": "auth"
+      }
+    },
+    "providers": {
+      "_meta": {
+        "example.com/key": "providers"
+      }
+    },
+    "_meta": {
+      "example.com/key": "AgentCapabilities"
+    }
+  },
+  "client_capabilities": {
+    "fs": {
+      "readTextFile": true,
+      "writeTextFile": true,
+      "_meta": {
+        "example.com/key": "fs"
+      }
+    },
+    "terminal": true,
+    "session": {
+      "compaction": {},
+      "configOptions": {
+        "boolean": {
+          "_meta": {
+            "example.com/key": "boolean"
+          }
+        },
+        "_meta": {
+          "example.com/key": "configOptions"
+        }
+      },
+      "notices": {},
+      "promptSuggestions": {
+        "image": {
+          "_meta": {
+            "example.com/key": "image"
+          }
+        },
+        "audio": {
+          "_meta": {
+            "example.com/key": "audio"
+          }
+        },
+        "embeddedContext": {
+          "_meta": {
+            "example.com/key": "embeddedContext"
+          }
+        },
+        "_meta": {
+          "example.com/key": "promptSuggestions"
+        }
+      },
+      "cursors": {},
+      "_meta": {
+        "example.com/key": "session"
+      }
+    },
+    "subagents": {
+      "_meta": {
+        "example.com/key": "subagents"
+      }
+    },
+    "plan": {
+      "_meta": {
+        "example.com/key": "plan"
+      }
+    },
+    "auth": {
+      "terminal": true,
+      "_meta": {
+        "example.com/key": "auth"
+      }
+    },
+    "elicitation": {
+      "form": {
+        "_meta": {
+          "example.com/key": "form"
+        }
+      },
+      "url": {
+        "_meta": {
+          "example.com/key": "url"
+        }
+      },
+      "_meta": {
+        "example.com/key": "elicitation"
+      }
+    },
+    "_meta": {
+      "example.com/key": "ClientCapabilities"
+    }
+  },
+  "updates": [
+    {
+      "content": {
+        "annotations": {
+          "audience": [
+            null
+          ],
+          "lastModified": "lastModified-value",
+          "priority": 7,
+          "_meta": {
+            "example.com/key": "annotations"
+          }
+        },
+        "text": "text-value",
+        "_meta": {
+          "example.com/key": "content"
+        },
+        "type": "text"
+      },
+      "messageId": "messageId-value",
+      "_meta": {
+        "example.com/key": "user_message_chunk"
+      },
+      "sessionUpdate": "user_message_chunk"
+    },
+    {
+      "content": {
+        "annotations": {
+          "audience": [
+            null
+          ],
+          "lastModified": "lastModified-value",
+          "priority": 7,
+          "_meta": {
+            "example.com/key": "annotations"
+          }
+        },
+        "text": "text-value",
+        "_meta": {
+          "example.com/key": "content"
+        },
+        "type": "text"
+      },
+      "messageId": "messageId-value",
+      "_meta": {
+        "example.com/key": "agent_message_chunk"
+      },
+      "sessionUpdate": "agent_message_chunk"
+    },
+    {
+      "content": {
+        "annotations": {
+          "audience": [
+            null
+          ],
+          "lastModified": "lastModified-value",
+          "priority": 7,
+          "_meta": {
+            "example.com/key": "annotations"
+          }
+        },
+        "text": "text-value",
+        "_meta": {
+          "example.com/key": "content"
+        },
+        "type": "text"
+      },
+      "messageId": "messageId-value",
+      "_meta": {
+        "example.com/key": "agent_thought_chunk"
+      },
+      "sessionUpdate": "agent_thought_chunk"
+    },
+    {
+      "toolCallId": "toolCallId-value",
+      "title": "title-value",
+      "name": "name-value",
+      "kind": "read",
+      "status": "pending",
+      "content": [
+        {
+          "content": {},
+          "_meta": {
+            "example.com/key": "content"
+          },
+          "type": "content"
+        }
+      ],
+      "locations": [
+        {
+          "path": "path-value",
+          "line": 7,
+          "_meta": {
+            "example.com/key": "locations"
+          }
+        }
+      ],
+      "rawInput": null,
+      "rawOutput": null,
+      "_meta": {
+        "example.com/key": "tool_call"
+      },
+      "sessionUpdate": "tool_call"
+    },
+    {
+      "toolCallId": "toolCallId-value",
+      "kind": "read",
+      "status": "pending",
+      "title": "title-value",
+      "name": "name-value",
+      "content": [
+        {
+          "content": {},
+          "_meta": {
+            "example.com/key": "content"
+          },
+          "type": "content"
+        }
+      ],
+      "locations": [
+        {
+          "path": "path-value",
+          "line": 7,
+          "_meta": {
+            "example.com/key": "locations"
+          }
+        }
+      ],
+      "rawInput": null,
+      "rawOutput": null,
+      "_meta": {
+        "example.com/key": "tool_call_update"
+      },
+      "sessionUpdate": "tool_call_update"
+    },
+    {
+      "entries": [
+        {
+          "content": "content-value",
+          "priority": "high",
+          "status": "pending",
+          "_meta": {
+            "example.com/key": "entries"
+          }
+        }
+      ],
+      "_meta": {
+        "example.com/key": "plan"
+      },
+      "sessionUpdate": "plan"
+    },
+    {
+      "plan": {
+        "planId": "planId-value",
+        "entries": [
+          {
+            "content": "content-value",
+            "priority": {},
+            "status": {},
+            "_meta": {
+              "example.com/key": "entries"
+            }
+          }
+        ],
+        "_meta": {
+          "example.com/key": "plan"
+        },
+        "type": "items"
+      },
+      "_meta": {
+        "example.com/key": "plan_update"
+      },
+      "sessionUpdate": "plan_update"
+    },
+    {
+      "planId": "planId-value",
+      "_meta": {
+        "example.com/key": "plan_removed"
+      },
+      "sessionUpdate": "plan_removed"
+    },
+    {
+      "availableCommands": [
+        {
+          "name": "name-value",
+          "description": "description-value",
+          "input": {
+            "hint": "hint-value",
+            "_meta": {
+              "example.com/key": "input"
+            }
+          },
+          "_meta": {
+            "example.com/key": "availableCommands"
+          }
+        }
+      ],
+      "_meta": {
+        "example.com/key": "available_commands_update"
+      },
+      "sessionUpdate": "available_commands_update"
+    },
+    {
+      "currentModeId": "currentModeId-value",
+      "_meta": {
+        "example.com/key": "current_mode_update"
+      },
+      "sessionUpdate": "current_mode_update"
+    },
+    {
+      "configOptions": [
+        {
+          "currentValue": "currentValue-value",
+          "options": [
+            null
+          ],
+          "type": "select"
+        }
+      ],
+      "_meta": {
+        "example.com/key": "config_option_update"
+      },
+      "sessionUpdate": "config_option_update"
+    },
+    {
+      "title": "title-value",
+      "updatedAt": "updatedAt-value",
+      "_meta": {
+        "example.com/key": "session_info_update"
+      },
+      "sessionUpdate": "session_info_update"
+    },
+    {
+      "used": 7,
+      "size": 7,
+      "cost": {
+        "amount": 7,
+        "currency": "currency-value",
+        "_meta": {
+          "example.com/key": "cost"
+        }
+      },
+      "_meta": {
+        "example.com/key": "usage_update"
+      },
+      "sessionUpdate": "usage_update"
+    },
+    {
+      "severity": "info",
+      "title": "title-value",
+      "description": "description-value",
+      "_meta": {
+        "example.com/key": "notice"
+      },
+      "sessionUpdate": "notice"
+    },
+    {
+      "compactionId": "compactionId-value",
+      "status": "in_progress",
+      "summary": [
+        {
+          "annotations": {
+            "audience": [
+              null
+            ],
+            "lastModified": "lastModified-value",
+            "priority": 7,
+            "_meta": {
+              "example.com/key": "annotations"
+            }
+          },
+          "text": "text-value",
+          "_meta": {
+            "example.com/key": "summary"
+          },
+          "type": "text"
+        }
+      ],
+      "error": "error-value",
+      "_meta": {
+        "example.com/key": "compaction_update"
+      },
+      "sessionUpdate": "compaction_update"
+    },
+    {
+      "compactionId": "compactionId-value",
+      "content": {
+        "annotations": {
+          "audience": [
+            null
+          ],
+          "lastModified": "lastModified-value",
+          "priority": 7,
+          "_meta": {
+            "example.com/key": "annotations"
+          }
+        },
+        "text": "text-value",
+        "_meta": {
+          "example.com/key": "content"
+        },
+        "type": "text"
+      },
+      "_meta": {
+        "example.com/key": "compaction_summary_chunk"
+      },
+      "sessionUpdate": "compaction_summary_chunk"
+    },
+    {
+      "suggestions": [
+        {
+          "prompt": [
+            {
+              "annotations": null,
+              "text": "text-value",
+              "_meta": {
+                "example.com/key": "prompt"
+              },
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "example.com/key": "suggestions"
+          }
+        }
+      ],
+      "_meta": {
+        "example.com/key": "prompt_suggestions_update"
+      },
+      "sessionUpdate": "prompt_suggestions_update"
+    },
+    {
+      "cursorId": "cursorId-value",
+      "capabilities": {
+        "fork": {
+          "_meta": {
+            "example.com/key": "fork"
+          }
+        },
+        "_meta": {
+          "example.com/key": "capabilities"
+        }
+      },
+      "anchor": {
+        "messageId": "messageId-value",
+        "position": "before",
+        "_meta": {
+          "example.com/key": "anchor"
+        },
+        "type": "user_message"
+      },
+      "_meta": {
+        "example.com/key": "cursor_update"
+      },
+      "sessionUpdate": "cursor_update"
+    },
+    {
+      "sessionId": "sessionId-value",
+      "title": "title-value",
+      "description": "description-value",
+      "capabilities": {
+        "cancel": {
+          "_meta": {
+            "example.com/key": "cancel"
+          }
+        },
+        "_meta": {
+          "example.com/key": "capabilities"
+        }
+      },
+      "state": {
+        "_meta": {
+          "example.com/key": "state"
+        },
+        "state": "running"
+      },
+      "cwd": "cwd-value",
+      "additionalDirectories": [
+        "additionalDirectories-value"
+      ],
+      "_meta": {
+        "example.com/key": "subagent_update"
+      },
+      "sessionUpdate": "subagent_update"
+    },
+    {
+      "messageId": "messageId-value",
+      "senderSessionId": "senderSessionId-value",
+      "recipientSessionId": "recipientSessionId-value",
+      "senderMessageId": "senderMessageId-value",
+      "recipientMessageId": "recipientMessageId-value",
+      "content": [
+        {
+          "annotations": {
+            "audience": [
+              null
+            ],
+            "lastModified": "lastModified-value",
+            "priority": 7,
+            "_meta": {
+              "example.com/key": "annotations"
+            }
+          },
+          "text": "text-value",
+          "_meta": {
+            "example.com/key": "content"
+          },
+          "type": "text"
+        }
+      ],
+      "_meta": {
+        "example.com/key": "session_message"
+      },
+      "sessionUpdate": "session_message"
+    },
+    {
+      "messageId": "messageId-value",
+      "content": {
+        "annotations": {
+          "audience": [
+            null
+          ],
+          "lastModified": "lastModified-value",
+          "priority": 7,
+          "_meta": {
+            "example.com/key": "annotations"
+          }
+        },
+        "text": "text-value",
+        "_meta": {
+          "example.com/key": "content"
+        },
+        "type": "text"
+      },
+      "_meta": {
+        "example.com/key": "session_message_chunk"
+      },
+      "sessionUpdate": "session_message_chunk"
+    },
+    {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "extra-1",
+      "title": "vendor keys",
+      "vendor_field": {
+        "inner_key": 1,
+        "innerCamel": 2
+      }
+    },
+    {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "extra-1",
+      "status": "queued"
+    },
+    {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "extra-1",
+      "status": "_queued"
+    },
+    {
+      "sessionUpdate": "_vendor_progress",
+      "percent": 40,
+      "detail_text": {
+        "innerKey": "x"
+      }
+    }
+  ],
+  "prompt": [
+    {
+      "annotations": {
+        "audience": [
+          "assistant"
+        ],
+        "lastModified": "lastModified-value",
+        "priority": 7,
+        "_meta": {
+          "example.com/key": "annotations"
+        }
+      },
+      "text": "text-value",
+      "_meta": {
+        "example.com/key": "text"
+      },
+      "type": "text"
+    },
+    {
+      "annotations": {
+        "audience": [
+          "assistant"
+        ],
+        "lastModified": "lastModified-value",
+        "priority": 7,
+        "_meta": {
+          "example.com/key": "annotations"
+        }
+      },
+      "data": "AAAA",
+      "mimeType": "mimeType-value",
+      "uri": "uri-value",
+      "_meta": {
+        "example.com/key": "image"
+      },
+      "type": "image"
+    },
+    {
+      "annotations": {
+        "audience": [
+          "assistant"
+        ],
+        "lastModified": "lastModified-value",
+        "priority": 7,
+        "_meta": {
+          "example.com/key": "annotations"
+        }
+      },
+      "data": "AAAA",
+      "mimeType": "mimeType-value",
+      "_meta": {
+        "example.com/key": "audio"
+      },
+      "type": "audio"
+    },
+    {
+      "annotations": {
+        "audience": [
+          "assistant"
+        ],
+        "lastModified": "lastModified-value",
+        "priority": 7,
+        "_meta": {
+          "example.com/key": "annotations"
+        }
+      },
+      "description": "description-value",
+      "mimeType": "mimeType-value",
+      "name": "name-value",
+      "size": 7,
+      "title": "title-value",
+      "uri": "uri-value",
+      "_meta": {
+        "example.com/key": "resource_link"
+      },
+      "type": "resource_link"
+    },
+    {
+      "annotations": {
+        "audience": [
+          "assistant"
+        ],
+        "lastModified": "lastModified-value",
+        "priority": 7,
+        "_meta": {
+          "example.com/key": "annotations"
+        }
+      },
+      "resource": {
+        "mimeType": "mimeType-value",
+        "text": "text-value",
+        "uri": "uri-value",
+        "_meta": {
+          "example.com/key": "resource"
+        }
+      },
+      "_meta": {
+        "example.com/key": "resource"
+      },
+      "type": "resource"
+    }
+  ]
+}

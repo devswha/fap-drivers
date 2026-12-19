@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Env } from "../driver/contract.ts";
 import { isRecord } from "./files.ts";
+import { hiddenValues, MCP_PREFIX } from "./mcp-servers.ts";
 import type { RunnerOptions } from "./lifetime.ts";
 import { guardRunnerLog } from "./runner-log.ts";
 
@@ -21,7 +22,10 @@ const takeEnv = async (
     if (!entries.every((entry): entry is [string, string] => typeof entry[1] === "string"))
       process.exit(1);
     const handed = Object.fromEntries(entries);
-    return { env: { ...process.env, ...handed }, handed };
+    // An MCP server's secret is for the session open only (core/mcp-servers.ts): it stays out of
+    // the runner's environment, so no child, terminal or helper the runner starts inherits it.
+    const env = Object.fromEntries(entries.filter(([name]) => !name.startsWith(MCP_PREFIX)));
+    return { env: { ...process.env, ...env }, handed };
   } finally {
     clearTimeout(timer);
   }
@@ -44,7 +48,7 @@ export const runnerInput = async (
         ? Bun.stdin.text()
         : undefined;
   const taken = input === undefined ? undefined : await takeEnv(input);
-  if (taken !== undefined) guardRunnerLog(Object.values(taken.handed), threadDir);
+  if (taken !== undefined) guardRunnerLog(hiddenValues(taken.handed), threadDir);
   const killAfter = process.env["OMO_HARNESS_KILL_AFTER_MS"];
   return {
     threadDir,

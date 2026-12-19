@@ -1,4 +1,6 @@
+import { readCeilings } from "../core/access.ts";
 import { hostId } from "../core/host-id.ts";
+import { VOCABULARIES } from "../core/vocabulary.ts";
 import { skillHead } from "../device/fleet.ts";
 import { op_list } from "./index.ts";
 import type { Hello } from "../link/link.ts";
@@ -44,13 +46,18 @@ export function catalogOps() {
       input: inputs.hello,
     },
     async ({ settings }): Promise<Hello> => {
-      const [skill_head, host_id] = await Promise.all([skillHead(settings), hostId(settings)]);
+      const [skill_head, host_id, ceilings] = await Promise.all([
+        skillHead(settings),
+        hostId(settings),
+        readCeilings(settings),
+      ]);
       return {
         link: 1,
         ops: op_list().map((op) => op.name),
-        access: "full",
-        preset_ceiling: "full-access",
+        access: ceilings.access,
+        preset_ceiling: ceilings.preset_ceiling,
         host_id,
+        vocabularies: [...VOCABULARIES],
         ...(skill_head === undefined ? {} : { skill_head }),
       };
     },

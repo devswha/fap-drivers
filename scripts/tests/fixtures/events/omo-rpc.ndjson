@@ -1,0 +1,4 @@
+{"kind":"message_chunk","message_id":"t0001-1","role":"thought","content":{"type":"text","text":"The user wants exactly \""}}
+{"kind":"message_chunk","message_id":"t0001-1","role":"thought","content":{"type":"text","text":"pong\" as"}}
+{"kind":"usage","input_tokens":4,"output_tokens":247,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":38892,"cost":{"amount":0.19816099999999998,"currency":"USD"}}
+{"kind":"message_chunk","message_id":"t0001-2","role":"assistant","content":{"type":"text","text":"pong"}}

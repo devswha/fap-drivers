@@ -57,8 +57,14 @@ if (args[0] === "app-server") {
 
 recordLaunch(env, args);
 recordFact(env, { kind: "stdin", text: await Bun.stdin.text() });
-const at = args.indexOf("resume");
-const session = at === -1 ? RECORDED_ID : (args[at + 1] ?? RECORDED_ID);
+// `exec fork <source>` copies the source into a new session, which this launch's frames name.
+const forkAt = args.indexOf("fork");
+const resumeAt = args.indexOf("resume");
+const at = forkAt === -1 ? resumeAt : forkAt;
+const named_source = at === -1 ? undefined : args[at + 1];
+const session = forkAt !== -1 ? crypto.randomUUID() : (named_source ?? RECORDED_ID);
+if (forkAt !== -1 && named_source !== undefined)
+  recordFact(env, { kind: "fork", source: named_source, copy: session });
 const named = env["FAKE_CODEX_WIRE"];
 
 if (named !== undefined) {

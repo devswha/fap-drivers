@@ -19,7 +19,7 @@ import {
   spawnPath,
   type RunnerLock,
 } from "./lock.ts";
-import { watchPaths } from "./tail.ts";
+import { watchPaths, type Watching } from "./tail.ts";
 import { Refusal } from "./result.ts";
 import { oneReading } from "./process-identity.ts";
 import { readTurns, type Turns } from "./turns.ts";
@@ -247,8 +247,8 @@ export const AWAIT_SPAWN = "--await-spawn";
  * idle: once a runner's work can be observed, its launcher has nothing left to write.
  */
 /** What a waiting runner watches for its spawn record: its thread folder. */
-export const spawnWatch = (threadDir: string, rescan_ms?: number) =>
-  watchPaths([threadDir], rescan_ms);
+export const spawnWatch = (threadDir: string, rescan_ms?: number, watching?: Watching) =>
+  watchPaths([threadDir], rescan_ms, watching);
 
 export const spawnRecorded = async (
   threadDir: string,

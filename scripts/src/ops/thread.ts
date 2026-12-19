@@ -1,3 +1,6 @@
+import { parseContent, requiredPrompt } from "../core/content.ts";
+import { heldValueNames } from "../core/mcp-servers.ts";
+import type { Json } from "../core/files.ts";
 import { listThreads, renameThread, setModel, setReasoning } from "../core/manage.ts";
 import { readThread } from "../core/reading.ts";
 import { retractTurn } from "../core/retract.ts";
@@ -12,6 +15,7 @@ import {
   interruptWithTools,
   readWithTools,
   sendWithTools,
+  toolsMessage,
 } from "../device/tools-calls.ts";
 import { refuseRetract, unlessLost } from "../device/tools-route.ts";
 import {
@@ -22,6 +26,20 @@ import {
 import { createOp } from "./create.ts";
 import { define, operation, type Context } from "./define.ts";
 import { inputs } from "./fields.ts";
+import { parseRead, readOnly, viewRead } from "./read-view.ts";
+import { parseInput } from "./parse.ts";
+
+// A send names its message as text or as content blocks, and never both; the blocks are read here,
+// so a send to another machine is refused before it travels.
+const sendParams = (json: Json) => {
+  const given = parseInput(inputs.thread_send, json);
+  // The values arrive already taken out (ops/define.ts): each names a server and a pair.
+  if (given.mcp_values !== undefined) heldValueNames(given.mcp_values);
+  const params =
+    given.content === undefined ? given : { ...given, content: parseContent(given.content) };
+  requiredPrompt(params.message, params.content);
+  return params;
+};
 
 export function threadOps() {
   const read = {
@@ -61,17 +79,23 @@ export function threadOps() {
   );
 
   const thread_read = operation(
-    { ...read, name: "thread_read", description: "Read a thread.", input: inputs.thread_read },
+    {
+      ...read,
+      name: "thread_read",
+      description: "Read a thread.",
+      input: inputs.thread_read,
+      parse: parseRead,
+    },
     ({ settings, name, bound, runtime }, parse) =>
       runtime.routesFor(settings, name, bound)(
         parse,
-        (p, place) => {
+        async (p, place) => {
           endSelection(settings.stateDir);
-          return readThread(place, p);
+          return viewRead(await readThread(place, readOnly(p)), p);
         },
         (r, p) =>
-          runtime.forward(settings, r, "thread_read", p, (a) =>
-            runtime.decodeRead(r.device, a, parseAddress(p.thread).device),
+          runtime.forward(settings, r, "thread_read", readOnly(p), (a) =>
+            viewRead(runtime.decodeRead(r.device, a, parseAddress(p.thread).device), p),
           ),
         (r, p) => readWithTools(settings, r, p),
       ),
@@ -82,8 +106,10 @@ export function threadOps() {
       name: "thread_send",
       description: "Send a message to a thread.",
       input: inputs.thread_send,
+      parse: sendParams,
       mutation: "send",
       carries: "both",
+      secrets: "mcp_values",
     },
     ({ settings, name, bound, runtime }, parse, input) =>
       runtime.routesFor(settings, name, bound)(
@@ -93,7 +119,10 @@ export function threadOps() {
           runtime.forward(settings, r, "thread_send", p, (a) =>
             runtime.decodeSent(r.device, a, parseAddress(p.thread).device),
           ),
-        (r, p) => unlessLost("send", () => sendWithTools(settings, r, p)),
+        (r, p) => {
+          const message = toolsMessage(p);
+          return unlessLost("send", () => sendWithTools(settings, r, p, message));
+        },
         runtime.sentPolicy,
         input,
       ),

@@ -10,6 +10,9 @@ import type {
   Usage,
 } from "../../src/driver/contract.ts";
 import type { Frame, PrintSpec, RpcSpec } from "../../src/driver/specs.ts";
+import { isRecord } from "../../src/core/files.ts";
+import { requestPolicy } from "../../src/core/requests.ts";
+import { APPROVAL_KINDS, decide } from "../../src/driver/approvals.ts";
 
 // The echo driver over fake-echo.ts, built only from the kit as an external driver file is.
 const BINARY = join(import.meta.dir, "fake-echo.ts");
@@ -115,7 +118,10 @@ export const printSpec = (id: string): PrintSpec<Echo> => ({
   command: (thread, turn: TurnInput, ref) => ({
     argv: ["print", ...flags(thread, ref)],
     env: {},
-    stdin: turn.message,
+    stdin:
+      turn.content === undefined
+        ? turn.message
+        : JSON.stringify({ message: turn.message, content: turn.content }),
   }),
   outcome: (state, exit_code, signal, stderr) =>
     exit_code === 0 && state.done
@@ -178,6 +184,47 @@ export const driverRpcQueried = (kit: DriverKit): Driver =>
     },
   });
 
+const ASK_OPTIONS = [
+  { option_id: "allow", name: "Allow", option_kind: "allow_once" },
+  { option_id: "decline", name: "Decline", option_kind: "reject_once" },
+];
+
+// A harness that asks its client to approve (fake-echo's approve mode): each approval is raised as
+// a request through the kit's peer, answered by the thread's preset or by a caller.
+export const driverRpcAsks = (kit: DriverKit): Driver =>
+  kit.rpcDriver<Echo>({
+    ...rpcSpec,
+    id: "echo-rpc-asks",
+    label: "Echo echo-rpc-asks",
+    peer: (io) => ({
+      serve: (frame) => {
+        const kind = APPROVAL_KINDS.find((each) => each === frame["kind"]);
+        if (frame["type"] !== "approval" || kind === undefined) return undefined;
+        const fallback = {
+          preset: io.thread.preset,
+          answer: { option_id: decide(io.thread.preset, kind) === "allow" ? "allow" : "decline" },
+        };
+        const asked = io.raise({
+          request_kind: "permission",
+          approval_kind: kind,
+          title: `${kind} approval`,
+          options: ASK_OPTIONS,
+          ...requestPolicy(io.thread.requests, fallback),
+        });
+        return asked.then((resolved) => {
+          const answer = resolved.answer;
+          const chosen = isRecord(answer) ? answer["option_id"] : undefined;
+          return {
+            type: "approval_reply",
+            id: frame["id"],
+            decision: chosen === "allow" ? "allow" : "decline",
+          };
+        });
+      },
+      close: () => Promise.resolve(),
+    }),
+  });
+
 export const rpcSpec: RpcSpec<Echo> = {
   ...identity("echo-rpc", true),
   command: (thread, ref) => ({ argv: ["rpc", ...flags(thread, ref)], env: {} }),
@@ -188,7 +235,12 @@ export const rpcSpec: RpcSpec<Echo> = {
     ack: (frame) => (frame["type"] === "ack" && frame["id"] === id ? "active" : undefined),
   }),
   steer: (message) => ({
-    send: { type: "steer", id: message.id, message: message.text },
+    send: {
+      type: "steer",
+      id: message.id,
+      message: message.text,
+      ...(message.content === undefined ? {} : { content: message.content }),
+    },
     ack: (frame) => {
       if (frame["type"] !== "steer_ack" || frame["id"] !== message.id) return undefined;
       return frame["applied"] === true ? "applied" : "not_applied";

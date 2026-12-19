@@ -12,6 +12,7 @@
     "verify": "bun check --no-script && oxlint --type-aware --deny-warnings && bun fmt --no-script --check && bun test --timeout 30000 && bun tools/check-vendor.ts"
   },
   "devDependencies": {
+    "@agentclientprotocol/sdk": "2.12.0",
     "@anthropic-ai/claude-agent-sdk": "0.3.332",
     "@types/bun": "^1.3.0",
     "oxlint": "1.89.0",

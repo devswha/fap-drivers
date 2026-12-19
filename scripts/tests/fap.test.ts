@@ -206,7 +206,8 @@ const spawned = async (spec: FapSpec, binary: string): Promise<readonly string[]
   let argv: readonly string[] = [];
   const io: TurnIo = {
     emit: () => undefined,
-    recorded: () => Promise.resolve({ lines: [], stderr: "" }),
+    recorded: () => Promise.resolve({ lines: [], stderr: "", steps: [] }),
+    record: () => Promise.resolve(),
     session: () => undefined,
     spawn: (command) => {
       argv = command.argv;
@@ -222,6 +223,7 @@ const spawned = async (spec: FapSpec, binary: string): Promise<readonly string[]
     interruptAnswered: () => Promise.resolve(),
     interruptTaken: () => undefined,
     steers: (async function* () {})(),
+    controls: (async function* () {})(),
   };
   const thread: ThreadContext = {
     thread: "t",
@@ -232,6 +234,7 @@ const spawned = async (spec: FapSpec, binary: string): Promise<readonly string[]
     add_dirs: [],
     extra_args: [],
     env: { PATH: process.env["PATH"] ?? "" },
+    hide: [],
   };
   await fapDriver(spec, kit).open(thread).run({ turn_id: "t0001", message: "hi", model: "m" }, io);
   return argv;

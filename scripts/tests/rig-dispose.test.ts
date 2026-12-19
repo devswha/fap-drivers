@@ -301,6 +301,71 @@ test("a fake's child is ended even when the process table fails after its first 
   expect(ended(child.pid)).toBe(true);
 });
 
+// A conformance bench records each agent it starts in its own facts.ndjson under the rig. A test
+// that times out before the kit closes its benches leaves those agents running (#205): the
+// rig's dispose ends them, and fails as for any child left alive.
+test("an agent a conformance bench under the rig recorded is ended by the dispose", () => {
+  const rig = makeRig();
+  const child = runner(join(rig.base, "kit-agent"), false);
+  const bench = join(rig.base, "kit", "acp-v2", "A15-STATE", "recover");
+  mkdirSync(bench, { recursive: true });
+  writeFileSync(
+    join(bench, "facts.ndjson"),
+    `${JSON.stringify({ pid: child.pid, kind: "launch", argv: [], env_keys: [], started_at: startOf(child.pid) })}\n`,
+  );
+
+  expect(() => rig.dispose()).toThrow(`children still alive: ${child.pid}`);
+
+  expect(ended(child.pid)).toBe(true);
+  expect(existsSync(rig.base)).toBe(false);
+});
+
+// A probe a bench started is ended like its agents; a launch that ran inside its runner is that
+// runner's own pid, never signalled as a bench's.
+test("a bench's probe is ended by the dispose, and an in-process launch is never signalled", () => {
+  const rig = makeRig();
+  const probe = runner(join(rig.base, "kit-probe"), false);
+  const inline = runner(join(rig.base, "kit-inline"), false);
+  const bench = join(rig.base, "kit", "acp-v1", "C01", "probe");
+  mkdirSync(bench, { recursive: true });
+  writeFileSync(
+    join(bench, "facts.ndjson"),
+    [
+      JSON.stringify({ pid: probe.pid, kind: "probe", started_at: startOf(probe.pid) }),
+      JSON.stringify({
+        pid: inline.pid,
+        kind: "launch",
+        argv: [],
+        env_keys: [],
+        in_process: true,
+        started_at: startOf(inline.pid),
+      }),
+    ].join("\n") + "\n",
+  );
+
+  expect(() => rig.dispose()).toThrow(`children still alive: ${probe.pid}`);
+
+  expect(ended(probe.pid)).toBe(true);
+  expect(ended(inline.pid)).toBe(false);
+});
+
+// A pid read from facts.ndjson is signalled only while the process holding it started when the
+// fact says: the same pid with another start is a reused one and is left alone.
+test("a bench fact whose pid now belongs to another process is never signalled", () => {
+  const rig = makeRig();
+  const child = runner(join(rig.base, "kit-agent"), false);
+  const bench = join(rig.base, "kit", "acp-v2", "A15-STATE", "recover");
+  mkdirSync(bench, { recursive: true });
+  writeFileSync(
+    join(bench, "facts.ndjson"),
+    `${JSON.stringify({ pid: child.pid, kind: "launch", argv: [], env_keys: [], started_at: "Mon Jan  1 00:00:00 2001" })}\n`,
+  );
+
+  rig.dispose();
+
+  expect(ended(child.pid)).toBe(false);
+});
+
 test("a runner whose older lock under the rig names its pid with another start is still ended", async () => {
   const rig = makeRig();
   const child = runner(join(rig.base, "state", "threads", "generations"), true);

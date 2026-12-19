@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import type { Usage } from "../driver/contract.ts";
 import { storedReceipts, type CheckReceipt } from "./checks.ts";
+import { isStoredContent, type ContentBlock } from "./content.ts";
 import { storedCheck, type EnvCheck } from "./env-check.ts";
 import { storedFailures, type Failures } from "./failures.ts";
 import {
@@ -31,6 +32,8 @@ export type TurnStatus = FinalStatus | "queued" | "running";
 export type TurnRequest = {
   readonly turn_id: TurnId;
   readonly message: string;
+  /** The blocks the message was sent as; `message` holds their text. */
+  readonly content?: readonly ContentBlock[];
   readonly model: string;
   readonly created_at: string;
   readonly summary?: string;
@@ -47,6 +50,10 @@ export type TurnResult = {
   readonly ended_at: string;
   readonly harness_status?: string;
   readonly error?: string;
+  /** What kind of failure an `error` turn was, where the host knows (`acp_version_changed`...). */
+  readonly error_kind?: string;
+  /** What the caller can do about an `error` turn, where the host knows. */
+  readonly next_action?: string;
   readonly structured_output?: unknown;
   /** Why a prompted structured answer could not be parsed; `structured_output` is then unset. */
   readonly structured_error?: string;
@@ -94,9 +101,14 @@ const parseRequest = (json: Json, path: string): TurnRequest => {
   }
   const summary = asText(json["summary"]);
   const env = storedCheck(json["env"]);
+  const content = json["content"];
+  if (content !== undefined && !isStoredContent(content)) {
+    throw new CorruptStateError(path, "holds content that is not a list of blocks");
+  }
   return {
     turn_id: TurnId(turn),
     message,
+    ...(content === undefined ? {} : { content }),
     model,
     created_at,
     ...(summary === undefined ? {} : { summary }),
@@ -112,6 +124,8 @@ const parseResult = (json: Json, path: string): TurnResult => {
   }
   const harness_status = asText(json["harness_status"]);
   const error = asText(json["error"]);
+  const error_kind = asText(json["error_kind"]);
+  const next_action = asText(json["next_action"]);
   const structured_error = asText(json["structured_error"]);
   const usage = parseUsage(json["usage"]);
   const warning = asText(json["warning"]);
@@ -127,6 +141,8 @@ const parseResult = (json: Json, path: string): TurnResult => {
     ended_at: asText(json["ended_at"]) ?? "",
     ...(harness_status === undefined ? {} : { harness_status }),
     ...(error === undefined ? {} : { error }),
+    ...(error_kind === undefined ? {} : { error_kind }),
+    ...(next_action === undefined ? {} : { next_action }),
     ...(json["structured_output"] === undefined
       ? {}
       : { structured_output: json["structured_output"] }),
@@ -153,6 +169,7 @@ export const readResult = async (
 export type NewTurn = {
   readonly delivery?: "new_turn" | "follow_up";
   readonly message: string;
+  readonly content?: readonly ContentBlock[];
   readonly model: string;
   readonly summary?: string;
   /** The send's idempotency key, published inside the request so a retry after a crash finds it. */
@@ -184,6 +201,17 @@ export const claimTurn = (
     intent,
     protected_output: protectedOutput,
   });
+
+/**
+ * Moves a claimed turn to the runner that recovers it: the claim names this process from then on,
+ * with what it said of the turn kept, so the requests the recovered turn raises are this runner's.
+ * Only the runner holding the thread's lock recovers a turn, so no other writer races it.
+ */
+export const takeOverClaim = async (threadDir: string, turn: TurnId): Promise<void> => {
+  const path = turnFiles(threadDir, turn).claim;
+  const claim = await readJson(path);
+  await writeJson(path, { ...claim, pid: process.pid, at: now() });
+};
 
 // `hide`: values the result may not hold (a runner's handed values), hidden wherever they are.
 export const finishTurn = (

@@ -1,4 +1,5 @@
 import type { Driver } from "../driver/contract.ts";
+import { hiddenValues, MCP_PREFIX } from "./mcp-servers.ts";
 import {
   droppedNames,
   handedEnv,
@@ -83,7 +84,10 @@ const refuseUnhandable = (settings: Settings): void => {
       "Name them outside those namespaces, or connect without them.",
     );
   }
+  // An MCP server's secret is held to the floor where its server and name are known
+  // (mcp-servers.ts refuseUnmaskable), so it is refused by those, never by its minted name.
   const short = Object.entries(handedEnv(settings))
+    .filter(([name]) => !name.startsWith(MCP_PREFIX))
     .filter(([, value]) => value !== "" && characters(value) < MIN_HANDED)
     .map(([name]) => name)
     .sort();
@@ -250,7 +254,7 @@ export const hookOutcome = async <T, R = T>(
   run: () => Promise<T>,
   read: (value: T) => R,
 ): Promise<HookOutcome<R>> => {
-  const values = Object.values(handedEnv(settings));
+  const values = hiddenValues(handedEnv(settings));
   let value: T;
   try {
     value = await run();
@@ -295,7 +299,7 @@ const maskedError = (values: readonly string[], error: unknown): unknown => {
 export const admitCall = <T>(settings: Settings, input: unknown, run: () => T): T => {
   refuseUnhandable(settings);
   const handed = handedEnv(settings);
-  const values = Object.values(handed);
+  const values = hiddenValues(handed);
   return withPublication(handed, () => {
     checkPublication([input, settings.stateDir, settings.workspace, settings.bins]);
     try {
@@ -308,7 +312,7 @@ export const admitCall = <T>(settings: Settings, input: unknown, run: () => T): 
 
 /** `admitCall` for a call that answers later: its rejection is masked as a throw is. */
 export const admitAsync = <T>(settings: Settings, input: unknown, run: () => Promise<T>) => {
-  const values = Object.values(handedEnv(settings));
+  const values = hiddenValues(handedEnv(settings));
   return admitCall(settings, input, () =>
     run().catch((error: unknown) => {
       throw maskedError(values, error);

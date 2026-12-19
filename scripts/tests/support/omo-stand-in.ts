@@ -1,29 +1,76 @@
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect } from "../../sdk.ts";
+import { clientOf } from "../../src/connect.ts";
+import { resolveSettings } from "../../src/core/env.ts";
+import type { SteerClock } from "../../src/core/send.ts";
+import { clientScope, closeClient } from "../../src/link/scope.ts";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
 import { testEnv } from "./client.ts";
+import { STAND_IN_ENV } from "./fake-omo-sdk.ts";
+import { omoSdk } from "./omo-rig.ts";
 import type { Rig } from "./rig.ts";
 
-// The fake omo behind a stand-in that changes what one verb answers, after the fake ran it
-// (`ran`) or without running it: the answer a real omo gives when its delivery is in doubt.
+// The fake omo with one of its SDK calls standing in: after the fake ran it (`ran`) or without
+// running it, the call answers what it is told, or loses its answer (the SDK's call throws): the
+// answer a real omo gives when its delivery is in doubt. The omo driver reaches the relay through
+// omo's thread SDK (fake-omo-sdk.ts), so the stand-in names the SDK call a CLI verb stood for.
 
 export const FAKE_OMO = join(import.meta.dir, "fake-omo.ts");
 
-/** A stand-in omo: for argv matching `match`, run the fake (or not), then print and exit as told. */
+/** What one SDK call answers instead (fake-omo-sdk.ts STAND_IN_ENV). */
+export type StandIn = {
+  readonly call: string;
+  readonly ran: boolean;
+  readonly answer?: string;
+  readonly keep?: boolean;
+  readonly record?: string;
+  readonly lock?: string;
+  readonly hold?: string;
+  readonly idle?: string;
+  readonly replace?: { readonly text: string; readonly done: string };
+};
+
+const specFile = (rig: Rig): string => join(rig.base, "stand-in.json");
+
+/** Sets what SDK calls answer instead, for every client of the rig's stand-in omo. */
+export const standInCall = (rig: Rig, ...specs: readonly StandIn[]): void => {
+  writeFileSync(specFile(rig), JSON.stringify(specs));
+};
+
+const CALLS: Readonly<Record<string, string>> = {
+  "remote interrupt": "interrupt",
+  "remote close": "close",
+  "remote model": "set_model",
+  "--steer": "steer",
+};
+
+/**
+ * Stands in for the SDK call `match` names (a CLI verb, or `--steer`): runs the fake's call or
+ * not, then answers `stdout` as its typed result, or loses the answer when there is none. Set on
+ * the rig, for every client of it. Answers this rig's own omo to pass as
+ * `bins.omo`, the fake behind it, which a test may replace with a wrapper of its own.
+ */
 export const standInOmo = (
   rig: Rig,
   match: string,
   ran: boolean,
   answer: { readonly stdout?: string; readonly code: number },
 ): string => {
+  const call = CALLS[match];
+  if (call !== undefined) {
+    standInCall(rig, {
+      call,
+      ran,
+      ...(answer.stdout === undefined ? {} : { answer: answer.stdout }),
+    });
+  }
+  // The fake omo ships its SDKs: every client of the rig finds them in its runtime, and reads
+  // what its calls answer instead from the rig's file, at each call (standInCall).
+  for (const [name, value] of Object.entries(omoSdk(rig))) rig.set(name, value);
+  rig.set(STAND_IN_ENV, `@${specFile(rig)}`);
   const path = join(rig.base, "stand-in-omo");
-  const run = ran ? `"${FAKE_OMO}" "$@" >/dev/null 2>&1; ` : "";
-  const print = answer.stdout === undefined ? "" : `echo '${answer.stdout}'; `;
-  writeFileSync(
-    path,
-    `#!/bin/sh\ncase "$*" in *"${match}"*) ${run}${print}exit ${answer.code};; esac\nexec "${FAKE_OMO}" "$@"\n`,
-  );
+  writeFileSync(path, `#!/bin/sh\nexec "${FAKE_OMO}" "$@"\n`);
   chmodSync(path, 0o755);
   return path;
 };
@@ -37,9 +84,14 @@ export const sessionText = (): string => {
     .join("\n");
 };
 
-export const omoClient = (rig: Rig, omo: string) =>
-  connect({
-    env: { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
+/** A client of the rig's stand-in omo; with `steerClock`, its steers' deadlines are read from it. */
+export const omoClient = (rig: Rig, omo: string, steerClock?: SteerClock) => {
+  const options = {
+    env: { ...testEnv(rig), ...omoSdk(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
     home: rig.base,
     bins: { omo },
-  });
+  };
+  if (steerClock === undefined) return connect(options);
+  const client = clientOf({ ...resolveSettings(options), client: clientScope(), steerClock });
+  return { ...client, close: () => closeClient(client.settings) };
+};

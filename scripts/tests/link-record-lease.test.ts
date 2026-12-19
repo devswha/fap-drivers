@@ -67,6 +67,8 @@ test("a route another writer records while a hello holds its lease and has read 
       record: {
         host_id: HELLO.host_id,
         ops: [...HELLO.ops],
+        access: HELLO.access,
+        preset_ceiling: HELLO.preset_ceiling,
         checked_at: AT,
         route: { kind: "pipe", via: "ssh", at: AT },
       },
@@ -105,6 +107,8 @@ test("a route another writer records while a hello holds the record between its 
     record: {
       host_id: HELLO.host_id,
       ops: [...HELLO.ops],
+      access: HELLO.access,
+      preset_ceiling: HELLO.preset_ceiling,
       checked_at: AT,
       route: { ...ROUTE, at: AT },
     },

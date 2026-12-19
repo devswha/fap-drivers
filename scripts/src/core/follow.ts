@@ -1,14 +1,15 @@
 import type { Params } from "../device/client-types.ts";
 import { workSequence } from "./writers.ts";
-import { eventsFile, type StoredEvent } from "./events.ts";
+import { eventsFile } from "./events.ts";
 import type { Settings } from "./env.ts";
 import { observeWork, workPaths } from "./launch.ts";
 import { shown, type ThreadEvent } from "./progress.ts";
 import { threadPath } from "./store.ts";
 import { watchPaths } from "./tail.ts";
 import { locate } from "./target.ts";
-import { eventReader } from "./transcript.ts";
+import { entryReader, type StoredEntry } from "./transcript.ts";
 import { readTurns } from "./turns.ts";
+import type { Vocabulary } from "./vocabulary.ts";
 import { holdWatch } from "./watchers.ts";
 
 export type FollowOptions = {
@@ -20,6 +21,8 @@ export type FollowOptions = {
   readonly from_turn?: string;
   /** Yield every event from this `seq` on. */
   readonly from_seq?: number;
+  /** 2 yields the turn's lifecycle and the entity vocabulary instead of today's kinds (1). */
+  readonly vocabulary?: Vocabulary;
 };
 
 /** A thread's event stream as its schema (`inputs.events`, ops/fields.ts) types it. */
@@ -34,7 +37,7 @@ export type WatchLine =
 const startFilter = async (
   threadDir: string,
   options: FollowOptions,
-): Promise<(event: StoredEvent) => boolean> => {
+): Promise<(event: StoredEntry) => boolean> => {
   const { from_seq, from_turn } = options;
   if (from_seq !== undefined) return (event) => event.seq >= from_seq;
   if (from_turn !== undefined) return (event) => event.turn_id >= from_turn;
@@ -54,8 +57,8 @@ type Follow = FollowOptions & { readonly signal?: AbortSignal };
 type Cursor = { readonly kind: "cursor"; readonly seq: number };
 
 const cursorOf = (
-  events: readonly StoredEvent[],
-  wanted: (event: StoredEvent) => boolean,
+  events: readonly StoredEntry[],
+  wanted: (event: StoredEntry) => boolean,
   from_seq?: number,
 ): number => {
   const first = events.find(wanted);
@@ -78,11 +81,11 @@ export async function* followThread(
   threadDir: string,
   options: Follow & { readonly cursor?: boolean },
 ): AsyncGenerator<ThreadEvent | Cursor> {
-  const read = eventReader(threadDir);
+  const read = entryReader(threadDir);
   const wanted = await startFilter(threadDir, options);
   let cursor = options.cursor === true;
-  const pick = (events: readonly StoredEvent[]): ThreadEvent[] =>
-    events.filter(wanted).flatMap((event) => shown(event) ?? []);
+  const pick = (events: readonly StoredEntry[]): ThreadEvent[] =>
+    events.filter(wanted).flatMap((event) => shown(event, options.vocabulary) ?? []);
   // The fleet counts this stream as a watcher of the thread from its first wait for a change
   // until it ends; a stream that reads once and ends watched nothing and marks nothing.
   let release: (() => Promise<void>) | undefined;
@@ -129,14 +132,14 @@ export const pollThread = async (
 ): Promise<Poll> => {
   const { record } = await locate(settings, params.thread, params.all_scope);
   const threadDir = threadPath(settings.stateDir, record.thread);
-  const read = eventReader(threadDir);
+  const read = entryReader(threadDir);
   const wanted = await startFilter(threadDir, params);
   const deadline = Date.now() + wait_ms;
   let seq = (params.from_seq ?? 1) - 1;
   const events: ThreadEvent[] = [];
-  const take = (stored: readonly StoredEvent[]): void => {
+  const take = (stored: readonly StoredEntry[]): void => {
     for (const event of stored) seq = Math.max(seq, event.seq);
-    events.push(...stored.filter(wanted).flatMap((event) => shown(event) ?? []));
+    events.push(...stored.filter(wanted).flatMap((event) => shown(event, params.vocabulary) ?? []));
   };
   for (;;) {
     const changes = watchPaths([...workPaths(threadDir), eventsFile(threadDir)]);
@@ -164,6 +167,6 @@ export const startSeq = async (settings: Settings, params: EventsParams): Promis
   const { record } = await locate(settings, params.thread, params.all_scope);
   const threadDir = threadPath(settings.stateDir, record.thread);
   const wanted = await startFilter(threadDir, params);
-  const events = await eventReader(threadDir)();
+  const events = await entryReader(threadDir)();
   return cursorOf(events, wanted, params.from_seq);
 };

@@ -123,6 +123,15 @@ const identityEnv = (threadDir: string) => ({
   OMO_HARNESS_MACHINE: machineId(process.env),
 });
 
+/**
+ * What the runner holds: its environment and what it was handed. An MCP server's secret is in
+ * the second only (runner-input.ts), and a turn sent with one is the runner's to serve all the same.
+ */
+export const runnerHolds = (lifetime: Pick<Lifetime, "env" | "handed">): Env => ({
+  ...lifetime.env,
+  ...lifetime.handed,
+});
+
 // A turn's child is started with what its sender handed over, as the child gets it, or not at all.
 export const spawnFor = (
   lifetime: Lifetime,
@@ -134,7 +143,7 @@ export const spawnFor = (
     ...childEnv(command.env, { scrub: lifetime.driver.scrub_env ?? [] }),
     ...identityEnv(lifetime.threadDir),
   };
-  const refused = turnRefusal(check, lifetime.env, env);
+  const refused = turnRefusal(check, runnerHolds(lifetime), env);
   if (refused !== undefined) throw new Error(refused);
   // Neither what this turn's sender handed over nor what the runner was handed (which a later
   // turn's child inherits, whoever sent it) reaches the child's logs as it is, nor its argv.

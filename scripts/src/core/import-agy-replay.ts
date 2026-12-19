@@ -3,7 +3,9 @@ import { join } from "node:path";
 import type { ChildHandle, HarnessEvent, SteerOffer, TurnIo } from "../driver/contract.ts";
 import { kit } from "../driver/kit.ts";
 import { driver as agyDriver } from "../drivers/agy.ts";
-import { narrate, openEventLog } from "./events.ts";
+import type { Control } from "./controls.ts";
+import { openEventLog } from "./events.ts";
+import { narrate } from "./narrate.ts";
 import { asText, readJson, writeJson } from "./files.ts";
 import type { SourceTurn } from "./import-agy-source.ts";
 import { writeText } from "./publication.ts";
@@ -30,13 +32,16 @@ const replayIo = (turn: SourceTurn, emit: (event: HarnessEvent) => void): TurnIo
   };
   return {
     emit,
-    recorded: () => Promise.resolve({ lines, stderr: turn.stderr }),
+    recorded: () => Promise.resolve({ lines, stderr: turn.stderr, steps: [] }),
+    // A replayed turn reaches no machine: it has no step to record.
+    record: () => Promise.resolve(),
     session: () => undefined,
     spawn: () => child,
     interrupted: new AbortController().signal,
     interruptAnswered: () => Promise.resolve(),
     interruptTaken: () => undefined,
     steers: none,
+    controls: (async function* (): AsyncGenerator<Control> {})(),
   };
 };
 
@@ -53,6 +58,7 @@ const writeEvents = async (dir: string, record: ThreadRecord, turns: readonly So
     add_dirs: record.add_dirs,
     extra_args: [],
     env: {},
+    hide: [],
   });
   for (const turn of turns) {
     const model = turn.model ?? record.model;

@@ -14,6 +14,7 @@ import { assertNever } from "../core/result.ts";
 import { parseAnswer } from "./codex-app/outcome.ts";
 import { appServerSurfaces } from "./codex-app/surfaces.ts";
 import { terminalSurface } from "../driver/terminal-surface.ts";
+import { forkAtLaunch } from "../driver/fork-at-launch.ts";
 import { ownSurface } from "../driver/surfaces.ts";
 
 // The `exec` surface: `codex exec --json`, one process per turn, kept for a machine where no app
@@ -25,7 +26,8 @@ const STDERR_TAIL = 2_000;
 const capabilities: Capabilities = {
   steer: false,
   resume: true,
-  fork: false,
+  // `codex exec fork <source>` copies the source's conversation into a new session at launch.
+  fork: true,
   structured_output: "native",
   // codex sends --output-schema to the Responses API with strict: true, as the app server does.
   strict_schema: true,
@@ -73,7 +75,7 @@ const codexArgv = (thread: ThreadContext, ref: SessionRef | undefined): string[]
   "exec",
   ...sandboxFlags(thread.preset),
   ...thread.add_dirs.flatMap((dir) => ["--add-dir", dir]),
-  ...(ref === undefined ? [] : ["resume", ref.id]),
+  ...(ref === undefined ? [] : [ref.fork === true ? "fork" : "resume", ref.id]),
   "--json",
   "--skip-git-repo-check",
   // The resume help lists this flag beside --json, so it travels the same segment on both
@@ -271,7 +273,7 @@ export const driver = (kit: DriverKit): Driver => {
     ...own,
     surfaces: [
       ...appServerSurfaces(kit),
-      ownSurface(own, "exec"),
+      ownSurface(own, "exec", forkAtLaunch("codex")),
       terminalSurface(TERMINAL, own.label),
     ],
   };

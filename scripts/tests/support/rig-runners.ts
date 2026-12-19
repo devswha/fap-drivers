@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { isRecord } from "../../src/core/files.ts";
 import { bellSocket } from "../../src/core/inbox-bell.ts";
+import { parseFacts } from "../../src/conformance/protocol.ts";
 import { identifyRecords } from "./rig-identity.ts";
 import { safeSignal } from "./safe-signal.ts";
 
@@ -55,6 +56,34 @@ const recorded = (base: string): ProcessRecord[] =>
         throw error;
       }
     });
+
+// A conformance bench under the rig records every agent it starts (`launch`) and every process
+// it starts to read a model list (`probe`) in its facts.ndjson; a bench's own close ends them, and
+// one never closed (a test timed out first) leaves them to the rig. One that ran inside its
+// runner is the runner's, ended as that.
+const FACTS_FILE = /(?:^|\/)facts\.ndjson$/;
+const benchAgents = (base: string): ProcessRecord[] =>
+  listed(base)
+    .filter((path) => FACTS_FILE.test(path))
+    .flatMap((path) => {
+      try {
+        return parseFacts(readFileSync(join(base, path), "utf8"));
+      } catch (error) {
+        if (hasCode(error, "ENOENT")) return [];
+        throw error;
+      }
+    })
+    .flatMap((fact) =>
+      (fact.kind === "launch" && fact.in_process !== true) || fact.kind === "probe"
+        ? [
+            {
+              pid: fact.pid,
+              kind: "fake" as const,
+              ...(fact.started_at === undefined ? {} : { started_at: fact.started_at }),
+            },
+          ]
+        : [],
+    );
 
 const commandOf = (pid: number): string => {
   const ps = Bun.spawnSync(["ps", "-ww", "-o", "args=", "-p", String(pid)], {
@@ -148,18 +177,20 @@ export const endProcess = (pid: number): boolean => {
   return exited(pid);
 };
 
-/** The sockets of the inbox bells under `base`, which a runner ended by the rig never took down. */
+/** The sockets of the bells under `base`, which a runner ended by the rig never took down. */
 export const bellSockets = (base: string): string[] =>
-  listed(base)
-    .filter((path) => /(?:^|\/)turns\/\.inbox$/.test(path))
-    .flatMap((path) => bellSocket(join(base, path, "..", "..")) ?? []);
+  listed(base).flatMap((path) => {
+    const bell = /(?:^|\/)turns\/\.(inbox|controls)$/.exec(path)?.[1];
+    if (bell !== "inbox" && bell !== "controls") return [];
+    return bellSocket(join(base, path, "..", ".."), bell) ?? [];
+  });
 
 /** Ends owned processes and keeps any PID the rig could not confirm gone. */
 export const endRunners = (
   base: string,
   fakes: readonly ProcessRecord[],
 ): { unconfirmed: number[]; leaked: number[] } => {
-  const byPid = Map.groupBy([...fakes, ...recorded(base)], ({ pid }) => pid);
+  const byPid = Map.groupBy([...fakes, ...recorded(base), ...benchAgents(base)], ({ pid }) => pid);
   const checks = identifyRecords(
     new Map([...byPid].map(([pid, records]) => [pid, records.map((record) => record.started_at)])),
   );

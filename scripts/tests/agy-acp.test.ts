@@ -15,8 +15,10 @@ import {
   turn,
   update,
   USAGE,
+  legacyLines,
 } from "./support/acp-engine.ts";
 import { scriptedChild } from "./support/scripted-rpc.ts";
+import { SIGN_IN } from "../src/wire/acp/session.ts";
 
 test("a first turn opens a session, streams text, thinking and tools, and ends with usage", async () => {
   const child = scriptedChild(
@@ -67,12 +69,13 @@ test("a first turn opens a session, streams text, thinking and tools, and ends w
       total_tokens: 18716,
     },
   });
-  expect(events).toEqual([
-    { type: "thinking", text: "Thinking it over." },
-    { type: "tool_start", id: "call_1", name: "run_command", input: { CommandLine: "echo hi" } },
-    { type: "tool_end", id: "call_1", output: "hi\n", failed: false },
-    { type: "text", text: "po" },
-    { type: "text", text: "ng" },
+  // The lines the thread's log keeps are today's, whichever vocabulary the wire tells them in.
+  expect(legacyLines(events)).toEqual([
+    { kind: "thinking", text: "Thinking it over." },
+    { kind: "tool", name: "run_command", content: '{"CommandLine":"echo hi"}' },
+    { kind: "tool", name: "run_command", content: "hi\n", failed: false },
+    { kind: "usage", usage: outcome.usage },
+    { kind: "assistant", text: "pong" },
   ]);
   expect(sessions).toEqual([{ id: SESSION }]);
   expect(methods(child)).toEqual([
@@ -183,16 +186,25 @@ test("a permission request is declined, since a runner has no person to ask", as
     id: 7,
     result: { outcome: { outcome: "selected", optionId: "deny" } },
   });
-  expect(events).toContainEqual({ type: "notice", text: "declined: rm -rf build" });
+  // The preset's answer, said as the approval table says every one (driver/approvals.ts).
+  expect(events).toContainEqual({
+    type: "notice",
+    text: "declined permission (auto): rm -rf build",
+  });
 });
 
-test("a refused session ends the turn in error with agy's reason", async () => {
-  const child = scriptedChild(acpEngine({ fail: { "session/new": "Authentication required" } }));
+test("a session agy refuses for want of a sign-in ends the turn auth_required, saying what to do", async () => {
+  const child = scriptedChild(
+    acpEngine({
+      fail: { "session/new": { code: -32000, message: "Authentication required" } },
+    }),
+  );
   const outcome = await driver(kit).open(THREAD).run(turn("go"), ioWith(child, []));
 
   expect(outcome).toMatchObject({
     status: "error",
-    error: expect.stringContaining("Authentication required"),
+    error_kind: "auth_required",
+    next_action: SIGN_IN,
   });
   expect(methods(child)).not.toContain("session/prompt");
 });
@@ -210,7 +222,12 @@ test("a failed tool and a refused turn are reported as such", async () => {
   const events: HarnessEvent[] = [];
   const outcome = await driver(kit).open(THREAD).run(turn("go"), ioWith(child, events));
 
-  expect(events).toContainEqual({ type: "tool_end", id: "c", output: "", failed: true });
+  expect(legacyLines(events)).toContainEqual({
+    kind: "tool",
+    name: "run_command",
+    content: "",
+    failed: true,
+  });
   expect(outcome).toMatchObject({ status: "error", harness_status: "refusal" });
 });
 
@@ -237,4 +254,43 @@ test("a new session without an id ends the turn in error and stores no session",
     error: expect.stringContaining("session/new answered no sessionId"),
   });
   expect(sessions).toEqual([]);
+});
+
+test("under accept-edits a file change agy asks about is allowed once, a command still declined", async () => {
+  const asking = (id: number, kind: string, title: string) => ({
+    jsonrpc: "2.0",
+    id,
+    method: "session/request_permission",
+    params: {
+      sessionId: SESSION,
+      toolCall: { toolCallId: `call_${id}`, title, kind },
+      options: [
+        { optionId: "allow", name: "Allow", kind: "allow_once" },
+        { optionId: "deny", name: "Deny", kind: "reject_once" },
+      ],
+    },
+  });
+  const child = scriptedChild(
+    acpEngine({
+      turn: (out) => {
+        out(asking(8, "edit", "edit a.txt"));
+        out(asking(9, "execute", "rm -rf build"));
+        return { stopReason: "end_turn" };
+      },
+    }),
+  );
+  await driver(kit)
+    .open({ ...THREAD, preset: "accept-edits" })
+    .run(turn("go"), ioWith(child, []));
+
+  expect(child.sent).toContainEqual({
+    jsonrpc: "2.0",
+    id: 8,
+    result: { outcome: { outcome: "selected", optionId: "allow" } },
+  });
+  expect(child.sent).toContainEqual({
+    jsonrpc: "2.0",
+    id: 9,
+    result: { outcome: { outcome: "selected", optionId: "deny" } },
+  });
 });

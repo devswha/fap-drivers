@@ -1,10 +1,14 @@
+import { ACCESS } from "../core/access.ts";
 import type { Settings } from "../core/env.ts";
+import { PRESETS } from "../driver/capabilities.ts";
+import { VOCABULARIES } from "../core/vocabulary.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal, type Result } from "../core/result.ts";
 import { runOn, transportOf } from "../device/reach.ts";
 import { CALL_TIMEOUT_S, REMOTE_CALL, TOOL_PATH, type CallLimits } from "./exec.ts";
+import { beyondCeiling } from "./ceiling.ts";
 import type { Hello } from "./link.ts";
-import { linkFailure } from "./outcome.ts";
+import { helloLost, linkFailure } from "./outcome.ts";
 import type { Clock } from "./pipe.ts";
 import { fresh, learn, learnRevision, recordOf, unsupportedOp, type LinkRecord } from "./record.ts";
 
@@ -24,23 +28,30 @@ type Ask = (op: string) => Promise<Result<Json>>;
 /** The hello a host answered, or undefined when the answer is not one this caller speaks. */
 export const helloOf = (body: Json): Hello | undefined => {
   const ops: unknown = body["ops"];
+  const access = ACCESS.find((level) => level === body["access"]);
+  const preset_ceiling = PRESETS.find((preset) => preset === body["preset_ceiling"]);
   if (
     body["link"] !== 1 ||
-    body["access"] !== "full" ||
-    body["preset_ceiling"] !== "full-access" ||
+    access === undefined ||
+    preset_ceiling === undefined ||
     !Array.isArray(ops) ||
     !ops.every((op: unknown): op is string => typeof op === "string")
   )
     return undefined;
   const skill_head = asText(body["skill_head"]);
   const host_id = asText(body["host_id"]);
+  const listed: unknown = body["vocabularies"];
+  const vocabularies = Array.isArray(listed)
+    ? VOCABULARIES.filter((vocabulary) => listed.includes(vocabulary))
+    : undefined;
   return {
     link: 1,
-    access: "full",
-    preset_ceiling: "full-access",
+    access,
+    preset_ceiling,
     ops,
     ...(skill_head === undefined ? {} : { skill_head }),
     ...(host_id === undefined ? {} : { host_id }),
+    ...(vocabularies === undefined ? {} : { vocabularies }),
   };
 };
 
@@ -64,7 +75,10 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
       timeout_s: limits.timeout_s ?? CALL_TIMEOUT_S,
       ...(limits.signal === undefined ? {} : { signal: limits.signal }),
     });
-    if (output.exit_code !== 0) throw failed(`${output.stdout}${output.stderr}`);
+    if (output.exit_code !== 0) {
+      const quiet = output.stdout.trim() === "" ? transportOf(settings) : undefined;
+      throw helloLost(device, "exec", `${output.stdout}${output.stderr}`, quiet);
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(output.stdout);
@@ -90,15 +104,23 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
     await learn(settings, device, { legacy: true }, clock, rode);
     return { legacy: true };
   };
-  const refuses = (op: string, record: LinkRecord | undefined): Result<Json> | undefined =>
-    record?.ops !== undefined && record.legacy !== true && !record.ops.includes(op)
-      ? { kind: "error", error: unsupportedOp(device, op, record.skill_head).body }
-      : undefined;
+  const refuses = (op: string, params: Json, record: LinkRecord | undefined) => {
+    if (record === undefined || record.legacy === true) return undefined;
+    const refusal =
+      record.ops !== undefined && !record.ops.includes(op)
+        ? unsupportedOp(device, op, record.skill_head)
+        : beyondCeiling(device, op, params, record);
+    return refusal === undefined ? undefined : ({ kind: "error", error: refusal.body } as const);
+  };
   // A host that never learned the handshake has no op list to check, so its calls are sent and
   // its own answers speak; a fresh one is trusted for ten minutes, then asked again.
-  const gate = async (op: string, limits: CallLimits): Promise<Result<Json> | undefined> => {
+  const gate = async (
+    op: string,
+    params: Json,
+    limits: CallLimits,
+  ): Promise<Result<Json> | undefined> => {
     let record = await recordOf(settings.stateDir, device);
-    if (fresh(record, clock)) return refuses(op, record);
+    if (fresh(record, clock)) return refuses(op, params, record);
     try {
       await handshake(limits);
       record = await recordOf(settings.stateDir, device);
@@ -106,7 +128,7 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
       if (!(error instanceof Refusal)) throw error;
       return { kind: "error", error: error.body };
     }
-    return refuses(op, record);
+    return refuses(op, params, record);
   };
   // A host too old for the handshake answers a call it cannot dispatch with its usage refusal;
   // the caller reads that as the `unsupported` a known op list would have refused with earlier.

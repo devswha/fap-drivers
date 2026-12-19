@@ -115,10 +115,14 @@ test("a create repaired under its key answers with the turn it published, even o
   // As a creating process that died after storing its thread, before its first turn and its key.
   rmSync(join(stateDir(), "idempotency"), { recursive: true, force: true });
   rmSync(join(threadDir(thread), "turns", "t0001"), { recursive: true, force: true });
-  const PATH = reach.program("mkfifo", `rm -f '${cert}'\nexec /usr/bin/mkfifo "$@"`);
+  // The certificate is usable when the create checks it and is removed the moment the runner has
+  // read its handed values: a fault at that read, not a race with anything the launcher runs.
+  const FAKE_HC_BG_PRELOAD = join(import.meta.dir, "support", "unusable-at-read.ts");
+  // The fake reach's switch is this process's too, so the client never hands it over.
+  rig.set("FAKE_HC_BG_PRELOAD", FAKE_HC_BG_PRELOAD);
 
   const repaired = await reach
-    .owner({ PATH, OMO_HARNESS_VIA: "hc", SSL_CERT_FILE: cert })
+    .owner({ OMO_HARNESS_VIA: "hc", SSL_CERT_FILE: cert, FAKE_HC_BG_PRELOAD })
     .thread_create(args);
   await quietAll(reach.there);
 

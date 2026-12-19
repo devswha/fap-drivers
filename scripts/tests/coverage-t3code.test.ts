@@ -3,7 +3,7 @@ import { check, render } from "../coverage/t3code.ts";
 
 test("the committed report classifies all actions in the pinned design", () => {
   expect(check().split("\n")[0]).toBe(
-    "t3code coverage: 25 rows, works 7, partial 1, spec 8, planned 6, outside 3, unclassified 0",
+    "t3code coverage: 25 rows, works 8, partial 6, spec 2, planned 6, outside 3, unclassified 0",
   );
 });
 

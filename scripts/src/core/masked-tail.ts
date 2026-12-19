@@ -31,12 +31,25 @@ export const maskedTail = (
   path: string,
   onLine: (line: string) => void,
   values: readonly string[],
+  rewrite: (line: string) => string = (line) => line,
 ): Tail => {
   const masked = lineRedactor(values);
   const queue: string[] = [];
   let ended = false;
   let wake: (() => void) | undefined;
   const decoder = new TextDecoder();
+  // A line's encoded fields are rewritten first, on the raw line, so the text pass never writes its
+  // mark inside base64 (which would decode to neither the value nor the mark).
+  let raw = "";
+  const rewritten = (text: string, last: boolean): string => {
+    const split = (raw + text).split("\n");
+    raw = split.pop() ?? "";
+    const whole = split.map((line) => `${rewrite(line)}\n`).join("");
+    if (!last || raw === "") return whole;
+    const tail = rewrite(raw);
+    raw = "";
+    return whole + tail;
+  };
   let kept = "";
   const keep = async (text: string): Promise<void> => {
     if (text === "") return;
@@ -52,10 +65,9 @@ export const maskedTail = (
       await appendText(path, "");
       for await (const chunk of reader) {
         const text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-        await keep(masked.push(text));
+        await keep(masked.push(rewritten(text, false)));
       }
-      const rest = decoder.decode();
-      await keep(masked.push(rest) + masked.end());
+      await keep(masked.push(rewritten(decoder.decode(), true)) + masked.end());
       if (kept !== "") {
         onLine(kept);
         queue.push(kept);

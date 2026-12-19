@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 import type { TurnId } from "../core/ids.ts";
 import { readLock } from "../core/lock.ts";
 import { readRecord } from "../core/store.ts";
-import { RESCAN_MS, watchPaths } from "../core/tail.ts";
+import { RESCAN_MS, systemWatching, watchPaths, type Watching } from "../core/tail.ts";
 import { turnFiles } from "../core/turns.ts";
-import { relayPollMs } from "../drivers/omo.ts";
+import { relayPollMs } from "../driver/relay-turn.ts";
 
 // Long enough for a loaded machine; a wait that runs out is a failed clause, never a pass.
 export const WAIT_MS = 30_000;
@@ -12,49 +12,32 @@ export const WAIT_MS = 30_000;
 // How a clause waits: on a condition re-checked at every change, on a holder judged by its
 // recovery steps, and on a killed process to be gone.
 
-// A watch that never rescans: only a change of its paths wakes it (the longest timer there is).
-const NO_RESCAN_MS = 2_147_483_647;
-
-const waitOn =
-  (rescan_ms: number) =>
-  async (
-    check: () => Promise<boolean>,
-    paths: readonly string[],
-    ms = WAIT_MS,
-  ): Promise<boolean> => {
-    const deadline = Date.now() + ms;
-    const changes = watchPaths(paths, rescan_ms);
-    try {
-      for (;;) {
-        if (await check()) return true;
-        const left = deadline - Date.now();
-        if (left <= 0) return false;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([
-          changes.next(),
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, left);
-          }),
-        ]);
-        clearTimeout(timer);
-      }
-    } finally {
-      changes.close();
-    }
-  };
-
 /**
  * Resolves true once `check` holds, re-checking on every change of `paths` and on the watch's
- * periodic rescan (a change some platform never reports), false at the deadline.
+ * periodic rescan (a change some platform never reports: macOS drops one made before its watch is
+ * armed or while the process rebuilds its watches), false at the deadline.
  */
-export const until = waitOn(RESCAN_MS);
-
-/**
- * Resolves true once `check` holds, false at the deadline. `check` runs at the start, on each
- * change of `paths` and once at the deadline, never on a timer between: for paths that exist and
- * whose watch reports every change.
- */
-export const untilEvent = waitOn(NO_RESCAN_MS);
+export const until = async (
+  check: () => Promise<boolean>,
+  paths: readonly string[],
+  ms = WAIT_MS,
+  watching: Watching = systemWatching,
+): Promise<boolean> => {
+  const deadline = watching.now() + ms;
+  const changes = watchPaths(paths, RESCAN_MS, watching);
+  try {
+    for (;;) {
+      if (await check()) return true;
+      const left = deadline - watching.now();
+      if (left <= 0) return false;
+      const budget = new AbortController();
+      await Promise.race([changes.next(), watching.after(left, budget.signal)]);
+      budget.abort();
+    }
+  } finally {
+    changes.close();
+  }
+};
 
 /** The clock a stall watch reads; a test moves it to stand just before or at the bound. */
 export type StallClock = {
@@ -120,6 +103,26 @@ export const recoveryMark = async (threadDir: string, turn: TurnId): Promise<str
     existsSync(files.claim),
     existsSync(files.result),
   ]);
+};
+
+// What holds the thread when a wait on one of its turns stalls, as a clause's failure says it: the
+// lock's generation, its runner and child and whether each still runs, and how far the turn got.
+export const holderOf = async (threadDir: string, turn: TurnId): Promise<string> => {
+  const lock = await readLock(threadDir);
+  const files = turnFiles(threadDir, turn);
+  const progress = `${turn} ${existsSync(files.claim) ? "claimed" : "unclaimed"}`;
+  if (lock === undefined) return `no runner lock; ${progress}`;
+  const pid = async (label: string, id: number | undefined): Promise<string> =>
+    id === undefined
+      ? `${label} unrecorded`
+      : `${label} ${id} (${(await gone(id)) ? "gone" : "running"})`;
+  return [
+    `generation ${lock.generation}${lock.released_at === undefined ? "" : " released"}`,
+    await pid("runner pid", lock.pid),
+    `turn ${lock.turn_id ?? "none"}`,
+    await pid("child pid", lock.child_pid),
+    progress,
+  ].join(", ");
 };
 
 // A relay turn's end is read by polling (drivers/omo.ts): a relay thread's stall bound adds as

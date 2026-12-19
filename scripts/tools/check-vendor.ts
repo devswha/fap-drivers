@@ -1,38 +1,47 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-// Fails when a file of vendor/surface differs from the sha256 its SOURCE.json recorded when it was
-// copied (`bun <skill-creator>/surface/vendor.ts vendor/surface`), or is missing or extra. Only
-// `files` is checked. SOURCE.json's `revision` is informational: the agent-skills commit the copy
-// was taken from, written by hand beside what vendor.ts writes. This check runs without the
-// library's source, so it cannot tell whether that commit holds these files, and does not read it.
+// Fails when a file of a vendored folder differs from the sha256 its SOURCE.json recorded when it
+// was copied, or is missing or extra. Only `files` is checked. vendor/surface was copied with
+// `bun <skill-creator>/surface/vendor.ts vendor/surface`; vendor/acp holds the pinned ACP schema
+// (coverage/acp-source.json). SOURCE.json's `revision` is informational: the commit the copy was
+// taken from. This check runs without the source, so it cannot tell whether that commit holds
+// these files, and does not read it.
 
-const name = "vendor/surface";
-const dir = join(import.meta.dir, "..", name);
-const manifest: { files: Record<string, string> } = await Bun.file(join(dir, "SOURCE.json")).json();
-const expected = new Map(Object.entries(manifest.files));
+const FOLDERS = ["vendor/surface", "vendor/acp"];
+
+const filesIn = (dir: string, prefix = ""): string[] =>
+  readdirSync(dir).flatMap((entry) => {
+    const path = join(dir, entry);
+    const named = prefix === "" ? entry : `${prefix}/${entry}`;
+    return statSync(path).isDirectory() ? filesIn(path, named) : [named];
+  });
+
 const problems: string[] = [];
-for (const entry of readdirSync(dir, { withFileTypes: true })) {
-  if (entry.name === "SOURCE.json") continue;
-  const digest = expected.get(entry.name);
-  if (digest === undefined) {
-    problems.push(`extra ${entry.name}`);
-    continue;
+for (const name of FOLDERS) {
+  const dir = join(import.meta.dir, "..", name);
+  const manifest: { files: Record<string, string> } = await Bun.file(
+    join(dir, "SOURCE.json"),
+  ).json();
+  const expected = new Map(Object.entries(manifest.files));
+  for (const file of filesIn(dir)) {
+    if (file === "SOURCE.json") continue;
+    const digest = expected.get(file);
+    if (digest === undefined) {
+      problems.push(`${name}: extra ${file}`);
+      continue;
+    }
+    expected.delete(file);
+    const actual = new Bun.CryptoHasher("sha256")
+      .update(await Bun.file(join(dir, file)).bytes())
+      .digest("hex");
+    if (actual !== digest) problems.push(`${name}: changed ${file}`);
   }
-  expected.delete(entry.name);
-  if (
-    !entry.isFile() ||
-    new Bun.CryptoHasher("sha256")
-      .update(await Bun.file(join(dir, entry.name)).bytes())
-      .digest("hex") !== digest
-  ) {
-    problems.push(`changed ${entry.name}`);
-  }
+  for (const file of expected.keys()) problems.push(`${name}: missing ${file}`);
 }
-for (const file of expected.keys()) problems.push(`missing ${file}`);
 if (problems.length > 0) {
-  console.error(`${name} differs from SOURCE.json:\n${problems.join("\n")}`);
+  console.error(`a vendored folder differs from its SOURCE.json:\n${problems.join("\n")}`);
   process.exitCode = 1;
 } else {
-  console.log(`${name} matches SOURCE.json`);
+  console.log(`${FOLDERS.join(", ")} match their SOURCE.json`);
 }

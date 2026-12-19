@@ -1,0 +1,2 @@
+{"kind":"usage","input_tokens":15765,"output_tokens":6,"thinking_tokens":0,"cache_read_tokens":9088,"cache_write_tokens":0,"total_tokens":15771}
+{"kind":"message_chunk","message_id":"t0001-1","role":"assistant","content":{"type":"text","text":"PONG"}}

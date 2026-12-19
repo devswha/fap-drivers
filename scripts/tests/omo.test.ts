@@ -11,37 +11,29 @@ import { eventsFile } from "../src/core/events.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { driver } from "../src/drivers/omo.ts";
 import { ok, quiet, quietAll, WAIT_MS } from "./support/client.ts";
+import { omoRuntime } from "./support/fake-omo-sdk.ts";
 import {
   calls,
-  connectRelay,
+  connectOmo,
   DEVICE,
-  FAKE_OMO,
+  FAKE,
   INSTANT,
   MODEL,
   named,
+  omoSdk,
+  ON_DEVICE,
   PROMPT,
-  RECORDED_ID,
-} from "./support/omo-relay.ts";
+  SELF,
+  threadDirOf,
+} from "./support/omo-rig.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
-
-// The device the recorded roster marks as this machine's own.
-const SELF = "00000000000040008000000000000001";
 
 let rig: Rig;
 let client: Harness;
 
-const connectRig = (): Harness => connectRelay(rig);
-
-// A relay thread is a local row; a device row for its id would mean the list routed wrong.
-const localRow = (rows: readonly (DeviceRow | ThreadView)[], thread: string): ThreadView => {
-  const row = rows.find((each) => each.thread === thread);
-  if (row === undefined || !("model" in row)) throw new Error(`no local row for ${thread}`);
-  return row;
-};
-
 beforeEach(() => {
   rig = makeRig();
-  client = connectRig();
+  client = connectOmo(rig);
 });
 
 afterEach(async () => {
@@ -50,7 +42,16 @@ afterEach(async () => {
   rig.dispose();
 });
 
-const threadDir = (thread: string): string => join(rig.base, "state", "threads", thread);
+const threadDir = (thread: string): string => threadDirOf(rig, thread);
+
+const connectRig = (): Harness => connectOmo(rig);
+
+// A relay thread is a local row; a device row for its id would mean the list routed wrong.
+const localRow = (rows: readonly (DeviceRow | ThreadView)[], thread: string): ThreadView => {
+  const row = rows.find((each) => each.thread === thread);
+  if (row === undefined || !("model" in row)) throw new Error(`no local row for ${thread}`);
+  return row;
+};
 
 const create = (extra: Readonly<Record<string, unknown>> = {}) =>
   client.device(DEVICE).thread_create({ harness: "omo", prompt: PROMPT, ...extra });
@@ -63,9 +64,9 @@ const settled = async (extra: Readonly<Record<string, unknown>> = {}): Promise<s
 
 test("the omo driver fails no conformance clause against the fake", async () => {
   const results = await runConformance(driver, {
-    binary: FAKE_OMO,
+    binary: FAKE,
     state_dir: join(rig.base, "kit"),
-    env: INSTANT,
+    env: { ...INSTANT, OMO_HARNESS_OMO_RUNTIME: omoRuntime(join(rig.base, "kit-runtime")) },
     create: { device: DEVICE },
   });
 
@@ -81,18 +82,37 @@ test("a first turn opens a session, sends to it and reads the reply once the ses
   const read = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
 
   expect(read.turn).toMatchObject({ status: "success", response: "pong" });
+  // The driver reads the account's devices (who they are, then who is connected); each change
+  // carries the turn's own idempotency key.
+  const key = `omo-harness/${thread}/t0001`;
   expect(calls()).toEqual([
-    ["remote", "devices", "--json"],
-    ["remote", "open", DEVICE, "--project", rig.base, "--model", MODEL].concat([
-      "--permission-preset",
-      "full-access",
-      "--json",
-    ]),
-    ["remote", "send", RECORDED_ID, PROMPT, "--no-wait", "--json"],
-    ["remote", "sessions", "--device", DEVICE, "--json"],
-    ["remote", "sessions", "--device", DEVICE, "--json"],
-    ["thread", "read", RECORDED_ID, "--json"],
+    { method: "devices.list", args: {} },
+    { method: "list", args: { all_scope: true } },
+    {
+      method: "create",
+      args: {
+        device: DEVICE,
+        cwd: rig.base,
+        model: MODEL,
+        permission_preset: "full-access",
+        idempotency_key: `${key}/open`,
+      },
+    },
+    { method: "read", args: { thread: ON_DEVICE, all_scope: true, max_bytes: 1_048_576 } },
+    {
+      method: "send",
+      args: { thread: ON_DEVICE, text: PROMPT, idempotency_key: `${key}/send`, all_scope: true },
+    },
+    { method: "list", args: { all_scope: true } },
+    { method: "list", args: { all_scope: true } },
+    { method: "read", args: { thread: ON_DEVICE, all_scope: true, max_bytes: 1_048_576 } },
   ]);
+});
+
+test("a read-only thread opens its session with omo's read-only preset", async () => {
+  await settled({ permission_preset: "read-only" });
+
+  expect(named("create")).toEqual([expect.objectContaining({ permission_preset: "read-only" })]);
 });
 
 test("the second turn reuses the session and only the first message carries the parent pointer", async () => {
@@ -103,11 +123,11 @@ test("the second turn reuses the session and only the first message carries the 
 
   const sends = named("send");
 
-  expect(named("open")).toHaveLength(1);
-  expect(sends.map((argv) => argv[2])).toEqual([RECORDED_ID, RECORDED_ID]);
+  expect(named("create")).toHaveLength(1);
+  expect(sends.map((args) => args["thread"])).toEqual([ON_DEVICE, ON_DEVICE]);
   expect(pointer).not.toBe("");
-  expect(sends[0]?.[3]).toBe(`${pointer}\n\n${PROMPT}`);
-  expect(sends[1]?.[3]).toBe("b");
+  expect(sends[0]?.["text"]).toBe(`${pointer}\n\n${PROMPT}`);
+  expect(sends[1]?.["text"]).toBe("b");
 }, 60_000);
 
 test("a model switch the device refuses returns its refusal and keeps the stored model", async () => {
@@ -120,8 +140,8 @@ test("a model switch the device refuses returns its refusal and keeps the stored
     kind: "error",
     error: { code: "unsupported", message: expect.stringContaining("cannot switch") },
   });
-  expect(named("model")).toEqual([
-    ["remote", "model", RECORDED_ID, "anthropic/claude-haiku-5-5", "--json"],
+  expect(named("set_model")).toEqual([
+    { thread: ON_DEVICE, model: "anthropic/claude-haiku-5-5", all_scope: true },
   ]);
   expect(localRow(rows, thread).model).toBe(MODEL);
 }, 60_000);
@@ -140,10 +160,10 @@ test("a reasoning change on an open session is unsupported and keeps the stored 
     },
   });
   expect(localRow(rows, thread).reasoning).toBe("low");
-  expect(named("open")[0]?.join(" ")).toContain("--thinking low");
+  expect(named("create")[0]).toMatchObject({ reasoning: "low" });
 });
 
-test("an interrupt during a turn runs omo remote interrupt on the session", async () => {
+test("an interrupt during a turn interrupts the session on its device", async () => {
   rig.hold();
   client = connectRig();
   const { thread } = ok(await create()).thread;
@@ -152,7 +172,13 @@ test("an interrupt during a turn runs omo remote interrupt on the session", asyn
   const stopped = ok(await client.thread_interrupt({ thread }));
 
   expect(stopped.status).toBe("interrupted");
-  expect(named("interrupt")).toEqual([["remote", "interrupt", RECORDED_ID, "--json"]]);
+  expect(named("interrupt")).toEqual([
+    {
+      thread: ON_DEVICE,
+      all_scope: true,
+      idempotency_key: `omo-harness/${thread}/t0001/interrupt/1`,
+    },
+  ]);
 });
 
 test("closing the thread closes the session on the device", async () => {
@@ -160,7 +186,7 @@ test("closing the thread closes the session on the device", async () => {
 
   ok(await client.thread_close({ thread }));
 
-  expect(named("close")).toEqual([["remote", "close", RECORDED_ID, "--json"]]);
+  expect(named("close")).toEqual([{ thread: ON_DEVICE, all_scope: true }]);
 });
 
 test("an offline device is refused before any thread or turn exists", async () => {
@@ -170,12 +196,12 @@ test("an offline device is refused before any thread or turn exists", async () =
 
   expect(refused).toMatchObject({ kind: "error", error: { code: "device_unavailable" } });
   expect(ok(await client.thread_list({})).threads).toEqual([]);
-  expect(calls().map((argv) => argv[1])).toEqual(["devices"]);
+  expect(calls().map((call) => call.method)).toEqual(["devices.list", "list"]);
 });
 
 test("a device name resolves to its one id; an ambiguous or unknown name is refused", async () => {
   const roster = makeReach(rig, "hc");
-  client = connect({ env: roster.env, home: rig.base, bins: { omo: FAKE_OMO } });
+  client = connect({ env: { ...roster.env, ...omoSdk(rig) }, home: rig.base, bins: { omo: FAKE } });
   const { thread } = ok(await client.device("host").thread_create({ harness: "omo" })).thread;
 
   const ambiguous = await client.device("build-box").thread_create({ harness: "omo" });
@@ -210,7 +236,7 @@ test("a thread created on this machine runs on the relay's own device, in the ca
 
   const stored: unknown = JSON.parse(readFileSync(join(threadDir(thread), "thread.json"), "utf8"));
   expect(stored).toMatchObject({ device: SELF });
-  expect(named("open")[0]?.slice(0, 5)).toEqual(["remote", "open", SELF, "--project", rig.base]);
+  expect(named("create")[0]).toMatchObject({ device: SELF, cwd: rig.base });
 });
 
 test("on this machine a cwd that is no folder here is refused, as for any local harness", async () => {

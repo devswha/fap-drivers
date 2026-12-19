@@ -48,7 +48,11 @@ const chosenFixture = (): string => {
 
 recordLaunch(env, args);
 recordFact(env, { kind: "stdin", text: await Bun.stdin.text() });
-const session_id = flag("--resume") ?? RECORDED_ID;
+const resumed = flag("--resume");
+// `--fork-session` copies the resumed session into a new one, which the launch's frames name.
+const forked = resumed !== undefined && args.includes("--fork-session");
+const session_id = forked ? crypto.randomUUID() : (resumed ?? RECORDED_ID);
+if (forked) recordFact(env, { kind: "fork", source: resumed, copy: session_id });
 const frames = readFileSync(join(WIRE, `${chosenFixture()}.ndjson`), "utf8")
   .replaceAll(RECORDED_ID, session_id)
   .split("\n")

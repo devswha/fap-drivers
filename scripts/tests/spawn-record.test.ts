@@ -13,24 +13,27 @@ import {
   takeGeneration,
 } from "../src/core/lock.ts";
 import { testEnv } from "./support/client.ts";
+import { noticedWatching } from "./support/notices.ts";
 import { makeRig } from "./support/rig.ts";
 
 // A runner its launcher records after the spawn waits for that record before any work, so the
 // record can never land after the thread was seen idle; a launcher that died will never write it.
-// The wait wakes on the runner's own watch (spawnWatch, what spawnRecorded watches by default)
-// and a real file event in the thread folder; its rescan is set past the test's limit, so a watch
-// that sees nothing fails the test instead of passing on the rescan. The watch also witnesses the
-// wait itself: the trigger comes only once the runner is blocked on it with its call still
-// pending, so a runner that went on without waiting fails at that first check.
+// The wait wakes on the runner's own watch of its thread folder (spawnWatch, what spawnRecorded
+// watches by default), here fed by the test's change notice, sent once the change is made; its
+// rescan never comes, so a wait that does not look again on that notice fails the test instead of
+// passing on the rescan. The watch also witnesses the wait itself: the trigger comes only once the
+// runner is blocked on it with its call still pending, so a runner that went on without waiting
+// fails at that first check.
 const WAIT_LIMIT_MS = 10_000;
 const witnessed = (thread: string) => {
-  const source = spawnWatch(thread, 60_000);
+  const { watching, notice } = noticedWatching();
+  const source = spawnWatch(thread, undefined, watching);
   const entered = Promise.withResolvers<"waiting">();
   const next = () => {
     entered.resolve("waiting");
     return source.next();
   };
-  return { changes: { ...source, next }, entered: entered.promise };
+  return { changes: { ...source, next }, entered: entered.promise, notice };
 };
 const returned = (waiting: Promise<void>) => waiting.then(() => "returned" as const);
 
@@ -62,6 +65,7 @@ test(
     const first = await Promise.race([returned(waiting), wait.entered]);
 
     await recordSpawn(thread, 1, process.pid);
+    wait.notice();
 
     expect([first, await returned(waiting)]).toEqual(["waiting", "returned"]);
   },
@@ -81,6 +85,7 @@ test(
     await launcher.exited;
     // The death itself changes no file the runner watches; the next change in its folder is seen.
     await writeJson(join(thread, "unrelated.json"), {});
+    wait.notice();
 
     expect([first, await returned(waiting)]).toEqual(["waiting", "returned"]);
   },
@@ -115,8 +120,9 @@ test("a recorded launch is live while its runner is, and only then", async () =>
 
 // The runner as its launcher starts it (runner.ts with --await-spawn, its own default watch) on a
 // real thread whose generation its live launcher claimed: it waits, and only then (the witness) is
-// the spawn record written; a real event in its folder wakes it, and with nothing queued it exits.
-// Its watch never rescans here (NO_RESCAN), so a default watch that sees nothing never wakes it.
+// the spawn record written; the change notice that follows (SIGUSR2, tests/support/faults.ts)
+// wakes it, and with nothing queued it exits. Its watch never rescans here (NO_RESCAN), so a wait
+// that does not look again on that notice never ends.
 test(
   "a runner started as its launcher starts it is woken by its spawn record",
   async () => {
@@ -144,6 +150,7 @@ test(
     try {
       expect(await waitForFile(waiting, WAIT_LIMIT_MS)).toBe(true);
       await recordSpawn(thread, 1, runner.pid);
+      runner.kill("SIGUSR2");
 
       const code = await runner.exited;
       expect(code, await new Response(runner.stderr).text()).toBe(0);
