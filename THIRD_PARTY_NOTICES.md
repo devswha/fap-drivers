@@ -35,3 +35,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## herdr-core
+
+- [herdr-core 0.1.23 API schema](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/schema/hc.openrpc.json), copyright herdr-core contributors
+- `scripts/tools/generate-hc.ts` converts the selected OpenRPC methods into TypeScript declarations and result checks in `scripts/src/core/fleet/hc-types.ts`.
+- [Apache License 2.0](references/LICENSE-herdr-core)

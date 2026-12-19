@@ -2,6 +2,7 @@
 // back, ended early by a timeout or an AbortSignal.
 import { createConnection } from "node:net";
 import { StringDecoder } from "node:string_decoder";
+import type { HcMethods } from "./hc-types.ts";
 import { asText, isRecord } from "../disk/files.ts";
 
 export type HcRpcOptions = {
@@ -29,14 +30,23 @@ export class HcRpcError extends Error {
   }
 }
 
+export function hcReplyError(err: unknown, fallback: string): HcRpcError | undefined {
+  if (!isRecord(err)) return undefined;
+  const message = asText(err["message"]) ?? fallback;
+  const code = typeof err["code"] === "number" ? err["code"] : -32000;
+  return new HcRpcError(message, code, err["data"]);
+}
+
 let nextRequestId = 1;
 
 const abortError = (): DOMException => new DOMException("The operation was aborted.", "AbortError");
 
-export const hcRpc = (
+export type HcCall = Exclude<keyof HcMethods, "hello" | "terminal.attach" | "events.subscribe">;
+
+export const hcRpc = <M extends HcCall>(
   socketPath: string,
-  method: string,
-  params: Record<string, unknown>,
+  method: M,
+  params: HcMethods[M]["params"],
   options: HcRpcOptions = {},
 ): Promise<Record<string, unknown>> =>
   new Promise((resolve, reject) => {
@@ -93,11 +103,9 @@ export const hcRpc = (
         return;
       }
       if (!isRecord(parsed) || parsed["id"] !== reqId) return;
-      const err = parsed["error"];
-      if (isRecord(err)) {
-        const message = asText(err["message"]) ?? `herdr-core RPC error on ${method}`;
-        const code = typeof err["code"] === "number" ? err["code"] : -32000;
-        fail(new HcRpcError(message, code, err["data"]));
+      const err = hcReplyError(parsed["error"], `herdr-core RPC error on ${method}`);
+      if (err) {
+        fail(err);
         return;
       }
       const result = parsed["result"];

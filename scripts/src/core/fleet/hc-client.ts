@@ -95,7 +95,7 @@ export const hcMachineExec = async (
   params: HcMachineExecParams,
   signal?: AbortSignal,
 ): Promise<HcOutput> => {
-  const rpcParams: Record<string, unknown> = {
+  const rpcParams = {
     on: params.on,
     argv: [...params.argv],
     timeout: params.timeout,
