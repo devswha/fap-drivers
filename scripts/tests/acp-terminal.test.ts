@@ -1,7 +1,16 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "../src/core/disk/files.ts";
 import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
 import { openTerminals, type Terminals } from "../src/wire/acp/terminal.ts";
 
@@ -162,6 +171,36 @@ test("a wait the agent cancels is answered -32800 and leaves the terminal runnin
   expect(await waiting).toMatchObject({ error: { code: -32800 } });
   await Bun.spawn(["sh", "-c", `echo go > ${go}`]).exited;
   expect(await waited(id)).toEqual({ result: { exitCode: 7, signal: null } });
+});
+
+test("a failed terminal spawn closes its cwd without publishing or consuming an id", async () => {
+  let directory: number | undefined;
+  const spawn = spyOn(Bun, "spawn").mockImplementationOnce((...args: unknown[]) => {
+    const options = args[1];
+    if (isRecord(options) && Array.isArray(options["stdio"])) {
+      const fd: unknown = options["stdio"][5];
+      if (typeof fd === "number" && fstatSync(fd).isDirectory()) directory = fd;
+    }
+    throw new Error("synthetic spawn failure");
+  });
+  try {
+    const answer = await terminals.create({ sessionId: "s", command: "true" });
+    const fd = directory;
+    if (fd === undefined) throw new Error("spawn did not receive an open directory");
+    expect(() => fstatSync(fd)).toThrow(/EBADF/);
+    expect(answer).toMatchObject({
+      error: {
+        code: -32602,
+        message: "the command could not start (Error: synthetic spawn failure): true",
+      },
+    });
+    expect(told).toEqual([]);
+  } finally {
+    spawn.mockRestore();
+  }
+  const id = await created({ command: "true" });
+  expect(id).toBe("terminal-1");
+  expect(await waited(id)).toMatchObject({ result: { exitCode: 0 } });
 });
 
 test("an unknown terminal and a command that does not exist are refused", async () => {
