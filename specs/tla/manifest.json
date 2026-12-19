@@ -229,6 +229,17 @@
         "scripts/src/core/thread-store/steers.ts",
         "scripts/src/core/turn-runner/turn.ts"
       ]
+    },
+    {
+      "id": "child-context",
+      "spec": "specs/tla/child-context.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/fap.ts",
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/context-first.ts",
+        "scripts/src/driver-kit/specs.ts",
+        "scripts/src/driver-kit/fap-frames.ts"
+      ]
     }
   ]
 }

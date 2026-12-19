@@ -8,6 +8,7 @@ import type {
   TurnIo,
   TurnOutcome,
 } from "./contract.ts";
+import { firstContext } from "./context-first.ts";
 import { launchContext, mergeEnv } from "./frames.ts";
 import { systemClock, type Clock } from "./rpc-answers.ts";
 import { startRpcChild, type RpcChild } from "./rpc-child.ts";
@@ -32,6 +33,7 @@ const open =
   (thread: ThreadContext): Conversation => {
     let ref: SessionRef | undefined = thread.session;
     let live: RpcChild | undefined;
+    let context: ReturnType<typeof firstContext> | undefined;
     // The ref a new child named through `opened`, until the turn it serves stores it.
     let named: SessionRef | undefined;
     // What the child said between turns waits for the next turn's events.
@@ -93,6 +95,7 @@ const open =
         case "refused":
           return discard(started, shook.why, shook.refused);
         case "ready":
+          if (spec.context_per_child) context = firstContext(launched);
           named = shook.ref;
           return started;
         default:
@@ -111,12 +114,13 @@ const open =
       return got;
     };
 
-    const turnOn = async (input: TurnInput, io: TurnIo): Promise<TurnOutcome> => {
-      const got = await ready(input, io);
+    const turnOn = async (request: TurnInput, io: TurnIo): Promise<TurnOutcome> => {
+      const got = await ready(request, io);
       // A session the agent no longer has is not asked for again: the next child opens a new one.
       if ("error" in got && got.kind === "session_lost" && thread.adopted !== true) ref = undefined;
       if (io.interrupted.aborted) return beforeDispatch;
       if ("error" in got) return failed(got.error, false, got.kind, got.next_action);
+      const input = context?.prepare(request) ?? request;
       // Admission has no running turn to interrupt or steer. A late reply must not start one.
       if (spec.admit !== undefined) {
         try {
@@ -130,7 +134,7 @@ const open =
       const id = Bun.randomUUIDv7();
       const turn: Turn<State> = { state: spec.init(input, id, ref), ref };
       try {
-        return await follow(spec, got, turn, io, id, async (settled) => {
+        const outcome = await follow(spec, got, turn, io, id, async (settled) => {
           let prompt: ReturnType<typeof spec.prompt>;
           try {
             prompt = spec.prompt(input, id, turn.ref, turn.state);
@@ -148,6 +152,8 @@ const open =
             ? failed(`the harness rejected the prompt: ${answer.rejected}`, false)
             : undefined;
         });
+        context?.observe(outcome);
+        return outcome;
       } finally {
         ref = turn.ref;
       }
@@ -231,6 +237,7 @@ const open =
 export const rpcDriver = <State>(spec: RpcSpec<State>, clock: Clock = systemClock): Driver => {
   const {
     command: _command,
+    context_per_child: _context,
     ready: _ready,
     opened: _opened,
     init: _init,
