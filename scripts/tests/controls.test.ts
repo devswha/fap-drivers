@@ -8,7 +8,7 @@ import {
   postControl,
   type Control,
 } from "../src/core/requests/controls.ts";
-import { waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { readJson, waitForFile, writeJson } from "../src/core/disk/files.ts";
 import { bellSocket, ringBell } from "../src/core/thread-store/inbox-bell.ts";
 import { TurnId } from "../src/core/primitives/ids.ts";
 
@@ -99,6 +99,7 @@ test("a control for another turn is never offered to this one", async () => {
 
 test("a buffered control is never offered after close has refused it", async () => {
   const folder = controlsDir(dir, TURN);
+  let buffered: string;
   mkdirSync(folder);
   for (const id of ["one", "two"]) await writeJson(join(folder, `${id}.json`), answer);
   const controls = openControls({ threadDir: dir, turn: TURN });
@@ -106,6 +107,7 @@ test("a buffered control is never offered after close has refused it", async () 
   try {
     const first = await iterator.next();
     if (first.done) throw new Error("missing first control");
+    buffered = first.value.id === "one" ? "two" : "one";
     await first.value.settle({ ok: true });
     // A malformed control posted after the first read is settled on a later scan.
     // That scan cannot begin until both controls from the first listing were queued.
@@ -115,5 +117,9 @@ test("a buffered control is never offered after close has refused it", async () 
   } finally {
     await controls.close();
   }
+  expect(await readJson(join(folder, `${buffered}.settled.json`))).toMatchObject({
+    ok: false,
+    code: "approval_unavailable",
+  });
   expect(await iterator.next()).toEqual({ done: true, value: undefined });
 });
