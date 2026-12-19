@@ -69,6 +69,12 @@ export type Placed =
 
 const refused = (reason: string): Placed => ({ kind: "refused", reason });
 
+const resolutionFailure = (error: unknown): string | undefined => {
+  if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR")) return undefined;
+  if (isSystemError(error)) return `the path cannot be resolved (${systemCode(error)})`;
+  throw error;
+};
+
 // The real path of the deepest part that exists, with the parts below it that do not.
 const resolveExisting = async (
   path: string,
@@ -79,15 +85,19 @@ const resolveExisting = async (
     try {
       return { real: await realpath(probe), missing };
     } catch (error) {
-      if (!hasCode(error, "ENOENT") && !hasCode(error, "ENOTDIR")) {
-        // A folder the host may not enter, for one: the path cannot be placed, so it is refused.
-        if (isSystemError(error)) return `the path cannot be resolved (${systemCode(error)})`;
-        throw error;
-      }
+      const reason = resolutionFailure(error);
+      if (reason !== undefined) return reason;
     }
-    // A symlink that leads nowhere would be followed by a write; it is not a missing file.
-    const link = await lstat(probe).catch(() => undefined);
-    if (link?.isSymbolicLink() === true) return "a symlink that leads nowhere";
+    // Only walk up when both lookups agree that this component is missing.
+    try {
+      const entry = await lstat(probe);
+      return entry.isSymbolicLink()
+        ? "a symlink that leads nowhere"
+        : "the path changed during resolution";
+    } catch (error) {
+      const reason = resolutionFailure(error);
+      if (reason !== undefined) return reason;
+    }
     if (dirname(probe) === probe) return "no part of the path exists";
     missing.unshift(basename(probe));
     probe = dirname(probe);

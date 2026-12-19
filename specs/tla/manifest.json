@@ -11,6 +11,15 @@
       ]
     },
     {
+      "id": "acp-placement",
+      "spec": "specs/tla/acp-placement.tla.ts",
+      "watch": [
+        "scripts/src/wire/acp/roots.ts",
+        "scripts/src/core/disk/files.ts",
+        "scripts/tests/acp-placement.test.ts"
+      ]
+    },
+    {
       "id": "record-lease",
       "spec": "specs/tla/record-lease.tla.ts",
       "watch": [
