@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { isRecord, waitForFile } from "../src/core/disk/files.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
-import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { ok, quietAll, refusal, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // fap#11 end to end on the ACP wire: an agent's turn starts a child, the child says something,
@@ -81,24 +81,34 @@ const lines = async (thread: string): Promise<Line[]> => {
   return seen;
 };
 
-for (const version of [1, 2] as const)
-  test(`a child's work is its own thread, and its request moves the parent's row, on ACP v${version}`, async () => {
-    const drivers = join(rig.base, "drivers");
-    mkdirSync(drivers, { recursive: true });
-    const spec = {
+const spawning = (version: 1 | 2, script: readonly unknown[], cancelChildren = false): Harness => {
+  const drivers = join(rig.base, "drivers");
+  mkdirSync(drivers, { recursive: true });
+  writeFileSync(
+    join(drivers, "spawning.json"),
+    JSON.stringify({
       fap: 1,
       id: "spawning",
-      label: "Spawns a child",
+      label: "Spawns children",
       wire: "acp",
       command: [FAKE_ACP],
       acp: { versions: [version] },
-    };
-    writeFileSync(join(drivers, "spawning.json"), JSON.stringify(spec));
-    rig.set(
-      "FAKE_ACP",
-      JSON.stringify({ caps: version === 2 ? {} : { loadSession: true }, script: SCRIPT }),
-    );
-    client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
+    }),
+  );
+  rig.set(
+    "FAKE_ACP",
+    JSON.stringify({
+      caps: version === 2 ? {} : { loadSession: true },
+      ...(cancelChildren ? { cancel_children: ["child-c"] } : {}),
+      script,
+    }),
+  );
+  return connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
+};
+
+for (const version of [1, 2] as const)
+  test(`a child's work is its own thread, and its request moves the parent's row, on ACP v${version}`, async () => {
+    client = spawning(version, SCRIPT);
     const thread = ok(
       await client.thread_create({ harness: "spawning", prompt: "go", requests: "wait" }),
     ).thread.thread;
@@ -164,44 +174,27 @@ for (const version of [1, 2] as const)
 for (const version of [1, 2] as const) {
   for (const agentEmitsCancelled of [false, true] as const) {
     test(`parent interrupt cancels cancellable child (${agentEmitsCancelled ? "agent emits cancelled" : "host falls back"}) and marks non-cancellable child orphaned on ACP v${version}`, async () => {
-      const drivers = join(rig.base, "drivers");
-      mkdirSync(drivers, { recursive: true });
-      writeFileSync(
-        join(drivers, "spawning.json"),
-        JSON.stringify({
-          fap: 1,
-          id: "spawning",
-          label: "Spawns children",
-          wire: "acp",
-          command: [FAKE_ACP],
-          acp: { versions: [version] },
-        }),
-      );
       rig.hold();
       rig.set("HARNESS_KIT_RECORD", join(rig.base, "facts.ndjson"));
-      rig.set(
-        "FAKE_ACP",
-        JSON.stringify({
-          caps: version === 2 ? {} : { loadSession: true },
-          ...(agentEmitsCancelled ? { cancel_children: ["child-c"] } : {}),
-          script: [
-            parent({
-              sessionUpdate: "subagent_update",
-              sessionId: "child-c",
-              title: "cancellable",
-              state: { state: "running" },
-              capabilities: { cancel: {} },
-            }),
-            parent({
-              sessionUpdate: "subagent_update",
-              sessionId: "child-u",
-              title: "uncancellable",
-              state: { state: "running" },
-            }),
-          ],
-        }),
+      client = spawning(
+        version,
+        [
+          parent({
+            sessionUpdate: "subagent_update",
+            sessionId: "child-c",
+            title: "cancellable",
+            state: { state: "running" },
+            capabilities: { cancel: {} },
+          }),
+          parent({
+            sessionUpdate: "subagent_update",
+            sessionId: "child-u",
+            title: "uncancellable",
+            state: { state: "running" },
+          }),
+        ],
+        agentEmitsCancelled,
       );
-      client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
       const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
         .thread;
 
@@ -245,4 +238,41 @@ for (const version of [1, 2] as const) {
       expect(ok(await client.thread_read({ thread: uThread })).turn?.status).not.toBe("canceled");
     }, 60_000);
   }
+}
+
+for (const version of [1, 2] as const) {
+  test(`an idle child cannot be cancelled through a still-running ACP v${version} parent`, async () => {
+    rig.hold();
+    client = spawning(version, [
+      parent({
+        sessionUpdate: "subagent_update",
+        sessionId: CHILD,
+        state: { state: "running" },
+        capabilities: { cancel: {} },
+      }),
+      parent({ sessionUpdate: "subagent_update", sessionId: CHILD, state: { state: "idle" } }),
+    ]);
+    try {
+      const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+        .thread;
+      expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+      let id: string | undefined;
+      for await (const ev of client.events({ thread, replay: true, vocabulary: 2 })) {
+        if (
+          isRecord(ev) &&
+          ev["kind"] === "subagent" &&
+          ev["state"] === "idle" &&
+          typeof ev["thread"] === "string"
+        ) {
+          id = ev["thread"];
+          break;
+        }
+      }
+      if (!id) throw new Error("missing idle child");
+      const result = await client.entity_cancel({ thread, entity: "subagent", entity_id: id });
+      expect(refusal(result)).toEqual({ code: "not_found", reason: "entity_inactive" });
+    } finally {
+      rig.release();
+    }
+  }, 60_000);
 }

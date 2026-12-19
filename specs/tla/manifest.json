@@ -351,6 +351,16 @@
       ]
     },
     {
+      "id": "acp-child-cancel",
+      "spec": "specs/tla/acp-child-cancel.tla.ts",
+      "watch": [
+        "scripts/src/wire/acp/entity.ts",
+        "scripts/src/wire/acp/spec.ts",
+        "scripts/src/core/calls/entity-cancel.ts",
+        "scripts/src/core/requests/controls.ts"
+      ]
+    },
+    {
       "id": "listener-handoff",
       "spec": "specs/tla/listener-handoff.tla.ts",
       "watch": [
