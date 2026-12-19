@@ -17,12 +17,12 @@ test("a works row whose surface lacks the capability fails", () => {
   const verdict = {
     kind: "works" as const,
     op: "thread_send",
-    surfaces: ["agy"],
+    surfaces: ["agy/default"],
     proof: "tests/sdk.test.ts",
     needs: "steer" as const,
   };
 
-  expect(() => render([{ ...action, verdict }])).toThrow("agy does not declare steer");
+  expect(() => render([{ ...action, verdict }])).toThrow("agy/default does not declare steer");
 });
 
 test("an existing test that doesn't call the operation is not proof", () => {
