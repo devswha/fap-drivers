@@ -12,6 +12,7 @@ import { turnFiles } from "../thread-store/slots.ts";
 import type { ThreadRecord } from "../thread-store/store.ts";
 import type { SubagentBody, SubagentState } from "../events/subagent.ts";
 import type { FinalStatus } from "../thread-store/turns.ts";
+import { childState, ENDS } from "./state.ts";
 import type { VocabularyBody } from "../events/vocabulary.ts";
 
 // The children one runner's harness started (fap#11). A child is announced by a `subagent` row
@@ -31,13 +32,6 @@ type Child = {
   cancellable: boolean;
   state: SubagentState | undefined;
   orphaned: boolean;
-};
-
-const ENDS: Readonly<Partial<Record<SubagentState, FinalStatus>>> = {
-  idle: "success",
-  completed: "success",
-  failed: "error",
-  cancelled: "canceled",
 };
 
 const writeSync = (path: string, value: unknown, format?: "result"): void => {
@@ -118,7 +112,7 @@ export const openSubagents = (
     };
   };
 
-  const begin = (child: Child, row: SubagentBody): void => {
+  const begin = (child: Child, row: SubagentBody): Open => {
     child.turns += 1;
     const turn = TurnId(`t${String(child.turns).padStart(4, "0")}`);
     const files = turnFiles(child.dir, turn);
@@ -128,6 +122,7 @@ export const openSubagents = (
     writeSync(files.claim, { pid: process.pid, at: now(), intent: "run" });
     child.log.append(turn, { kind: "turn_started", model: parent.model });
     child.open = { turn, narrator: narrate(child.log, turn), said: "" };
+    return child.open;
   };
 
   const end = (child: Child, status: FinalStatus): void => {
@@ -175,21 +170,24 @@ export const openSubagents = (
     tell: (native, event) => {
       const child = children.get(native);
       if (child === undefined) return undefined;
-      if (child.open === undefined) begin(child, { kind: "subagent", thread: native });
-      const open = child.open;
-      if (open === undefined) return undefined;
+      const state = childState(event);
+      const ending = state === undefined ? undefined : ENDS[state];
+      if (child.open === undefined && ending !== undefined) return undefined;
+      const open = child.open ?? begin(child, { kind: "subagent", thread: native });
       open.said += said(event);
       open.narrator.emit({ type: "vocabulary", event });
-      const row = { kind: "subagent", thread: child.thread, native_id: native } as const;
-      if (event.kind === "request") {
-        child.state = "requires_action";
-        return { ...row, state: "requires_action", request_id: event.request_id };
-      }
-      if (event.kind === "request_resolved") {
-        child.state = "running";
-        return { ...row, state: "running" };
-      }
-      return undefined;
+      if (state === undefined) return undefined;
+      if (ending !== undefined) end(child, ending);
+      const clearedOrphan = child.orphaned;
+      child.orphaned = false;
+      child.state = state;
+      const row: SubagentBody = {
+        kind: "subagent",
+        thread: child.thread,
+        state,
+        ...(event.kind === "request" ? { request_id: event.request_id } : {}),
+      };
+      return linked(row, native, child, clearedOrphan);
     },
     onParentInterrupt: (emit) => {
       for (const [native, child] of children) {

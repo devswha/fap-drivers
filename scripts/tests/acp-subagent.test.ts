@@ -276,3 +276,87 @@ for (const version of [1, 2] as const) {
     }
   }, 60_000);
 }
+
+const runningChild = parent({
+  sessionUpdate: "subagent_update",
+  sessionId: CHILD,
+  state: { state: "running" },
+  capabilities: { cancel: {} },
+});
+const childMessage = (text: string) =>
+  child({ sessionUpdate: "agent_message", messageId: text, content: [{ type: "text", text }] });
+const childIdle = (stopReason: string) =>
+  child({ sessionUpdate: "state_update", state: "idle", stopReason });
+
+test("child-scoped state closes each ACP v2 turn once and reports it to the parent", async () => {
+  client = spawning(2, [
+    runningChild,
+    childMessage("first"),
+    childIdle("end_turn"),
+    childIdle("end_turn"),
+    child({ sessionUpdate: "state_update", state: "running" }),
+    childMessage("second"),
+    childIdle("cancelled"),
+    child({ sessionUpdate: "state_update", state: "running" }),
+    childMessage("third"),
+    child({ sessionUpdate: "state_update", state: "idle", error: { message: "failed" } }),
+  ]);
+  const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+    .thread;
+  const rows = (await lines(thread)).filter((line) => line["kind"] === "subagent");
+  const events = await lines(String(rows[0]?.["thread"]));
+  expect(
+    events
+      .filter((line) => line["kind"] === "turn_ended")
+      .map((line) => [line["status"], line["response"]]),
+  ).toEqual([
+    ["success", "first"],
+    ["canceled", "second"],
+    ["error", "third"],
+  ]);
+  expect(events.filter((line) => line["kind"] === "turn_started")).toHaveLength(3);
+  expect(rows.map((line) => line["state"])).toEqual([
+    "running",
+    "idle",
+    "running",
+    "cancelled",
+    "running",
+    "failed",
+  ]);
+}, 60_000);
+
+test("interrupting the parent cannot cancel a child after its own ACP v2 idle", async () => {
+  rig.hold();
+  client = spawning(2, [
+    runningChild,
+    childMessage("done"),
+    childIdle("end_turn"),
+    parent({ sessionUpdate: "subagent_update", sessionId: CHILD, title: "barrier" }),
+  ]);
+  try {
+    const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+      .thread;
+    expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+    let id: string | undefined;
+    for await (const event of client.events({ thread, replay: true, vocabulary: 2 })) {
+      if (
+        isRecord(event) &&
+        event["kind"] === "subagent" &&
+        event["title"] === "barrier" &&
+        typeof event["thread"] === "string"
+      ) {
+        id = event["thread"];
+        break;
+      }
+    }
+    if (!id) throw new Error("missing barrier");
+    ok(await client.thread_interrupt({ thread }));
+    await lines(thread);
+    expect(ok(await client.thread_read({ thread: id })).turn).toMatchObject({
+      status: "success",
+      response: "done",
+    });
+  } finally {
+    rig.release();
+  }
+}, 60_000);
