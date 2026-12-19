@@ -1,4 +1,5 @@
 import type { FollowOptions } from "../core/calls/follow.ts";
+import { atOrAfterTurn } from "../core/primitives/ids.ts";
 import type { Delivered } from "./link.ts";
 import type { Phase } from "./outcome.ts";
 
@@ -46,12 +47,21 @@ export const redials = (asked: FollowOptions, now: () => number) => {
   // When the route last brought a start: the subscription has been up since then.
   let up: number | undefined;
   return {
-    /** A value the route brought. */
-    heard: (value: Delivered): void => {
+    // A redial or short read asks by sequence. Keep the original turn floor here:
+    // an older turn can still emit after the cursor. Such frames are not progress.
+    heard: (value: Delivered): boolean => {
+      if (
+        asked.from_seq === undefined &&
+        asked.from_turn !== undefined &&
+        "turn_id" in value &&
+        !atOrAfterTurn(value.turn_id, asked.from_turn)
+      )
+        return false;
       if (value.kind === "cursor") {
         resuming = false;
         up = now();
       } else run = 0;
+      return true;
     },
     /** Where the subscription goes on from after a loss, and the pause before that redial. */
     lost: (from: number | undefined, phase: Phase) => {
