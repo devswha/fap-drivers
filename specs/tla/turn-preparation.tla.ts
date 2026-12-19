@@ -12,7 +12,7 @@ export function bind() {
   phase = "preparing";
 }
 export function preparationFailure() {
-  if (phase === "binding" || phase === "preparing") phase = "ended";
+  if (phase === "binding" || phase === "preparing") phase = "teardown";
 }
 export function dispatch() {
   if (phase === "preparing") phase = "running";
