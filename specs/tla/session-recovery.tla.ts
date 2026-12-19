@@ -18,7 +18,6 @@ export function lose() {
 export function retract() {
   if (session !== "lost" || canceled) return;
   canceled = true;
-  pending = false;
 }
 export function dispatch() {
   if (session !== "lost") return;
