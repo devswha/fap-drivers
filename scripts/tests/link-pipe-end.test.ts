@@ -127,3 +127,70 @@ test("a host idle before any hello ends its pipe, and an end that fails is logge
 
   expect(loggedErrors()).toContain(failure);
 });
+
+test("a reader that cannot start retires the pipe before its first request", async () => {
+  const pair = pipePair();
+  const failure = new Error("no reader");
+  const lines: AsyncIterable<string> = {
+    [Symbol.asyncIterator]() {
+      throw failure;
+    },
+  };
+  const session = sessionOver({ ...pair.near, lines }, virtualClock().clock);
+  try {
+    expect(session.takes()).toBe(false);
+    expect(await session.request(asked, 1000)).toEqual({ kind: "lost", phase: "not_reached" });
+    await session.gone;
+    expect(session.cause()).toBe(failure.message);
+    expect(pair.sent()).toEqual([]);
+  } finally {
+    pair.cut();
+  }
+});
+
+for (const cleanup of ["throws", "needs close"]) {
+  test(`reader return that ${cleanup} releases written calls and subscriptions`, async () => {
+    const pair = pipePair();
+    const failure = new Error("return failed");
+    const returning = Promise.withResolvers<void>();
+    let returned = false;
+    async function* lines() {
+      try {
+        yield* pair.near.lines;
+      } finally {
+        returning.resolve();
+        if (cleanup === "throws") throw failure;
+        await pair.near.ended;
+        returned = true;
+      }
+    }
+    const clock = virtualClock();
+    const session = sessionOver({ ...pair.near, lines: lines() }, clock.clock);
+    let losses = 0;
+    const subscription = session.subscribe({ thread: "thread" }, 1, 1000, {
+      event: () => undefined,
+      end: () => undefined,
+      lost: () => {
+        losses += 1;
+      },
+    });
+    try {
+      await answer(pair.far, { id: subscription.sub, result: {} });
+      expect((await subscription.sent).kind).toBe("reply");
+      const sent = session.request(asked, 1000);
+      await clock.approach(1);
+      await pair.far.write("not a frame");
+      await returning.promise;
+      expect(session.takes()).toBe(false);
+      expect(await sent).toEqual({ kind: "lost", phase: "unanswered" });
+      await session.gone;
+      expect(losses).toBe(1);
+      if (cleanup === "throws") {
+        await settle();
+        expect(loggedErrors()).toContain(failure);
+      } else expect(returned).toBe(true);
+    } finally {
+      pair.cut();
+    }
+  });
+}
