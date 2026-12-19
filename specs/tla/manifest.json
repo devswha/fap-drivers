@@ -36,6 +36,19 @@
         "scripts/src/core/thread-store/store.ts",
         "scripts/src/core/thread-store/target.ts"
       ]
+    },
+    {
+      "id": "slot-withdrawal",
+      "spec": "specs/tla/slot-withdrawal.tla.ts",
+      "watch": [
+        "scripts/src/core/thread-store/slots.ts",
+        "scripts/src/core/thread-store/turns.ts",
+        "scripts/src/core/thread-store/steers.ts",
+        "scripts/src/core/turn-runner/launch.ts",
+        "scripts/src/core/turn-runner/inbox.ts",
+        "scripts/src/core/turn-runner/runner.ts",
+        "scripts/src/core/create/create-build.ts"
+      ]
     }
   ]
 }

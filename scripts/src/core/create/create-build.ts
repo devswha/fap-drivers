@@ -19,7 +19,7 @@ import { now, writeJson } from "../disk/files.ts";
 import { fingerprint, type Call } from "../receipts/idempotency.ts";
 import type { ThreadId } from "../primitives/ids.ts";
 import { callerOrigin, machineId, nodeId, rooted } from "../thread-store/origin.ts";
-import { listSlots } from "../thread-store/slots.ts";
+import { hasRetainedSlots } from "../thread-store/slots.ts";
 import { cachedRefusal, persistenceWarning, Refusal } from "../primitives/result.ts";
 import { deliver } from "../calls/send.ts";
 import { signed } from "../content/sender.ts";
@@ -224,7 +224,7 @@ export const build = async (
       });
     }
   } catch (error) {
-    if ((await listSlots(dir)).length === 0) {
+    if (!(await hasRetainedSlots(dir))) {
       const cleanup = () => rm(dir, { recursive: true, force: true });
       if (error instanceof Refusal) throw await cachedRefusal(error, cleanup);
       await cleanup();
