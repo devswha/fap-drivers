@@ -360,3 +360,47 @@ test("interrupting the parent cannot cancel a child after its own ACP v2 idle", 
     rig.release();
   }
 }, 60_000);
+
+for (const version of [1, 2] as const)
+  test(`nested work stays on the grandchild on ACP v${version}`, async () => {
+    const nested = "nested-session";
+    const announce = (state: string) =>
+      child({ sessionUpdate: "subagent_update", sessionId: nested, state: { state } });
+    client = spawning(version, [
+      SCRIPT[0],
+      announce("running"),
+      {
+        send: {
+          method: "session/update",
+          params: {
+            sessionId: nested,
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "nested output" },
+            },
+          },
+        },
+      },
+      announce("idle"),
+      SCRIPT.at(-1),
+    ]);
+    const root = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread.thread;
+    ok(await client.thread_read({ thread: root, wait_ms: WAIT_MS }));
+    const rootLines = await lines(root);
+    expect(JSON.stringify(rootLines)).not.toContain("nested output");
+    const direct = String(rootLines.find((row) => row["kind"] === "subagent")?.["thread"]);
+    const directLines = await lines(direct);
+    expect(JSON.stringify(directLines)).not.toContain("nested output");
+    const rows = directLines.filter((row) => row["kind"] === "subagent");
+    const thread = String(rows[0]?.["thread"]);
+    expect(rows.map((row) => row["state"])).toEqual(["running", "idle"]);
+    expect(ok(await client.thread_read({ thread })).thread.subagent).toEqual({
+      parent_thread: direct,
+      parent_turn_id: "t0001",
+      native_id: nested,
+    });
+    expect((await lines(thread)).find((row) => row["kind"] === "turn_ended")).toMatchObject({
+      status: "success",
+      response: "nested output",
+    });
+  }, 60_000);
