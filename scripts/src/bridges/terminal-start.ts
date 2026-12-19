@@ -95,12 +95,7 @@ export const startTerminal = async (
   // also reads as blocked for a moment while it checks its own sign-in at start, so a question
   // counts only once it is still there after BLOCKED_GRACE_MS.
   let status = await statusOf(hc, name);
-  if (interactive !== undefined) {
-    const state = asText(status["state"]);
-    return acceptsInput(state) || state === "blocked"
-      ? undefined
-      : `terminal ${name} is ${state ?? "unverified"}. Check the terminal before sending.`;
-  }
+  if (interactive !== undefined && status["state"] === "blocked") return undefined;
   for (let waited = 0; status["state"] === "blocked" && waited < BLOCKED_GRACE_MS; waited += 1000) {
     await pause(1000);
     status = await statusOf(hc, name);
@@ -110,8 +105,11 @@ export const startTerminal = async (
   }
   // A turn ends when herdr-core sees the agent stop working, so an agent it reports no status for
   // (still none after the start wait) would leave every turn waiting forever.
-  if (asText(status["state"]) === undefined) {
+  const state = asText(status["state"]);
+  if (state === undefined && interactive === undefined) {
     return `herdr-core reports no status for ${agent.join(" ")} in terminal ${name}, so a turn could never end; the terminal wire needs an agent herdr-core reports a status for`;
   }
-  return undefined;
+  return acceptsInput(state)
+    ? undefined
+    : `terminal ${name} is ${state ?? "unverified"}. Check the terminal before sending.`;
 };
