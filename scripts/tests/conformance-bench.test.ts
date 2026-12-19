@@ -123,6 +123,7 @@ const listening = (name: string) => {
 test("concurrent benches bind only their own server address before serving resolves", async () => {
   const benches = [listening("first"), listening("second")];
   try {
+    for (const bench of benches) expect(() => bench.client).toThrow("await bench.serving");
     await Promise.all(benches.map((bench) => bench.serving));
     for (const bench of benches) {
       const url = bench.client.settings.env["KIT_TEST_ADDRESS"];
