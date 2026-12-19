@@ -7,7 +7,7 @@ let mismatch = false;
 export function prepare() {
   if (phase !== "idle") return;
   text = pending;
-  blocks = false;
+  blocks = pending;
   phase = "prepared";
 }
 export function sendText() {

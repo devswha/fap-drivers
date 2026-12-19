@@ -281,3 +281,25 @@ test("ACP block prompts carry the parent before skills on a fresh and a replacem
   ];
   expect(prompts).toEqual([expected, expected]);
 });
+
+test("a resumed ACP session does not receive its parent twice", async () => {
+  writeFileSync(
+    join(drivers, "keeping.json"),
+    JSON.stringify({
+      fap: 1,
+      id: "keeping",
+      label: "keeping",
+      wire: "acp",
+      command: ["bun", FAKE_ACP],
+      acp: { versions: [1] },
+    }),
+  );
+  const parent = { thread: "parent-thread-7" };
+  const { thread } = ok(
+    await client.thread_create({ harness: "keeping", parent, prompt: "first" }),
+  ).thread;
+  expect((await turnOf(thread))?.response).toBe(`acp: ${renderNative(parent)}\n\nfirst`);
+  await quietAll(client);
+  ok(await client.thread_send({ thread, content: [{ type: "text", text: "next" }] }));
+  expect((await turnOf(thread))?.response).toBe("acp: next");
+});
