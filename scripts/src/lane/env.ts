@@ -3,7 +3,7 @@ import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/prom
 import { join } from "node:path";
 import { hasCode, isRecord } from "../core/disk/files.ts";
 import { Refusal } from "../core/primitives/result.ts";
-import { exclusively } from "../core/create/writes.ts";
+import { exclusively } from "../core/process/writers.ts";
 import { hostSetting } from "../core/primitives/host-names.ts";
 
 // An environment value is compared across machines without any digest of the device's value ever

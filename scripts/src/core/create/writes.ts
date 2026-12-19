@@ -1,10 +1,9 @@
 import { join } from "node:path";
 import { Refusal } from "../primitives/result.ts";
 import { nodeId } from "../thread-store/origin.ts";
-import { loadRecords, saveRecord, type ThreadRecord } from "../thread-store/store.ts";
-import { watchPaths } from "../disk/tail.ts";
-import { ledgerPath, sequence, StaleObservation } from "../process/writer-ledger.ts";
-import { admit, dropLeases, otherWriters, settleLeases } from "../process/writers.ts";
+import { requireOpen } from "../thread-store/target.ts";
+import { loadRecords, withRecord, saveRecord, type ThreadRecord } from "../thread-store/store.ts";
+import { exclusively } from "../process/writers.ts";
 
 // A resource a thread writes (a PR ref, a branch, a file path) has one live writer per state
 // folder. A create that names resources is admitted one at a time through the writer ledger: it
@@ -57,49 +56,6 @@ const refuseHeld = (records: readonly ThreadRecord[], writes: readonly string[])
       details: { held, holder: first.thread, holders },
     },
   );
-};
-
-/**
- * Runs `run` as the one holder of the writer-ledger scope `dir`, after `check` passed at the epoch
- * the lease is enrolled at: it waits while another holder runs, and checks again when someone
- * enrolled in between. Any check-then-act on shared files (the writes admission, a rate limit)
- * goes through here, so two callers never both pass one check.
- */
-export const exclusively = async <T>(
-  dir: string,
-  watched: readonly string[],
-  check: () => Promise<void>,
-  run: () => Promise<T>,
-): Promise<T> => {
-  for (;;) {
-    const changes = watchPaths([ledgerPath(dir), ...watched]);
-    let seq: number;
-    try {
-      seq = sequence(dir);
-      if (await otherWriters(dir)) {
-        await changes.next();
-        continue;
-      }
-      await check();
-    } finally {
-      changes.close();
-    }
-    let lease: Awaited<ReturnType<typeof admit>>;
-    try {
-      lease = await admit(dir, seq);
-    } catch (error) {
-      if (error instanceof StaleObservation) continue;
-      throw error;
-    }
-    let value: T;
-    try {
-      value = await run();
-    } catch (error) {
-      dropLeases([lease]);
-      throw error;
-    }
-    return settleLeases(value, [lease]);
-  }
 };
 
 // A create and a handoff both pass through the writes scope, so neither sees the other half done.
@@ -174,24 +130,34 @@ export const handoffWrites = (
           },
         );
       refuseOthers(holder, caller.id, caller.machine);
-      await saveRecord(state, { ...target, writes: [...new Set([...heldBy(target), resource])] });
-      try {
-        await saveRecord(state, {
-          ...holder,
-          writes: heldBy(holder).filter((each) => each !== resource),
-        });
-      } catch (error) {
-        // The new holder already has it: until one of them closes, both hold it (a third is still
-        // refused). Say so as an answer instead of a thrown file error.
-        throw new Refusal(
-          "writes_held",
-          `${resource} is now written by both ${holder.thread} and ${target.thread}: the old holder's record could not be saved (${String(error)}).`,
-          {
-            next_action: `Close ${holder.thread} with thread_close, or call writes_handoff again.`,
-            details: { reason: "handoff_partial", holders: [holder.thread, target.thread] },
-          },
-        );
-      }
+      // The writes scope already serializes handoffs. No other operation takes two record scopes.
+      await withRecord(state, target.thread, async (recipient) =>
+        withRecord(state, holder.thread, async (owner) => {
+          requireOpen(recipient);
+          requireOpen(owner);
+          await saveRecord(state, {
+            ...recipient,
+            writes: [...new Set([...heldBy(recipient), resource])],
+          });
+          try {
+            await saveRecord(state, {
+              ...owner,
+              writes: heldBy(owner).filter((each) => each !== resource),
+            });
+          } catch (error) {
+            // The new holder already has it: until one of them closes, both hold it (a third is still
+            // refused). Say so as an answer instead of a thrown file error.
+            throw new Refusal(
+              "writes_held",
+              `${resource} is now written by both ${holder.thread} and ${target.thread}: the old holder's record could not be saved (${String(error)}).`,
+              {
+                next_action: `Close ${holder.thread} with thread_close, or call writes_handoff again.`,
+                details: { reason: "handoff_partial", holders: [holder.thread, target.thread] },
+              },
+            );
+          }
+        }),
+      );
       return { resource, from: holder.thread, to: target.thread };
     },
   );
