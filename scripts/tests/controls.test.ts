@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -122,4 +122,38 @@ test("a buffered control is never offered after close has refused it", async () 
     code: "approval_unavailable",
   });
   expect(await iterator.next()).toEqual({ done: true, value: undefined });
+});
+
+test("a failed bell removal still wakes the reader and refuses the outstanding answer", async () => {
+  const folder = controlsDir(dir, TURN);
+  mkdirSync(folder);
+  await writeJson(join(folder, "pending.json"), answer);
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  const iterator = controls.items[Symbol.asyncIterator]();
+  const first = await iterator.next();
+  const waiting = iterator.next();
+  const bell = join(dir, "turns", ".controls");
+  rmSync(bell);
+  mkdirSync(bell);
+  await expect(controls.close()).rejects.toThrow();
+  expect(first.done).not.toBe(true);
+  expect(await readJson(join(folder, "pending.settled.json"))).toMatchObject({
+    ok: false,
+    code: "approval_unavailable",
+  });
+  expect(await waiting).toEqual({ done: true, value: undefined });
+});
+
+test("close reports both oversized settlement names and still settles their sibling", async () => {
+  const folder = controlsDir(dir, TURN);
+  mkdirSync(folder);
+  for (const id of ["a".repeat(245), "b".repeat(245), "other"])
+    writeFileSync(join(folder, `${id}.json`), JSON.stringify(answer));
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  const failure: unknown = await controls.close().catch((error: unknown) => error);
+  if (!(failure instanceof AggregateError)) throw new Error("expected both settlement failures");
+  expect(failure.errors).toHaveLength(2);
+  expect(await readJson(join(folder, "other.settled.json"))).toMatchObject({
+    code: "approval_unavailable",
+  });
 });
