@@ -169,11 +169,13 @@ export const decodeLocal = (device: string, answer: Json): FleetLocal => {
     ...(dropped === 0 ? [] : [`${dropped} rows from ${device} were not fleet rows`]),
   ];
   const skill_head = asText(answer["skill_head"]);
+  const host_id = asText(answer["host_id"]);
   return {
     machine: asText(answer["machine"]) ?? device,
     as_of: asText(answer["as_of"]) ?? "",
     nodes,
     aliases: decodeAliases(answer["aliases"]),
+    ...(host_id === undefined ? {} : { host_id }),
     ...(skill_head === undefined ? {} : { skill_head }),
     ...(errors.length === 0 ? {} : { error: errors.join("; ") }),
   };

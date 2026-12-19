@@ -1,5 +1,5 @@
+import { FIXTURE_DEVICE } from "./support/thread-tools.ts";
 import { expect, test } from "bun:test";
-import { chmodSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
 import { fingerprint } from "../src/core/idempotency.ts";
@@ -7,10 +7,11 @@ import { isRecord } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
 import { runThread } from "../src/core/runner.ts";
 import { openSteer } from "../src/core/steers.ts";
-import { sendParams } from "../src/core/wire.ts";
 import { loadPointers } from "../src/device/pointers.ts";
 import type { ToolCall } from "../src/device/tools-port.ts";
+import { ops } from "../src/ops/index.ts";
 import { clientFor, ok, quiet, testEnv } from "./support/client.ts";
+import { sealPointers, unsealPointers } from "./support/pointer-seal.ts";
 import { makeRig } from "./support/rig.ts";
 import { toolsWith } from "./support/thread-tools.ts";
 
@@ -22,7 +23,7 @@ test("a dead sender's promoted steer replays the original follow-up slot", async
   try {
     await rig.queue(dir, "first");
     await runThread(dir);
-    const params = sendParams({
+    const params = ops.thread_send.parse({
       thread: "echo",
       message: "once",
       delivery: "steer",
@@ -66,7 +67,8 @@ for (const error of [
         details: {
           result: {
             kind: "ok",
-            thread: "opened",
+            device: FIXTURE_DEVICE,
+            thread: "01a21400-0000-7000-8000-0000000000a1",
             prompt: {
               error: {
                 ...error,
@@ -82,7 +84,7 @@ for (const error of [
       const answer = await client.thread_create({ harness: "omo", prompt: "once" });
       expect(answer).toMatchObject({
         kind: "ok",
-        thread: { thread: "opened" },
+        thread: { thread: "01a21400-0000-7000-8000-0000000000a1" },
         prompt: { delivery: "uncertain", next_action: expect.stringMatching(/read/i) },
       });
     } finally {
@@ -114,9 +116,9 @@ test("overlapping pre-refused creates return the key on the last refusal", async
   try {
     const first = client.thread_create(input);
     await entered.promise;
-    const second = await client.thread_create(input);
+    const second = client.thread_create(input);
     release.resolve();
-    for (const refused of [await first, second])
+    for (const refused of await Promise.all([first, second]))
       expect(refused).toMatchObject({
         kind: "error",
         error: { details: { tool_code: "overloaded" } },
@@ -129,7 +131,7 @@ test("overlapping pre-refused creates return the key on the last refusal", async
   }
 });
 
-test("a create replay answering after rename leaves the renamed thread addressable", async () => {
+test("coalesced and subsequent create replays leave a renamed thread addressable", async () => {
   const rig = makeRig();
   const base = toolsWith([]);
   const entered = Promise.withResolvers<void>(),
@@ -152,13 +154,16 @@ test("a create replay answering after rename leaves the renamed thread addressab
   try {
     const replay = client.thread_create(input);
     await entered.promise;
-    const first = ok(await client.thread_create(input));
-    ok(await client.thread_rename({ thread: "before", name: "after" }));
+    const retry = client.thread_create(input);
     release.resolve();
-    expect(ok(await replay).thread.thread).toBe(first.thread.thread);
+    const first = ok(await replay);
+    expect(ok(await retry).thread.thread).toBe(first.thread.thread);
+    ok(await client.thread_rename({ thread: "before", name: "after" }));
+    expect(ok(await client.thread_create(input)).thread.thread).toBe(first.thread.thread);
+    expect(calls).toBe(1);
     expect(await client.thread_read({ thread: "after" })).toMatchObject({
       kind: "ok",
-      thread: first.thread.thread,
+      address: `${FIXTURE_DEVICE}/${first.thread.thread}`,
     });
   } finally {
     release.resolve();
@@ -175,7 +180,7 @@ test("tools send returns the confirmed delivery when refreshing its pointer fail
     ...base,
     thread_send: (async (args) => {
       const answer = await base.thread_send(args);
-      chmodSync(remotes, 0o555);
+      sealPointers(remotes);
       return answer;
     }) satisfies ToolCall,
   };
@@ -186,7 +191,7 @@ test("tools send returns the confirmed delivery when refreshing its pointer fail
     expect(sent).toMatchObject({ kind: "ok", warning: expect.any(String), turn_id: "3" });
     expect(asked.filter((call) => call["op"] === "thread_send")).toHaveLength(1);
   } finally {
-    chmodSync(remotes, 0o755);
+    unsealPointers(remotes);
     rig.dispose();
   }
 });

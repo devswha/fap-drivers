@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { unlinkSync } from "node:fs";
+import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { resolveSettings } from "../src/core/env.ts";
-import { isRecord, waitForFile } from "../src/core/files.ts";
+import { isRecord } from "../src/core/files.ts";
 import type { Transport } from "../src/device/reach.ts";
-import { readOn } from "../src/device/remote.ts";
+import { readOn } from "../src/link/exec.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -55,7 +55,7 @@ test("a call to another machine round-trips over herdr-core, its runner a termin
   expect(kinds).toContain("terminal");
 });
 
-test("a device receipt names device paths as remote and its watch command reaches the device", async () => {
+test("a device receipt names device paths as remote and its watch command runs on the caller", async () => {
   const there = over("ssh").client().device("far-box");
 
   const created = ok(await there.thread_create({ harness: "echo", prompt: "watch me" }));
@@ -67,7 +67,9 @@ test("a device receipt names device paths as remote and its watch command reache
     remote_result_path: expect.any(String),
   });
   expect(receipt).not.toHaveProperty("result_path");
-  expect(receipt?.watch_command).toStartWith("ssh -o BatchMode=yes far-box ");
+  expect(receipt?.watch_command).toBe(
+    `OMO_HARNESS_STATE='${join(rig.base, "state")}' bun '${join(import.meta.dir, "..", "cli.ts")}' watch 'far-box/${created.thread.thread}' --from 't0001'`,
+  );
 });
 
 test("a refusal on the device comes back with its own code", async () => {
@@ -155,28 +157,37 @@ test("a device name that would need quoting never reaches the reach", async () =
 });
 
 test("a long read waits in slices, none longer than its bound, and stops at its deadline", async () => {
-  rig.hold();
   const linked = over("ssh");
-  const created = ok(await linked.there.thread_create({ harness: "echo", prompt: "sliced" }));
-  const thread = created.thread.thread;
-  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
-
+  const thread = "01a21800-0000-7000-8000-000000000001";
   // The clock steps 3 s a call: one for the deadline, two per slice, so a 30 s wait is five
-  // slices. Each remote call waits at most the injected 50 ms, so the test never waits.
+  // slices. The far side is a stand-in that keeps each request it gets on stdin and answers at
+  // once that the wait has not ended, so no remote start-up time decides the verdict.
   let at = 0;
   const now = (): number => (at += 3_000);
-  const calls = () => linked.starts().filter((line) => line.kind === "call").length;
-  const before = calls();
-  const started = Date.now();
+  const requests = join(rig.base, "requests.ndjson");
+  const unended = JSON.stringify({
+    kind: "ok",
+    thread: { thread },
+    items: [],
+    wait: { ended: false },
+  });
+  const PATH = linked.program(
+    "ssh",
+    `input=$(cat); printf '%s\\n' "$input" >>"${requests}"; printf '%s' '${unended}'`,
+  );
   const answer = await readOn(
-    resolveSettings({ env: linked.env, home: rig.base }),
+    resolveSettings({ env: { ...linked.env, PATH }, home: rig.base }),
     "far-box",
     { thread, wait_ms: 30_000 },
     { slice_ms: 50, now },
   );
 
-  expect(calls() - before).toBe(5);
-  expect(Date.now() - started).toBeLessThan(5_000);
+  const asked = readFileSync(requests, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line): unknown => JSON.parse(line))
+    .map((request) => (isRecord(request) ? request["wait_ms"] : undefined));
+  expect(asked).toEqual([50, 50, 50, 50, 50]);
   const wait = answer["wait"];
   expect(isRecord(wait) ? wait["ended"] : undefined).toBe(false);
 }, 60_000);

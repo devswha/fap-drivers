@@ -4,5 +4,5 @@
   "useTabs": false,
   "semi": true,
   "singleQuote": false,
-  "ignorePatterns": ["node_modules/**", "tests/fixtures/**"]
+  "ignorePatterns": ["node_modules/**", "tests/fixtures/**", "vendor/**"]
 }

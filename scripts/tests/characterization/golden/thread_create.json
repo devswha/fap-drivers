@@ -1,0 +1,78 @@
+{
+  "accepted": {
+    "kind": "ok",
+    "thread": {
+      "thread": "<id>",
+      "name": "sample",
+      "harness": "echo",
+      "status": "idle",
+      "cwd": "<home>",
+      "model": "m1",
+      "permission_preset": "full-access",
+      "handed_skills": 0,
+      "memory_dirs": [],
+      "turns": 0,
+      "queued": 0,
+      "created_at": "<timestamp>",
+      "updated_at": "<timestamp>",
+      "surface": "default",
+      "origin": {
+        "by": {
+          "kind": "terminal",
+          "id": "terminal:fixture@fixture",
+          "machine": "fixture"
+        },
+        "parent": "terminal:fixture@fixture",
+        "root": "terminal:fixture@fixture",
+        "ancestors": ["terminal:fixture@fixture"],
+        "truncated": false,
+        "via": "local",
+        "recorded_at": "<timestamp>"
+      }
+    },
+    "skipped": [
+      {
+        "path": "<home>/skills",
+        "reason": "root not found"
+      }
+    ]
+  },
+  "unknown parameter: details.accepted": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "Unknown parameter: surprise.",
+      "details": {
+        "unknown": ["surprise"],
+        "accepted": [
+          "harness",
+          "prompt",
+          "name",
+          "alias",
+          "cwd",
+          "model",
+          "idempotency_key",
+          "fork_from",
+          "surface",
+          "reasoning",
+          "permission_preset",
+          "skills",
+          "add_dirs",
+          "extra_args",
+          "handover",
+          "memory",
+          "parent",
+          "origin",
+          "json_schema"
+        ]
+      }
+    }
+  },
+  "invalid value": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "parent must be \"auto\", \"none\" or an object."
+    }
+  }
+}

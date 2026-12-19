@@ -115,10 +115,10 @@ test("omo on a device is available only while the relay lists that device online
 
   expect(online("omo")).toMatchObject({ route: "relay", available: true });
   expect(offline("omo")).toMatchObject({ route: "relay", available: false });
-  expect(online("echo")).toMatchObject({ route: "reach", available: true });
+  expect(online("echo")).toBeUndefined();
 });
 
-test("a device only the relay can name lists omo and says why no process harness is listed", async () => {
+test("the printed self relay label reports local harnesses, not a guessed SSH host", async () => {
   const listed = ok(await relayed().device("OmO Desktop on host").harnesses());
 
   expect(listed.harnesses.find((row) => row.id === "omo")).toMatchObject({
@@ -126,7 +126,8 @@ test("a device only the relay can name lists omo and says why no process harness
     available: true,
   });
   expect(listed.harnesses.filter((row) => row.route === "reach")).toEqual([]);
-  expect(listed.reach_error).toMatchObject({ code: "invalid_arguments" });
+  expect(listed.reach_error).toBeUndefined();
+  expect(listed.harnesses.find((row) => row.id === "echo")).toMatchObject({ route: "local" });
 });
 
 test("a binary whose --version exits non-zero reports version null even when it prints stdout", async () => {

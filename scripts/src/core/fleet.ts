@@ -80,6 +80,8 @@ export type FleetMachine = {
   readonly machine: string;
   /** Which rosters list it, for a machine a roster read found. */
   readonly sources?: readonly MachineSource[];
+  /** The host id the machine reported, when it answered with one. */
+  readonly host_id?: string;
   readonly freshness: Freshness;
   readonly as_of: string;
   readonly nodes: number;
@@ -102,7 +104,11 @@ export type FleetSnapshot = {
   readonly external: FleetExternal[];
 };
 
-export type LocalOptions = { readonly include_archived?: boolean; readonly now?: () => number };
+export type LocalOptions = {
+  readonly signal?: AbortSignal;
+  readonly include_archived?: boolean;
+  readonly now?: () => number;
+};
 
 /** A machine's rows and what could not be read; a corrupt thread is skipped, never fatal. */
 export type LocalScan = {
@@ -232,7 +238,9 @@ export const scanLocal = async (
       errors.push(error.message);
     }
   }
-  nodes.push(...(await reported(errors, [], () => toolsNodes(settings, machine, now))));
+  nodes.push(
+    ...(await reported(errors, [], () => toolsNodes(settings, machine, now, opts.signal))),
+  );
   const shown = nodes.filter(
     (node) => opts.include_archived === true || node.status !== "archived",
   );

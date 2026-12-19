@@ -18,6 +18,9 @@ export type ToolCall = (args: Readonly<Record<string, unknown>>) => Promise<Tool
  * spawning the relay CLI.
  */
 export type ThreadTools = {
+  /** Receiver-bound operation. Match device and whole thread ID by equality at dispatch;
+   * a supplied turn_id must also match atomically. Never interpret thread as a title. */
+  readonly callById?: ToolCall;
   readonly thread_create: ToolCall;
   readonly thread_send: ToolCall;
   readonly thread_read: ToolCall;
@@ -36,6 +39,7 @@ export type ToolsMonitor = {
 };
 
 export type ToolsReceipt = {
+  readonly address: string;
   readonly transport: "tools";
   readonly thread: string;
   readonly device: string;
@@ -83,6 +87,7 @@ export type ToolsItem = {
 };
 
 export type ToolsRead = {
+  readonly address: string;
   readonly transport: "tools";
   readonly device: string;
   readonly thread: string;
@@ -141,7 +146,7 @@ export const invokeTool = async (
     });
   }
   // A tools call that rejects (its answer stream cut) told nothing of what it did.
-  const raw = await fn(args).catch((error: unknown) => {
+  const raw = await fn.call(port, args).catch((error: unknown) => {
     if (error instanceof Refusal) throw error;
     const said = error instanceof Error ? error.message : String(error);
     throw new Refusal("harness_unavailable", `tools.${op} gave no answer: ${said}`, {

@@ -6,12 +6,19 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startOf } from "../src/conformance/protocol.ts";
+import { gone } from "../src/conformance/waits.ts";
+import { processStart } from "../src/core/process-identity.ts";
+import { armBunGate } from "./support/bun-gate.ts";
+import { reached } from "./support/call-gate.ts";
+import { startByPs } from "./support/ps-gate.ts";
 import { makeRig } from "./support/rig.ts";
+import { endProcess } from "./support/rig-runners.ts";
 
 // A test rig removes its folder only once no runner it owns can still write there: a runner is
 // the rig's when its command line runs the SDK's runner on a thread under the rig and its start
@@ -69,6 +76,94 @@ test("a live runner of the rig writing into it has exited before the folder is r
   await child.exited;
   expect(child.signalCode).toBe("SIGKILL");
 });
+
+// A runner's lock keeps its start in the core's own form (process-identity.ts): the kernel's where
+// this machine has one, UTC from `ps` where it does not.
+const CORE_FORMS: ReadonlyArray<
+  readonly [string, RegExp, (base: string, pid: number) => Promise<string | undefined>]
+> = [
+  ["as this machine records it", /^(boot|utc):/, (_base, pid) => processStart(pid)],
+  ["in UTC, as a machine without procfs records it", /^utc:/, startByPs],
+];
+
+test.each(CORE_FORMS)(
+  "a live runner whose lock keeps its start %s is ended before the folder is removed",
+  async (_form, shape, record) => {
+    const rig = makeRig();
+    const child = runner(join(rig.base, "state", "threads", "core-form"), false);
+    const started_at = await record(rig.base, child.pid);
+    expect(started_at).toMatch(shape);
+    const dir = join(rig.base, "state", "threads", `t-${child.pid}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "runner.1.json"),
+      JSON.stringify({ at: "now", pid: child.pid, started_at }),
+    );
+
+    expect(() => rig.dispose()).not.toThrow();
+
+    expect(existsSync(rig.base)).toBe(false);
+    expect(await gone(child.pid)).toBe(true);
+  },
+);
+
+// Every record of a pid is judged against one look at its start. A `ps` that answers truly only
+// on its first look at a start, and with a start years earlier on every later one, shows whether
+// the rig looked once: a second look would take its own runner for another process.
+const firstLookOnly = (base: string): string => {
+  const real = Bun.which("ps");
+  if (real === null) throw new Error("no ps on PATH");
+  const bin = join(base, "first-look-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "ps"),
+    `#!/bin/sh\ncase "$*" in *lstart*) mkdir "${base}/looked" 2>/dev/null || { echo "S Mon Jan  1 00:00:00 2024"; exit 0; } ;; esac\nexec '${real}' "$@"\n`,
+  );
+  chmodSync(join(bin, "ps"), 0o755);
+  return bin;
+};
+
+// The same start `minutes` earlier, in the UTC form the core records without procfs.
+const earlier = (recorded: string, minutes: number): string => {
+  const at = new Date(`${recorded.slice("utc:".length)} UTC`).getTime() - minutes * 60_000;
+  const shifted = new Date(at);
+  const day = "SunMonTueWedThuFriSat".slice(shifted.getUTCDay() * 3, shifted.getUTCDay() * 3 + 3);
+  const month = "JanFebMarAprMayJunJulAugSepOctNovDec".slice(
+    shifted.getUTCMonth() * 3,
+    shifted.getUTCMonth() * 3 + 3,
+  );
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `utc:${day} ${month} ${String(shifted.getUTCDate()).padStart(2, " ")} ${two(shifted.getUTCHours())}:${two(shifted.getUTCMinutes())}:${two(shifted.getUTCSeconds())} ${shifted.getUTCFullYear()}`;
+};
+
+test.each([
+  ["first", 1],
+  ["in the middle", 5],
+  ["last", 10],
+])(
+  "a live runner is ended when its current lock is %s among ten generations, judged on one look",
+  async (_place, current) => {
+    const rig = makeRig();
+    const child = runner(join(rig.base, "state", "threads", "generations"), false);
+    const dir = join(rig.base, "state", "threads", `t-${child.pid}`);
+    mkdirSync(dir, { recursive: true });
+    const own = await startByPs(rig.base, child.pid);
+    if (own === undefined) throw new Error(`no start for ${child.pid}`);
+    for (let generation = 1; generation <= 10; generation += 1) {
+      const started_at = generation === current ? own : earlier(own, generation * 7);
+      writeFileSync(
+        join(dir, `runner.${generation}.json`),
+        JSON.stringify({ at: "now", pid: child.pid, started_at }),
+      );
+    }
+    rig.set("PATH", `${firstLookOnly(rig.base)}:${process.env["PATH"] ?? ""}`);
+
+    expect(() => rig.dispose()).not.toThrow();
+
+    expect(existsSync(rig.base)).toBe(false);
+    expect(await gone(child.pid)).toBe(true);
+  },
+);
 
 test("a runner that is gone when it is signalled counts as gone, and the rig is still undone", async () => {
   const rig = makeRig();
@@ -171,6 +266,13 @@ const ended = (pid: number): boolean => {
     .trim();
   return state === "" || state.startsWith("Z");
 };
+
+const matchingPids = (pattern: string): number[] =>
+  Bun.spawnSync(["pgrep", "-f", pattern])
+    .stdout.toString()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number);
 
 test("a runner of the rig is ended even when the process table fails after its first look", async () => {
   const rig = makeRig();
@@ -298,3 +400,86 @@ test("a reused pid with an old launch and an old input record is left alone and 
   expect(existsSync(rig.base)).toBe(false);
   expect(ended(stranger.pid)).toBe(false);
 });
+
+// A far side's runner starts in a terminal the stand-in `hc run --bg` detaches. Held before it runs
+// a line, it has written no lock and no seat: the rig knows it only from the stand-in's record.
+test("a far runner caught before its seat record has exited before the rig's folder is removed", async () => {
+  const rig = makeRig();
+  const bin = join(rig.base, "bin");
+  mkdirSync(bin, { recursive: true });
+  symlinkSync(join(import.meta.dir, "support", "fake-reach.sh"), join(bin, "hc"));
+  const gate = armBunGate(rig.base);
+  const thread = join(rig.base, "far", "state", "threads", "held");
+  mkdirSync(thread, { recursive: true });
+  const started = Bun.spawnSync(
+    [join(bin, "hc"), "run", "--bg", "--", "bun", RUNNER, thread, "1"],
+    { env: { ...process.env, PATH: gate.path(process.env["PATH"] ?? "") } },
+  );
+  expect(started.exitCode).toBe(0);
+  await reached(gate.reached);
+  const held = matchingPids(thread);
+  expect(held.length).toBe(1);
+  const [pid] = held;
+  if (pid === undefined) throw new Error("no held runner");
+  try {
+    expect(() => rig.dispose()).not.toThrow();
+
+    expect(existsSync(rig.base)).toBe(false);
+    expect(await gone(pid)).toBe(true);
+  } finally {
+    // Ended whatever the rig did, so a failure leaves nothing running.
+    if (!ended(pid)) endProcess(pid);
+  }
+});
+
+// A start the stand-in could not read is no evidence the pid is the one it started: the rig keeps
+// its folder and fails rather than take a live pid for someone else's.
+test("a far terminal recorded with no readable start keeps the folder and fails the dispose", () => {
+  const rig = makeRig();
+  const live = Bun.spawn(["sleep", "600"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  spawned.push(live);
+  const record = process.env["HARNESS_KIT_RECORD"] ?? "";
+  writeFileSync(
+    record,
+    `${JSON.stringify({ pid: live.pid, kind: "terminal", started_at: "" })}\n`,
+    {
+      flag: "a",
+    },
+  );
+
+  expect(() => rig.dispose()).toThrow(String(live.pid));
+
+  expect(existsSync(rig.base)).toBe(true);
+  rmSync(rig.base, { recursive: true, force: true });
+});
+
+// A lookup of a recorded runner's start that never answers is no answer: the rig gives up within
+// its bound, keeps its folder and fails naming the pid, instead of waiting for ever.
+test("a recorded runner whose start lookup never answers keeps the folder and fails the dispose", async () => {
+  const rig = makeRig();
+  const child = runner(join(rig.base, "state", "threads", "silent"), false);
+  const started_at = await startByPs(rig.base, child.pid);
+  const dir = join(rig.base, "state", "threads", `t-${child.pid}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "runner.1.json"),
+    JSON.stringify({ at: "now", pid: child.pid, started_at }),
+  );
+  const bin = join(rig.base, "silent-ps");
+  mkdirSync(bin);
+  const holdFor = `600.${Date.now() % 100_000}`;
+  writeFileSync(
+    join(bin, "ps"),
+    `#!/bin/sh\ncase "$*" in *lstart*) exec sleep ${holdFor} ;; esac\nexec /bin/ps "$@"\n`,
+  );
+  chmodSync(join(bin, "ps"), 0o755);
+  rig.set("PATH", `${bin}:${process.env["PATH"] ?? ""}`);
+  try {
+    expect(() => rig.dispose()).toThrow(String(child.pid));
+
+    expect(existsSync(rig.base)).toBe(true);
+  } finally {
+    for (const pid of matchingPids(`sleep ${holdFor}`)) endProcess(pid);
+    rmSync(rig.base, { recursive: true, force: true });
+  }
+}, 60_000);

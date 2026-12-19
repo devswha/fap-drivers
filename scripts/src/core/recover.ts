@@ -6,6 +6,7 @@ import { turnFiles } from "./slots.ts";
 import type { TurnId } from "./ids.ts";
 import type { Lifetime } from "./lifetime.ts";
 import { earlierGenerations, identify, systemLiveness, type Liveness } from "./lock.ts";
+import { freshReading } from "./process-identity.ts";
 import { assertNever } from "./result.ts";
 import type { ThreadRecord } from "./store.ts";
 import { runTurn } from "./turn.ts";
@@ -35,7 +36,8 @@ const endChild = async (
   startedAt: string | undefined,
   liveness: Liveness,
 ): Promise<boolean> => {
-  const identity = await identify(pid, startedAt, liveness);
+  // Looked at afresh: the answer decides a signal.
+  const identity = await freshReading(() => identify(pid, startedAt, liveness));
   switch (identity) {
     case "gone":
       return false;

@@ -22,5 +22,12 @@
     "useUnknownInCatchVariables": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "src/**/*.ts", "tests/**/*.ts", "examples/**/*.ts"]
+  "include": [
+    "*.ts",
+    "src/**/*.ts",
+    "tests/**/*.ts",
+    "examples/**/*.ts",
+    "vendor/**/*.ts",
+    "tools/check-vendor.ts"
+  ]
 }

@@ -57,13 +57,20 @@ export const recoveryAction = (
   const key = details?.["idempotency_key"];
   if (details?.["operation"] !== "thread_create" || typeof key !== "string")
     return "Read the thread to confirm what happened before calling again.";
+  if (typeof details["stored"] === "string" && details["stored"] === details["thread"]) {
+    const address =
+      typeof details["device"] === "string"
+        ? `${details["device"]}/${details["stored"]}`
+        : details["stored"];
+    return `Read the existing thread ${address} to check its first turn before sending anything.`;
+  }
   const install =
     typeof details["output"] === "string" &&
     typeof details["device"] === "string" &&
     details["answered_by"] !== "device"
       ? ` If the device lacks the skill, use device(${JSON.stringify(details["device"])}).install() before reading it.`
       : "";
-  return `Read the thread first; repeat thread_create only with idempotency_key "${key}" and the same device.${install}`;
+  return `Check thread_list on the original device and recover the receipt for idempotency_key ${JSON.stringify(key)}. If the thread is listed, read it by its whole ID. Its absence does not prove the create failed.${install}`;
 };
 
 const withWarning = <T extends object>(

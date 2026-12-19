@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+import { check, render } from "../coverage/t3code.ts";
+
+test("the committed report classifies all actions in the pinned design", () => {
+  expect(check().split("\n")[0]).toBe(
+    "t3code coverage: 25 rows, works 7, partial 1, spec 8, planned 6, outside 3, unclassified 0",
+  );
+});
+
+const action = { id: "probe", names: "interruptTurn", meaning: "Stop the turn." };
+
+test("a missing verdict identifies the unclassified action", () => {
+  expect(() => render([action])).toThrow("probe: unclassified");
+});
+
+test("a works row whose surface lacks the capability fails", () => {
+  const verdict = {
+    kind: "works" as const,
+    op: "thread_send",
+    surfaces: ["agy"],
+    proof: "tests/sdk.test.ts",
+    needs: "steer" as const,
+  };
+
+  expect(() => render([{ ...action, verdict }])).toThrow("agy does not declare steer");
+});
+
+test("an existing test that doesn't call the operation is not proof", () => {
+  const verdict = {
+    kind: "works" as const,
+    op: "thread_interrupt",
+    surfaces: ["omo"],
+    proof: "tests/coverage-t3code.test.ts",
+  };
+
+  expect(() => render([{ ...action, verdict }])).toThrow("does not call thread_interrupt");
+});
+
+test("a cited repository path that does not exist fails", () => {
+  const verdict = { kind: "spec" as const, topic: "see references/no-such.md" };
+
+  expect(() => render([{ ...action, verdict }])).toThrow(
+    "cited path does not exist: references/no-such.md",
+  );
+});

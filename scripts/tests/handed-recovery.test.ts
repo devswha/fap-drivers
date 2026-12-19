@@ -7,6 +7,7 @@ import { isSameProcess, readLock } from "../src/core/lock.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
+import { endProcess } from "./support/rig-runners.ts";
 
 // What a keyed call was answered for stays the work a retry of that key finishes on the machine
 // that keeps the key (a caller answers its own replay from the receipt it kept): a runner
@@ -45,7 +46,7 @@ const killRunner = async (thread: string): Promise<void> => {
   if (lock?.pid === undefined || !(await isSameProcess(lock.pid, lock.started_at))) {
     throw new Error("the runner of this test's thread is not identified");
   }
-  process.kill(lock.pid, "SIGKILL");
+  expect(endProcess(lock.pid)).toBe(true);
 };
 
 test("a runner restart that fails keeps the turn a keyed send was answered for, and the next retry runs it", async () => {

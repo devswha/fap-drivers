@@ -8,6 +8,7 @@ import { TurnId } from "../src/core/ids.ts";
 import { reserveSlot } from "../src/core/slots.ts";
 import * as slots from "../src/core/slots.ts";
 import * as steers from "../src/core/steers.ts";
+import { ringBell } from "../src/core/inbox-bell.ts";
 import { runThread } from "../src/core/runner.ts";
 import { publishSteer, readSteer, type SteerSlot } from "../src/core/steers.ts";
 import { watchPaths } from "../src/core/tail.ts";
@@ -112,6 +113,8 @@ test("a runner whose inbox never rescans takes a steer sent through the SDK into
     reserve.mockImplementation(async (path) => {
       const slot = await originalReserve(path);
       reserved.resolve(slot);
+      // A watch may not report the reservation (macOS under load): the bell makes the inbox look.
+      await ringBell(path);
       await seen.promise;
       return slot;
     });

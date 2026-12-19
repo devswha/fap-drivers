@@ -1,3 +1,4 @@
+import { isRecord } from "../core/files.ts";
 import { receiptFrom, Refusal } from "../core/result.ts";
 
 // What an answer means for a call that changes a thread: it did not and cannot have changed
@@ -121,6 +122,12 @@ const HARNESS_BEFORE = [
   "env_in_arguments",
   "env_terminal",
   "env_unsupported",
+  "device_skill_outdated",
+  // The link's hello before the call failed (link/gate.ts): the call itself was never sent.
+  "hello_failed",
+  "workspace_scope",
+  "identity_unbound",
+  "session_only",
 ];
 
 /** A refusal of a call that may have changed the thread: it says so, and is never made again. */
@@ -167,6 +174,11 @@ const outcomeSaid = (op: Op, error: Refusal): Outcome => {
   // only this machine's own missing program is a refusal before anything was asked.
   const launcher = reason === "program_missing" && details?.["answered_by"] === "device";
   if (typeof reason === "string" && HARNESS_BEFORE.includes(reason) && !launcher)
+    return "not_delivered";
+  // The pipe route says how far a lost call got (link/outcome.ts): a request line it never
+  // wrote cannot have changed anything, whichever op it carried.
+  const link = details?.["link"];
+  if (code === "device_unavailable" && isRecord(link) && link["phase"] === "not_reached")
     return "not_delivered";
   if (code === "device_unavailable" || code === "harness_unavailable") return "unknown";
   return outcomeOfCode(op, code);

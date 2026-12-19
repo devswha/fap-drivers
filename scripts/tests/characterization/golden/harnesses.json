@@ -1,0 +1,1202 @@
+{
+  "accepted/sdk": {
+    "kind": "ok",
+    "device": "local",
+    "harnesses": [
+      {
+        "id": "agy-acp",
+        "label": "Antigravity CLI over ACP (agy acp)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh"],
+          "handover": "index",
+          "models": "listed",
+          "placement": "local"
+        },
+        "default_model": "gemini-4-neon-high",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Antigravity CLI over ACP (agy acp)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Antigravity CLI over ACP (agy acp) and sign in once interactively, or pass bins[\"agy-acp\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh"],
+              "handover": "index",
+              "models": "listed",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agy",
+        "label": "Antigravity CLI (agy)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "native",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
+          "handover": "skill-dir",
+          "models": "listed",
+          "placement": "local"
+        },
+        "default_model": "gemini-4-neon-high",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Antigravity CLI (agy)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Antigravity CLI (agy) and sign in once interactively, or pass bins[\"agy\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "native",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
+              "handover": "skill-dir",
+              "models": "listed",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude",
+        "label": "Claude Code",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": true,
+          "structured_output": "native",
+          "usage": "tokens+cost",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local",
+          "account": true,
+          "live_reconfigure": true
+        },
+        "default_model": "opus",
+        "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk",
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "sdk",
+            "label": "Claude Agent SDK",
+            "available": false,
+            "reason": "sdk_not_installed",
+            "next_action": "Run `bun add --cwd ~/.config/omo-harness @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "native",
+              "usage": "tokens+cost",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local",
+              "account": true,
+              "live_reconfigure": true
+            },
+            "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk"
+          },
+          {
+            "id": "print",
+            "label": "Claude Code",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Claude Code and sign in once interactively, or pass bins[\"claude\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "native",
+              "usage": "tokens+cost",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          },
+          {
+            "id": "terminal",
+            "label": "Claude Code in a herdr-core terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Claude Code and sign in once interactively, or pass bins[\"claude\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex",
+        "label": "OpenAI Codex CLI (codex)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": true,
+          "structured_output": "native",
+          "strict_schema": true,
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local",
+          "account": true,
+          "live_reconfigure": true
+        },
+        "default_model": "gpt-6-astra",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "app-server",
+            "label": "Codex app server (running)",
+            "available": false,
+            "reason": "env_not_shared",
+            "next_action": "Use a client made without env: connect() with no env option.",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "native",
+              "strict_schema": true,
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local",
+              "account": true,
+              "live_reconfigure": true
+            }
+          },
+          {
+            "id": "app-server-own",
+            "label": "Codex app server (own)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "native",
+              "strict_schema": true,
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local",
+              "account": true,
+              "live_reconfigure": true
+            }
+          },
+          {
+            "id": "exec",
+            "label": "OpenAI Codex CLI (codex)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "native",
+              "strict_schema": true,
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          },
+          {
+            "id": "terminal",
+            "label": "OpenAI Codex CLI (codex) in a herdr-core terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "omo-compatible",
+        "label": "omo-compatible (omo, senpi or pi in RPC mode)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens+cost",
+          "presets": ["full-access", "auto", "accept-edits"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "native",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "anthropic/claude-opus-5-5",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "omo-compatible (omo, senpi or pi in RPC mode)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install omo-compatible (omo, senpi or pi in RPC mode) and sign in once interactively, or pass bins[\"omo-compatible\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens+cost",
+              "presets": ["full-access", "auto", "accept-edits"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "native",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "omo",
+        "label": "omo (through the account relay)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "none",
+          "presets": ["full-access", "auto", "accept-edits"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "native",
+          "models": "free",
+          "placement": "relay",
+          "message_on_argv": true
+        },
+        "default_model": "anthropic/claude-opus-5-5",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "relay",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "omo (through the account relay)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install omo (through the account relay) and sign in once interactively, or pass bins[\"omo\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access", "auto", "accept-edits"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "native",
+              "models": "free",
+              "placement": "relay",
+              "message_on_argv": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "omp",
+        "label": "oh-my-pi (omp)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens+cost",
+          "presets": ["full-access"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "anthropic/claude-opus-5-5",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "oh-my-pi (omp)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install oh-my-pi (omp) and sign in once interactively, or pass bins[\"omp\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens+cost",
+              "presets": ["full-access"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "echo",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "m1",
+        "binary": "<scripts>/tests/support/fake-echo.ts",
+        "version": null,
+        "available": true,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": true,
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            },
+            "binary": "<scripts>/tests/support/fake-echo.ts"
+          }
+        ]
+      },
+      {
+        "id": "listed",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "listed",
+          "placement": "local"
+        },
+        "default_model": "m1",
+        "binary": "<scripts>/tests/support/fake-echo.ts",
+        "version": null,
+        "available": true,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": true,
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "listed",
+              "placement": "local"
+            },
+            "binary": "<scripts>/tests/support/fake-echo.ts"
+          }
+        ]
+      },
+      {
+        "id": "relayed",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "relay"
+        },
+        "default_model": "m1",
+        "binary": "<scripts>/tests/support/fake-echo.ts",
+        "version": null,
+        "available": false,
+        "route": "relay",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": false,
+            "reason": "device_offline",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "relay"
+            },
+            "binary": "<scripts>/tests/support/fake-echo.ts"
+          }
+        ]
+      },
+      {
+        "id": "unlocated",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "m1",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Echo echo and sign in once interactively, or pass bins[\"unlocated\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      }
+    ],
+    "rejected": [],
+    "relay_error": "omo is not on PATH."
+  },
+  "accepted/cli": {
+    "kind": "ok",
+    "device": "local",
+    "harnesses": [
+      {
+        "id": "agy-acp",
+        "label": "Antigravity CLI over ACP (agy acp)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh"],
+          "handover": "index",
+          "models": "listed",
+          "placement": "local"
+        },
+        "default_model": "gemini-4-neon-high",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Antigravity CLI over ACP (agy acp)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Antigravity CLI over ACP (agy acp) and sign in once interactively, or pass bins[\"agy-acp\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh"],
+              "handover": "index",
+              "models": "listed",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agy",
+        "label": "Antigravity CLI (agy)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "native",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
+          "handover": "skill-dir",
+          "models": "listed",
+          "placement": "local"
+        },
+        "default_model": "gemini-4-neon-high",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Antigravity CLI (agy)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Antigravity CLI (agy) and sign in once interactively, or pass bins[\"agy\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "native",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
+              "handover": "skill-dir",
+              "models": "listed",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude",
+        "label": "Claude Code",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": true,
+          "structured_output": "native",
+          "usage": "tokens+cost",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local",
+          "account": true,
+          "live_reconfigure": true
+        },
+        "default_model": "opus",
+        "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk",
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "sdk",
+            "label": "Claude Agent SDK",
+            "available": false,
+            "reason": "sdk_not_installed",
+            "next_action": "Run `bun add --cwd ~/.config/omo-harness @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "native",
+              "usage": "tokens+cost",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local",
+              "account": true,
+              "live_reconfigure": true
+            },
+            "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk"
+          },
+          {
+            "id": "print",
+            "label": "Claude Code",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Claude Code and sign in once interactively, or pass bins[\"claude\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "native",
+              "usage": "tokens+cost",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          },
+          {
+            "id": "terminal",
+            "label": "Claude Code in a herdr-core terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Claude Code and sign in once interactively, or pass bins[\"claude\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex",
+        "label": "OpenAI Codex CLI (codex)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": true,
+          "structured_output": "native",
+          "strict_schema": true,
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local",
+          "account": true,
+          "live_reconfigure": true
+        },
+        "default_model": "gpt-6-astra",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "app-server",
+            "label": "Codex app server (running)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "native",
+              "strict_schema": true,
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local",
+              "account": true,
+              "live_reconfigure": true
+            }
+          },
+          {
+            "id": "app-server-own",
+            "label": "Codex app server (own)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "native",
+              "strict_schema": true,
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local",
+              "account": true,
+              "live_reconfigure": true
+            }
+          },
+          {
+            "id": "exec",
+            "label": "OpenAI Codex CLI (codex)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "native",
+              "strict_schema": true,
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          },
+          {
+            "id": "terminal",
+            "label": "OpenAI Codex CLI (codex) in a herdr-core terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "omo-compatible",
+        "label": "omo-compatible (omo, senpi or pi in RPC mode)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens+cost",
+          "presets": ["full-access", "auto", "accept-edits"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "native",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "anthropic/claude-opus-5-5",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "omo-compatible (omo, senpi or pi in RPC mode)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install omo-compatible (omo, senpi or pi in RPC mode) and sign in once interactively, or pass bins[\"omo-compatible\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens+cost",
+              "presets": ["full-access", "auto", "accept-edits"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "native",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "omo",
+        "label": "omo (through the account relay)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "none",
+          "presets": ["full-access", "auto", "accept-edits"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "native",
+          "models": "free",
+          "placement": "relay",
+          "message_on_argv": true
+        },
+        "default_model": "anthropic/claude-opus-5-5",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "relay",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "omo (through the account relay)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install omo (through the account relay) and sign in once interactively, or pass bins[\"omo\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access", "auto", "accept-edits"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "native",
+              "models": "free",
+              "placement": "relay",
+              "message_on_argv": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "omp",
+        "label": "oh-my-pi (omp)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens+cost",
+          "presets": ["full-access"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "anthropic/claude-opus-5-5",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "oh-my-pi (omp)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install oh-my-pi (omp) and sign in once interactively, or pass bins[\"omp\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens+cost",
+              "presets": ["full-access"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "echo",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "m1",
+        "binary": "<scripts>/tests/support/fake-echo.ts",
+        "version": null,
+        "available": true,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": true,
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            },
+            "binary": "<scripts>/tests/support/fake-echo.ts"
+          }
+        ]
+      },
+      {
+        "id": "listed",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "listed",
+          "placement": "local"
+        },
+        "default_model": "m1",
+        "binary": "<scripts>/tests/support/fake-echo.ts",
+        "version": null,
+        "available": true,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": true,
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "listed",
+              "placement": "local"
+            },
+            "binary": "<scripts>/tests/support/fake-echo.ts"
+          }
+        ]
+      },
+      {
+        "id": "relayed",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "relay"
+        },
+        "default_model": "m1",
+        "binary": "<scripts>/tests/support/fake-echo.ts",
+        "version": null,
+        "available": false,
+        "route": "relay",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": false,
+            "reason": "device_offline",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "relay"
+            },
+            "binary": "<scripts>/tests/support/fake-echo.ts"
+          }
+        ]
+      },
+      {
+        "id": "unlocated",
+        "label": "Echo echo",
+        "origin": "external",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "m1",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Echo echo",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Echo echo and sign in once interactively, or pass bins[\"unlocated\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
+            }
+          }
+        ]
+      }
+    ],
+    "rejected": [],
+    "relay_error": "omo is not on PATH."
+  },
+  "unknown parameter: details.accepted": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "Unknown parameter: surprise.",
+      "details": {
+        "unknown": ["surprise"],
+        "accepted": ["account"]
+      }
+    }
+  },
+  "invalid value": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "account must be true or false."
+    }
+  }
+}

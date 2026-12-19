@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { createParams } from "../src/core/create-params.ts";
 import { resolveSettings } from "../src/core/env.ts";
 import { ThreadId } from "../src/core/ids.ts";
 import { ANCESTORS_CAP, callerOrigin, legacyOrigin, type Origin } from "../src/core/origin.ts";
 import { Refusal } from "../src/core/result.ts";
 import { readRecord, threadPath } from "../src/core/store.ts";
 import { loadPointers } from "../src/device/pointers.ts";
+import { ops } from "../src/ops/index.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -200,7 +200,7 @@ test("a root thread's root is its own node id", async () => {
 });
 
 test("an origin that is not one is refused as invalid_arguments", () => {
-  const refused = (): unknown => createParams({ harness: "echo", origin: { by: 1 } });
+  const refused = (): unknown => ops.thread_create.parse({ harness: "echo", origin: { by: 1 } });
 
   expect(refused).toThrow(Refusal);
   try {
@@ -251,14 +251,15 @@ test("a device create carries the caller's origin, recorded by the device", asyn
   });
 });
 
-test("a keyed device create whose answer was lost sends the origin it recorded again", async () => {
+test("a keyed device create whose answer was lost recovers its recorded origin without another create", async () => {
   const reach = makeReach(rig, "ssh");
   const lost = join(rig.base, "lost");
+  const writes = join(rig.base, "create-dispatches");
   const ssh = join(rig.base, "reach-bin", "ssh");
   // The first create runs on the device, then the link drops before its answer comes back.
   const PATH = reach.program(
     "ssh",
-    `if [ ! -e '${lost}' ]; then : > '${lost}'; '${ssh}' "$@" >/dev/null 2>&1; exit 255; fi\nexec '${ssh}' "$@"`,
+    `case "$*" in *thread_create*) echo create >>'${writes}'; if [ ! -e '${lost}' ]; then : > '${lost}'; '${ssh}' "$@" >/dev/null 2>&1; exit 255; fi;; esac\nexec '${ssh}' "$@"`,
   );
   const caller = reach.client({ PATH, PI_SESSION_ID: "caller-7", OMO_HARNESS_MACHINE: MACHINE });
   clients.push(caller, reach.there);
@@ -272,6 +273,7 @@ test("a keyed device create whose answer was lost sends the origin it recorded a
   const recorded = (await recordOf(far, second.thread.thread))?.origin;
   expect(first.kind).toBe("error");
   expect(pointer?.thread).toBe(second.thread.thread);
+  expect((await Bun.file(writes).text()).trim().split("\n")).toEqual(["create"]);
   expect(recorded).toEqual(pointer?.origin);
   expect(recorded?.by).toMatchObject({ kind: "omo_session", id: "session:caller-7" });
   expect(ok(await reach.there.thread_list({ all_scope: true })).threads).toHaveLength(1);

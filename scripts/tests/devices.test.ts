@@ -1,3 +1,4 @@
+import { safeSignal } from "./support/safe-signal.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -81,7 +82,9 @@ test("a device asked for its threads lists its own and asks no third machine", a
   const { threads } = ok(await client.device("far-box").thread_list());
 
   expect(threads.map((row) => row.name).sort()).toEqual(["onward", "resident"]);
-  expect(reach.starts().length - before).toBe(1);
+  // The first call on a device with no learned record pays one hello before the call itself;
+  // neither start leaves the far machine, so it still asks no third one.
+  expect(reach.starts().length - before).toBe(2);
 });
 
 test("a call on a device client reads that machine's thread by the id it has there", async () => {
@@ -196,17 +199,6 @@ test("a send by name goes to the device thread", async () => {
   expect(read.turn).toMatchObject({ status: "success", response: "echo: again" });
 }, 60_000);
 
-test("a <device>/<id prefix> address reaches a device thread without a pointer", async () => {
-  const id = ok(await reach.there.thread_create({ harness: "echo", prompt: "x" })).thread.thread;
-
-  const read = ok(
-    await client.thread_read({ thread: `far-box/${id.slice(0, 12)}`, wait_ms: WAIT_MS }),
-  );
-
-  expect(read).toMatchObject({ device: "far-box", turn: { status: "success" } });
-  expect(await pointers()).toEqual([]);
-});
-
 test("a close removes the pointer once the device confirms", async () => {
   await onDevice("afar");
   await quietAll(reach.there);
@@ -248,15 +240,20 @@ test("watch --all follows local and device threads and redials a dropped device 
   const both = (kind: string) => (text: string) =>
     text.includes(`near ${kind} `) && text.includes(`far-box/afar ${kind} `);
 
-  await readUntil(watcher.stdout, both("turn_started"));
-  rig.release();
-  await readUntil(watcher.stdout, both("turn_ended"));
-  ok(await client.thread_send({ thread: "afar", message: "second" }));
-  const second = await readUntil(watcher.stdout, (text) =>
-    text.includes("far-box/afar turn_ended t0002"),
-  );
-  watcher.kill();
-  await watcher.exited;
+  let second: string;
+  try {
+    await readUntil(watcher.stdout, both("turn_started"));
+    rig.release();
+    await readUntil(watcher.stdout, both("turn_ended"));
+    ok(await client.thread_send({ thread: "afar", message: "second" }));
+    second = await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/afar turn_ended t0002"),
+    );
+  } finally {
+    if (watcher.exitCode === null && watcher.signalCode === null)
+      safeSignal(watcher.pid, "SIGTERM");
+    await watcher.exited;
+  }
 
   expect(second).toContain("far-box/afar turn_ended t0002 success echo: second");
   expect(streamPids().length).toBeGreaterThanOrEqual(2);
@@ -275,16 +272,22 @@ test("over herdr-core, watch --all wakes on each turn of a device thread", async
     stderr: "ignore",
   });
 
-  ok(await client.thread_send({ thread: "afar", message: "second" }));
-  const second = await readUntil(watcher.stdout, (text) =>
-    text.includes("far-box/afar turn_ended t0002"),
-  );
-  ok(await client.thread_send({ thread: "afar", message: "third" }));
-  const third = await readUntil(watcher.stdout, (text) =>
-    text.includes("far-box/afar turn_ended t0003"),
-  );
-  watcher.kill();
-  await watcher.exited;
+  let second: string;
+  let third: string;
+  try {
+    ok(await client.thread_send({ thread: "afar", message: "second" }));
+    second = await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/afar turn_ended t0002"),
+    );
+    ok(await client.thread_send({ thread: "afar", message: "third" }));
+    third = await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/afar turn_ended t0003"),
+    );
+  } finally {
+    if (watcher.exitCode === null && watcher.signalCode === null)
+      safeSignal(watcher.pid, "SIGTERM");
+    await watcher.exited;
+  }
 
   expect(second).toContain("far-box/afar turn_ended t0002 success echo: second");
   expect(third).toContain("far-box/afar turn_ended t0003 success echo: third");

@@ -1,0 +1,14 @@
+{
+  "repository": "agentclientprotocol/agent-client-protocol",
+  "commit": "927e31867b31b1e3c961c7edee7e3680b90be718",
+  "sha256": {
+    "schema/v1/meta.json": "061edb6efa8fb2aa2792459a86ec7268de5fe665bba48b2ffe7939df01481f88",
+    "schema/v1/meta.unstable.json": "99f1b10aca5c1cf516bc1eb330e980e2fafd4029249bbe4c8557119ae1800ffc",
+    "schema/v1/schema.json": "d60bef7f4580a16b13a58410002495bb78e9f59b9d850ee59ed950625933e96f",
+    "schema/v1/schema.unstable.json": "3363a5573693c513239029a06add9a5666165484222db9e09d1876ffcc9ef526",
+    "schema/v2/meta.json": "5eac58a28615d399af1db8e3d636767a7e404f2df38c9668a1ba00b1989e0714",
+    "schema/v2/meta.unstable.json": "1447a753a555325ecdd13cdbf497154be9f3bcd228b3e956d4822ab4c5c44af2",
+    "schema/v2/schema.json": "3a0c7df66747cde76f628e65ef9647bda4f59e2014427c03b253a7280c31f4e5",
+    "schema/v2/schema.unstable.json": "e95cbe06df795ca393379a7872cf99ff477d16e8adc8d7feef715f45a60ce971"
+  }
+}

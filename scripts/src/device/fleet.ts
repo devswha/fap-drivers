@@ -1,15 +1,17 @@
 import { join } from "node:path";
 import type { Settings } from "../core/env.ts";
+import { hostId } from "../core/host-id.ts";
 import { assemble } from "../core/fleet-tree.ts";
 import { scanLocal, type FleetMachine, type FleetNode, type FleetSnapshot } from "../core/fleet.ts";
 import type { Alias } from "../core/lineage.ts";
 import { machineId } from "../core/origin.ts";
 import { Refusal } from "../core/result.ts";
-import { checkDevice } from "../core/target.ts";
+import { checkReachName } from "../core/target.ts";
+import { machineIn, readSources, type Sources } from "./machines.ts";
 import { decodeLocal } from "./fleet-decode.ts";
 import { fleetMembers, rememberMembers, type Member } from "./fleet-members.ts";
 import { capture, LOCAL } from "./reach.ts";
-import { callOn } from "./remote.ts";
+import { answered as linkAnswer, linkTo } from "../link/link.ts";
 
 export type FleetLocalParams = { readonly include_archived?: boolean };
 
@@ -31,6 +33,8 @@ const systemTimer: Timer = (_machine, ms) => AbortSignal.timeout(ms);
 /** One machine's own rows, as `fleet_local` answers them. */
 export type FleetLocal = {
   readonly machine: string;
+  /** The machine's stored host id; a reader that does not know it ignores it. */
+  readonly host_id?: string;
   readonly as_of: string;
   readonly nodes: readonly FleetNode[];
   readonly skill_head?: string;
@@ -57,18 +61,52 @@ export const skillHead = async (settings: Settings): Promise<string | undefined>
 /** This machine's threads as fleet rows, with the skill revision it runs. */
 export const fleetLocal = async (
   settings: Settings,
-  params: FleetLocalParams & { readonly now?: () => number },
+  params: FleetLocalParams & { readonly now?: () => number; readonly signal?: AbortSignal },
 ): Promise<FleetLocal> => {
   const now = params.now ?? Date.now;
-  const [scan, skill_head] = await Promise.all([scanLocal(settings, params), skillHead(settings)]);
+  const [scan, skill_head, host_id] = await Promise.all([
+    scanLocal(settings, params),
+    skillHead(settings),
+    hostId(settings),
+  ]);
   return {
     machine: machineId(settings.env),
+    host_id,
     as_of: new Date(now()).toISOString(),
     nodes: scan.nodes,
     aliases: scan.aliases,
     ...(skill_head === undefined ? {} : { skill_head }),
     ...(scan.errors.length === 0 ? {} : { error: scan.errors.join("; ") }),
   };
+};
+
+const timedOut = (device: string, timeout_ms: number): Refusal =>
+  new Refusal("device_unavailable", `${device} did not answer within ${timeout_ms} ms.`, {
+    details: { device, reason: "timeout" },
+  });
+
+// This machine's rows under the deadline every machine has: a read that outlives it is cut off.
+const fleetHere = async (
+  settings: Settings,
+  params: FleetLocalParams & { readonly now: () => number },
+  timeout_ms: number,
+  stop: AbortSignal | undefined,
+  timer: Timer,
+): Promise<FleetLocal> => {
+  const here = machineId(settings.env);
+  const timeout = timer(here, timeout_ms);
+  const signal = stop === undefined ? timeout : AbortSignal.any([timeout, stop]);
+  const cut = new Promise<never>((_, reject) => {
+    const abort = () =>
+      reject(
+        timeout.aborted
+          ? timedOut(here, timeout_ms)
+          : new Refusal("device_unavailable", `${here} was not read: the fleet read stopped.`),
+      );
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
+  return Promise.race([fleetLocal(settings, { ...params, signal }), cut]);
 };
 
 /** One device's rows through the reach, cut off after `timeout_ms` or when `signal` aborts. */
@@ -80,37 +118,62 @@ export const fleetOn = async (
   stop?: AbortSignal,
   timer: Timer = systemTimer,
 ): Promise<FleetLocal> => {
-  checkDevice(device);
+  checkReachName(device);
   const timeout = timer(device, timeout_ms);
   const signal = stop === undefined ? timeout : AbortSignal.any([timeout, stop]);
   const limits = { timeout_s: Math.max(1, Math.ceil(timeout_ms / 1000)), signal };
   try {
-    return decodeLocal(device, await callOn(settings, device, "fleet_local", params, limits));
+    return decodeLocal(
+      device,
+      linkAnswer(await linkTo(settings, device).call("fleet_local", params, limits)),
+    );
   } catch (error) {
     if (!timeout.aborted) throw error;
-    throw new Refusal("device_unavailable", `${device} did not answer within ${timeout_ms} ms.`, {
-      details: { device, reason: "timeout" },
-    });
+    throw timedOut(device, timeout_ms);
   }
 };
 
 const OUTDATED = 'Unknown call "fleet_local"';
 
+// A skill too old for the fleet view refuses the view's own call: with the link handshake it
+// answers `unsupported` naming the op, from before it with its usage refusal. Either way the
+// row names the skill and the fix, not the raw refusal.
 const failureOf = (device: string, error: unknown): string => {
   if (!(error instanceof Refusal)) throw error;
-  const { code, message } = error.body;
-  if (code === "invalid_arguments" && message.includes(OUTDATED)) {
+  const { code, message, details } = error.body;
+  const outdated =
+    (code === "invalid_arguments" && message.includes(OUTDATED)) ||
+    (code === "unsupported" && details?.["op"] === "fleet_local");
+  if (outdated) {
     return `skill_outdated: the skill there predates the fleet view; run device("${device}").install()`;
   }
   return `${code}: ${message}`;
 };
 
-const localPart = (machines: FleetParams["machines"], here: string): boolean =>
-  machines === undefined ||
-  machines === "all" ||
-  machines === "local" ||
-  machines.includes(LOCAL) ||
-  machines.includes(here);
+// A listed name of this machine, under any name the machine rule takes (machines.ts), asks for it.
+const localPart = (
+  machines: FleetParams["machines"],
+  here: string,
+  sources: Sources | undefined,
+): boolean => {
+  if (
+    machines === undefined ||
+    machines === "all" ||
+    machines === "local" ||
+    machines.includes(LOCAL) ||
+    machines.includes(here)
+  )
+    return true;
+  if (!sources) return false;
+  return machines.some((name) => {
+    try {
+      return machineIn(sources, name).kind === "here";
+    } catch (error) {
+      if (error instanceof Refusal) return false;
+      throw error;
+    }
+  });
+};
 
 const sourcesOf = (member: Member | undefined) =>
   member?.sources === undefined ? {} : { sources: member.sources };
@@ -132,6 +195,7 @@ const machineRow = (machine: string, answer: FleetLocal, member?: Member): Fleet
   as_of: answer.as_of,
   nodes: answer.nodes.length,
   ...(answer.error === undefined ? {} : { error: answer.error }),
+  ...(answer.host_id === undefined ? {} : { host_id: answer.host_id }),
   ...(answer.skill_head === undefined ? {} : { skill_head: answer.skill_head }),
 });
 
@@ -153,11 +217,37 @@ export const fleetParts = async (
   const timer = params.timer ?? systemTimer;
   const deadline = timer("roster", params.timeout_ms ?? FLEET_TIMEOUT_MS);
   const bounded = signal === undefined ? deadline : AbortSignal.any([deadline, signal]);
+  const sources =
+    params.machines === "local" || (scope === "local" && !Array.isArray(params.machines))
+      ? undefined
+      : await readSources(settings, bounded);
   const members =
-    scope === "local" ? [] : await fleetMembers(settings, params.machines, here, bounded);
-  const local = scope !== "devices" && localPart(params.machines, here);
+    scope === "local" || !sources
+      ? []
+      : await fleetMembers(settings, params.machines, here, bounded, sources);
+  const local = scope !== "devices" && localPart(params.machines, here, sources);
   const at = () => new Date(now()).toISOString();
   const answered: { machine: string; state?: string }[] = [];
+  const unreachable = (machine: string, error: unknown, member?: Member): FleetPart => ({
+    row: {
+      machine,
+      ...sourcesOf(member),
+      freshness: "unreachable",
+      as_of: at(),
+      nodes: 0,
+      error: failureOf(machine, error),
+    },
+    nodes: [],
+  });
+  const own = async (): Promise<FleetPart> => {
+    const timeout_ms = params.timeout_ms ?? FLEET_TIMEOUT_MS;
+    try {
+      const answer = await fleetHere(settings, { ...asked, now }, timeout_ms, signal, timer);
+      return { row: machineRow(here, answer), nodes: answer.nodes, aliases: answer.aliases };
+    } catch (error) {
+      return unreachable(here, error);
+    }
+  };
   const ask = async (member: Member): Promise<FleetPart> => {
     const { machine } = member;
     if (!member.ask) {
@@ -171,28 +261,12 @@ export const fleetParts = async (
       const row = machineRow(machine, answer, member);
       return { row, nodes: answer.nodes, aliases: answer.aliases };
     } catch (error) {
-      const failed = failureOf(machine, error);
-      const row: FleetMachine = {
-        machine,
-        ...sourcesOf(member),
-        freshness: "unreachable",
-        as_of: at(),
-        nodes: 0,
-        error: failed,
-      };
-      return { row, nodes: [] };
+      return unreachable(machine, error, member);
     }
   };
-  const [own, ...far] = await Promise.all([
-    local ? fleetLocal(settings, { ...asked, now }) : undefined,
-    ...members.map(ask),
-  ]);
+  const [mine, ...far] = await Promise.all([local ? own() : undefined, ...members.map(ask)]);
   await rememberMembers(settings.stateDir, answered, at());
-  const mine =
-    own === undefined
-      ? []
-      : [{ row: machineRow(here, own), nodes: own.nodes, aliases: own.aliases }];
-  return [...mine, ...far];
+  return mine === undefined ? far : [mine, ...far];
 };
 
 /** The snapshot of some parts: a node reported twice keeps the first (this machine's) copy. */

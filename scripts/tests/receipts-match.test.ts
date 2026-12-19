@@ -1,3 +1,4 @@
+import { FIXTURE_DEVICE } from "./support/thread-tools.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
@@ -195,7 +196,9 @@ test("two creates of one key at once share one pointer", async () => {
   expect(pointers).toHaveLength(1);
   const pointerOf = (made: object) => ("pointer" in made ? made.pointer : undefined);
   expect([pointerOf(ok(first)), pointerOf(ok(second))]).toEqual([pointers[0]?.id, pointers[0]?.id]);
-  expect(ok(await client.thread_read({ thread: "twin" })).thread).toBe(OPENED);
+  expect(ok(await client.thread_read({ thread: "twin" })).address).toBe(
+    `${FIXTURE_DEVICE}/${OPENED}`,
+  );
 });
 
 test("a read answered after its thread was closed does not bring the pointer back", async () => {

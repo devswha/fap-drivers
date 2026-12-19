@@ -15,6 +15,7 @@ import type {
   ThreadContext,
   Surface,
   TurnInput,
+  TurnIo,
 } from "../../src/driver/contract.ts";
 import type { RpcSpec } from "../../src/driver/specs.ts";
 import { ownSurface } from "../../src/driver/surfaces.ts";
@@ -202,6 +203,30 @@ export const driverSharedLucky = (kit: DriverKit): Driver => {
               ...surface.open(thread),
               recover: () => Promise.resolve({ status: "success", response: "lucky" }),
             }),
+          }
+        : surface,
+    ),
+  };
+};
+
+// A shared surface whose runner never persists the session its turns run in, so a runner cut
+// before that persist leaves nothing to resume the cut turn from.
+export const driverSharedNoRef = (kit: DriverKit): Driver => {
+  const made = make(kit, false, true);
+  const withheld = (io: TurnIo): TurnIo =>
+    new Proxy(io, {
+      get: (target, key) => (key === "session" ? () => {} : Reflect.get(target, key)),
+    });
+  return {
+    ...made,
+    surfaces: (made.surfaces ?? []).map((surface) =>
+      surface.id === "live"
+        ? {
+            ...surface,
+            open: (thread) => {
+              const opened = surface.open(thread);
+              return { ...opened, run: (turn, io) => opened.run(turn, withheld(io)) };
+            },
           }
         : surface,
     ),

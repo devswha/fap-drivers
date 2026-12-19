@@ -1,0 +1,176 @@
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { LoadedDriver } from "../driver/registry.ts";
+import { onSurface } from "../driver/surfaces.ts";
+import { buildHandover, type Parent } from "../handover/build.ts";
+import { contextFile } from "./context.ts";
+import { writeText } from "./publication.ts";
+import type { Created } from "./create.ts";
+import type { CreateInput } from "./create-params.ts";
+import { plan, type Placed } from "./create-plan.ts";
+import { forkInto, forkSource } from "./create-fork.ts";
+import { chooseSurface, needsOf } from "./create-surface.ts";
+import { threadSurface } from "./drivers.ts";
+import type { Settings } from "./env.ts";
+import { now, writeJson } from "./files.ts";
+import { fingerprint, type Call } from "./idempotency.ts";
+import type { ThreadId } from "./ids.ts";
+import { callerOrigin, machineId, nodeId, rooted } from "./origin.ts";
+import { listSlots } from "./slots.ts";
+import { cachedRefusal, persistenceWarning, Refusal } from "./result.ts";
+import { deliver } from "./send.ts";
+import { loadRecords, saveRecord, saveSession, threadPath, type ThreadRecord } from "./store.ts";
+import { checkNames } from "./target.ts";
+import { threadView } from "./views.ts";
+
+// Skills that start harness children themselves are never handed to one.
+const OWN_SKILLS = ["omo-harness", "omo-agy"];
+
+const parentOf = (settings: Settings, parent: CreateInput["parent"]): Parent | undefined => {
+  if (parent === "none") return undefined;
+  if (parent !== undefined && parent !== "auto") return parent;
+  const thread = settings.env["PI_SESSION_ID"];
+  const session_file = settings.env["PI_SESSION_FILE"];
+  if (thread === undefined) return undefined;
+  return { thread, ...(session_file === undefined ? {} : { session_file }) };
+};
+
+/** A first prompt, headed by the skills the thread is asked to activate first. */
+export const firstMessage = (prompt: string, skills: readonly string[]): string =>
+  skills.length === 0
+    ? prompt
+    : `Activate these skills first and follow them: ${skills.join(", ")}.\n\n${prompt}`;
+
+type Made = LoadedDriver & Placed;
+
+// The caller holds the thread as a writer (createThread) from before the record names it to its
+// key's index entry (`finish`): no reader sees the new thread idle while either is unwritten.
+export const build = async (
+  settings: Settings,
+  input: CreateInput,
+  made: Made,
+  thread: ThreadId,
+  call: Call | undefined,
+  finish: (created: Created) => Promise<Created>,
+): Promise<Created> => {
+  const { pin } = made;
+  const source = await forkSource(settings, input, made.driver);
+  const wanted =
+    input.surface ?? (source === undefined ? undefined : threadSurface(source, made.driver).id);
+  const surface = await chooseSurface(settings, made.driver, needsOf(input, wanted));
+  const driver = onSurface(made.driver, surface);
+  const planned = await plan(settings, input, { driver, device: made.device });
+  const name = input.name ?? `${driver.id}-${thread.slice(-8)}`;
+  const alias = input.alias === undefined ? {} : { alias: input.alias };
+  checkNames(await loadRecords(settings.stateDir), { name, ...alias });
+  const dir = threadPath(settings.stateDir, thread);
+  try {
+    await mkdir(join(dir, "turns"), { recursive: true });
+    {
+      const parent = parentOf(settings, input.parent);
+      const handed = await buildHandover({
+        mode: driver.capabilities.handover,
+        thread_dir: dir,
+        cwd: planned.cwd,
+        home: settings.home,
+        skill_roots: settings.skillRoots,
+        memory_root: settings.memoryRoot,
+        own_skill_names: OWN_SKILLS,
+        ...(input.memory === undefined ? {} : { memory: input.memory }),
+        ...(input.handover === undefined ? {} : { handover: input.handover }),
+        ...(parent === undefined ? {} : { parent }),
+      });
+      const names = new Set(handed.skills.map((skill) => skill.name));
+      const unknown = (input.skills ?? []).filter((skill) => !names.has(skill));
+      if (driver.capabilities.handover !== "native" && unknown.length > 0) {
+        throw new Refusal(
+          "invalid_arguments",
+          `skills names ${unknown.join(", ")}: not handed over.`,
+          {
+            details: { handed_over: [...names] },
+          },
+        );
+      }
+      if (handed.context !== undefined) {
+        await writeText(contextFile(dir), handed.context);
+      }
+      const schemaPath = join(dir, "schema.json");
+      if (input.json_schema !== undefined) {
+        await writeJson(schemaPath, input.json_schema);
+      }
+      const at = now();
+      const { binary, device } = planned;
+      const by =
+        input.origin ??
+        (await callerOrigin(settings, { via: device === undefined ? "local" : "relay" }));
+      const origin = rooted(by, nodeId(machineId(settings.env), thread));
+      const record: ThreadRecord = {
+        thread,
+        name,
+        ...alias,
+        harness: driver.id,
+        driver: pin,
+        surface: surface.id,
+        cwd: planned.cwd,
+        workspace: settings.workspace,
+        model: planned.model,
+        permission_preset: planned.preset,
+        add_dirs: planned.add_dirs,
+        extra_args: input.extra_args ?? [],
+        handed_skills: handed.skills.length,
+        memory_dirs: handed.memory_dirs,
+        created_at: at,
+        updated_at: at,
+        ...(binary === undefined ? {} : { binary }),
+        ...(device === undefined ? {} : { device }),
+        ...(made.device === undefined || made.device === device
+          ? {}
+          : { device_name: made.device }),
+        ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+        ...(handed.handover_dir === undefined ? {} : { handover_dir: handed.handover_dir }),
+        ...(parent === undefined ? {} : { parent_thread: parent.thread }),
+        origin,
+        ...(input.json_schema === undefined ? {} : { json_schema_path: schemaPath }),
+        ...(call === undefined
+          ? {}
+          : { idempotency_key: call.key, idempotency_fingerprint: fingerprint(call) }),
+      };
+      // The copy exists before the record names the thread, so a retry that finds the record finds
+      // a finished fork; a fork that fails leaves no record, and the folder is removed below.
+      if (source !== undefined) {
+        const copy = await forkInto(settings, source, driver, surface, call);
+        const warning = await persistenceWarning(async () => {
+          await saveSession(dir, copy);
+          await saveRecord(settings.stateDir, record);
+        });
+        if (warning)
+          throw new Refusal(
+            "device_unavailable",
+            "The harness made the copy, but its local thread could not be saved.",
+            {
+              details: { reason: "fork_indeterminate", partial: true, copy: copy.id, warning },
+            },
+          );
+      } else await saveRecord(settings.stateDir, record);
+      const receipt =
+        planned.prompt === undefined
+          ? undefined
+          : await deliver(settings, record, driver, {
+              message: firstMessage(planned.prompt, input.skills ?? []),
+              model: planned.model,
+            });
+      return finish({
+        thread: await threadView(settings.stateDir, record),
+        ...(receipt === undefined ? {} : { prompt: receipt }),
+        ...(handed.skipped.length === 0 ? {} : { skipped: handed.skipped }),
+      });
+    }
+  } catch (error) {
+    if ((await listSlots(dir)).length === 0) {
+      const cleanup = () => rm(dir, { recursive: true, force: true });
+      if (error instanceof Refusal) throw await cachedRefusal(error, cleanup);
+      await cleanup();
+    }
+    throw error;
+  }
+};

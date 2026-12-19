@@ -1,3 +1,4 @@
+import { relayTarget } from "../device/machines.ts";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { requireCapability, type Preset } from "../driver/capabilities.ts";
@@ -7,6 +8,7 @@ import { checkModel } from "./drivers.ts";
 import { hostOf, locateBinary, type Settings } from "./env.ts";
 import { assertNever, Refusal } from "./result.ts";
 import { checkMessage } from "./send.ts";
+import { requireStrictSchema } from "./strict-schema.ts";
 
 /** Where a create runs: here (a relay harness with the device it is to reach) or on a machine. */
 export type DeviceRoute =
@@ -58,6 +60,7 @@ export const plan = async (
   if (input.reasoning !== undefined) {
     requireCapability(driver, { kind: "reasoning", level: input.reasoning });
   }
+  requireStrictSchema(driver, input.json_schema);
   if (input.skills !== undefined && prompt === undefined) {
     throw new Refusal("invalid_arguments", "skills applies to the first turn, so it needs prompt.");
   }
@@ -70,9 +73,15 @@ export const plan = async (
     });
   }
   const binary = locateBinary(settings, driver);
+  const machine = settings.createPlace?.machine;
+  const relay_device =
+    driver.id === "omo" && machine?.relayRead
+      ? { id: relayTarget(machine), online: machine.relayOnline, self: machine.kind === "here" }
+      : undefined;
   const prepared = await driver.prepare?.(
     {
       cwd,
+      ...(relay_device && { relay_device }),
       preset,
       add_dirs,
       extra_args: input.extra_args ?? [],

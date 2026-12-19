@@ -185,6 +185,8 @@ export type Conversation = {
 };
 
 export type CreateParams = {
+  /** A relay roster observation already made by the SDK for this create. */
+  readonly relay_device?: { readonly id: string; readonly online: boolean; readonly self: boolean };
   readonly cwd: string;
   readonly model?: string;
   readonly reasoning?: Level;

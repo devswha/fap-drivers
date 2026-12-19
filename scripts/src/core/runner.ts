@@ -5,6 +5,7 @@ import { checkOf, lacking, turnRefusal } from "./env-check.ts";
 import { openEventLog } from "./events.ts";
 import { now } from "./files.ts";
 import { failSteers, settleSteers } from "./inbox.ts";
+import { AWAIT_SPAWN, spawnRecorded } from "./launch.ts";
 import {
   KILL_AFTER_MS,
   killChildren,
@@ -12,11 +13,13 @@ import {
   type Lifetime,
   type RunnerOptions,
 } from "./lifetime.ts";
-import { admitRunner, claimLock, processStart, type RunnerLock } from "./lock.ts";
+import { sequence, StaleObservation } from "./writer-ledger.ts";
+import { readLock, admitRunner, claimLock, processStart, type RunnerLock } from "./lock.ts";
 import { announceEnded, endOrphan, failQueued, loseClaimed, recoverClaimed } from "./recover.ts";
 import { maskText } from "./redact.ts";
 import { Refusal } from "./result.ts";
 import { runnerInput } from "./runner-input.ts";
+import { asWriter } from "./writers.ts";
 import { readRecord, type ThreadRecord } from "./store.ts";
 import { threadContext } from "./context.ts";
 import { runTurn } from "./turn.ts";
@@ -94,20 +97,26 @@ const loadDriver = async (record: ThreadRecord, options: RunnerOptions): Promise
 
 // The handoff every exit ends with. The lock is released before the last look at the thread: a
 // sender that queued a turn or published a steer after that look finds no live lock and starts a
-// runner of its own, and one that did so before it is served here, by taking the lock again. A
-// runner that marked itself waiting (waiters.ts) does not give up when another runner took the
-// thread first: it waits for that one to let go and tries again while anything is unanswered.
-const takeAgain = async (
+// runner of its own, and one that did so before it is served here, by taking the lock again.
+// The whole handoff runs as a writer (writers.ts): between the release and the retake no reader
+// sees the thread idle, so a retake never lands after an idle was answered. A runner that marked
+// itself waiting (waiters.ts) does not give up when another runner took the thread first: it
+// waits for that one to let go and tries again while anything is unanswered. A retake is seated
+// like any start, so a sender handing values sees the retaking runner take them (handover.ts).
+const handOff = async (
   threadDir: string,
   held: Seat,
   options: RunnerOptions,
   waiting: boolean,
 ): Promise<void> => {
+  await options.after_release?.();
   while (await unanswered(threadDir)) {
-    const again = await claimLock(threadDir, { ...held.lock, at: now() });
+    const lock = { ...held.lock, at: now() };
+    const again = await claimLock(threadDir, lock);
     if (again.kind === "won") {
       if (waiting) await unmarkWaiting(threadDir, held.generation);
-      await runThread(threadDir, { ...options, generation: again.generation });
+      if (await admitRunner(threadDir, again.generation, lock))
+        await workSeat(threadDir, options, { generation: again.generation, lock });
       return;
     }
     if (!waiting) return;
@@ -121,13 +130,33 @@ const takeAgain = async (
 // recovers what a dead runner left and answers for everything published to it before it lets go
 // of the lock: that runner's harness is ended, the turn it was cut off in is written `lost`,
 // every steer gets its receipt and every queued turn its result.
-export const runThread = async (threadDir: string, options: RunnerOptions = {}): Promise<void> => {
-  return withPublication(options.handed ?? {}, () => work(threadDir, options));
-};
-
-const work = async (threadDir: string, options: RunnerOptions): Promise<void> => {
+export const runThread = async (threadDir: string, options: RunnerOptions = {}): Promise<void> =>
+  withPublication(options.handed ?? {}, async () => {
+    for (;;) {
+      const seq = sequence(threadDir);
+      if (options.generation !== undefined) {
+        const current = await readLock(threadDir);
+        if (
+          current?.generation !== options.generation ||
+          current.seat ||
+          current.released_at ||
+          current.pid !== undefined
+        )
+          return;
+      }
+      try {
+        return await asWriter(threadDir, () => runOwned(threadDir, options), seq);
+      } catch (error) {
+        if (!(error instanceof StaleObservation)) throw error;
+      }
+    }
+  });
+const runOwned = async (threadDir: string, options: RunnerOptions): Promise<void> => {
   const held = await seat(threadDir, options);
   if (held === undefined) return;
+  await workSeat(threadDir, options, held);
+};
+const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): Promise<void> => {
   const writer = lockWriter({ threadDir, ...held });
   const handed = options.handed ?? {};
   const values = Object.values(handed);
@@ -167,7 +196,10 @@ const work = async (threadDir: string, options: RunnerOptions): Promise<void> =>
       killAfterMs: options.kill_after_ms ?? KILL_AFTER_MS,
       children: new Set(),
       turn: undefined,
-      ...writer,
+      setLock: (patch) => {
+        void writer.setLock(patch);
+      },
+      release: writer.release,
     };
     active = lifetime;
     const context = await threadContext(threadDir, first, {
@@ -244,10 +276,15 @@ const work = async (threadDir: string, options: RunnerOptions): Promise<void> =>
     if (waiting) await markWaiting(threadDir, held.generation, held.lock);
     await writer.release();
   }
-  if (!yielded) await takeAgain(threadDir, held, options, waiting);
+  if (!yielded) await handOff(threadDir, held, options, waiting);
 };
 
 if (import.meta.main) {
-  const { threadDir, options } = await runnerInput(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  // The handed env is read first: a launcher records the spawn only once it has handed it over.
+  const { threadDir, options } = await runnerInput(args);
+  // Every runner a launcher starts waits for that launcher's spawn record (launch.ts).
+  if (options.generation !== undefined && args.includes(AWAIT_SPAWN))
+    await spawnRecorded(threadDir, options.generation);
   await runThread(threadDir, options);
 }

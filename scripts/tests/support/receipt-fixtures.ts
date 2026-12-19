@@ -1,5 +1,5 @@
 export const view = {
-  thread: "receiver-id",
+  thread: "01a21400-0000-7000-8000-0000000000a1",
   name: "one",
   harness: "fixture",
   status: "idle",

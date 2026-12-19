@@ -1,8 +1,8 @@
 import type { Settings } from "../core/env.ts";
-import { now } from "../core/files.ts";
+import { now, asText } from "../core/files.ts";
 import { cached } from "../core/result.ts";
 import type { RenameParams, SetModelParams, SetReasoningParams } from "../core/manage.ts";
-import { refreshPointer, type ToolsPointer } from "./pointers.ts";
+import { refreshPointer } from "./pointers.ts";
 import { callPointer, toolWarning, type ToolsRoute } from "./tools-calls.ts";
 import { toolViewOf, type ToolsUpdated } from "./tools-port.ts";
 
@@ -22,21 +22,27 @@ export const renameWithTools = async (
     ...(params.name === undefined ? {} : { name: params.name }),
     ...(params.alias === undefined ? {} : { alias: params.alias }),
   };
-  const next: ToolsPointer = { ...route.pointer, ...renamed };
-  return cached<ToolsUpdated>(
-    {
-      ...toolWarning(answer),
-      transport: "tools",
-      device: route.device,
-      thread: toolViewOf(answer, {
+  const { pointer } = route;
+  const next = { ...pointer, ...renamed };
+  const updated: ToolsUpdated = {
+    ...toolWarning(answer),
+    transport: "tools",
+    device: route.device,
+    thread: {
+      ...toolViewOf(answer, {
         thread: route.thread,
-        name: next.name,
+        name: next.name ?? route.thread,
         device: route.device,
         ...(next.alias === undefined ? {} : { alias: next.alias }),
       }),
+      thread: asText(answer["address"]) ?? `${route.device}/${route.thread}`,
     },
-    () => refreshPointer(settings.stateDir, route.pointer, { ...renamed, last_seen: now() }),
-  );
+  };
+  return pointer
+    ? cached(updated, () =>
+        refreshPointer(settings.stateDir, pointer, { ...renamed, last_seen: now() }),
+      )
+    : updated;
 };
 
 export const setModelWithTools = async (
@@ -55,12 +61,15 @@ export const setModelWithTools = async (
     ...toolWarning(answer),
     transport: "tools",
     device: route.device,
-    thread: toolViewOf(answer, {
-      thread: route.thread,
-      name: route.pointer.name,
-      device: route.device,
-      ...(route.pointer.alias === undefined ? {} : { alias: route.pointer.alias }),
-    }),
+    thread: {
+      ...toolViewOf(answer, {
+        thread: route.thread,
+        name: route.pointer?.name ?? route.thread,
+        device: route.device,
+        ...(route.pointer?.alias === undefined ? {} : { alias: route.pointer.alias }),
+      }),
+      thread: asText(answer["address"]) ?? `${route.device}/${route.thread}`,
+    },
   };
 };
 
@@ -80,11 +89,14 @@ export const setReasoningWithTools = async (
     ...toolWarning(answer),
     transport: "tools",
     device: route.device,
-    thread: toolViewOf(answer, {
-      thread: route.thread,
-      name: route.pointer.name,
-      device: route.device,
-      ...(route.pointer.alias === undefined ? {} : { alias: route.pointer.alias }),
-    }),
+    thread: {
+      ...toolViewOf(answer, {
+        thread: route.thread,
+        name: route.pointer?.name ?? route.thread,
+        device: route.device,
+        ...(route.pointer?.alias === undefined ? {} : { alias: route.pointer.alias }),
+      }),
+      thread: asText(answer["address"]) ?? `${route.device}/${route.thread}`,
+    },
   };
 };

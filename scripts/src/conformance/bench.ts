@@ -13,17 +13,18 @@ import type { Harness } from "../../sdk.ts";
 import { clientOf } from "../connect.ts";
 import { signalGroup } from "../core/child.ts";
 import { resolveSettings } from "../core/env.ts";
-import { waitForFile } from "../core/files.ts";
 import { ThreadId, TurnId } from "../core/ids.ts";
+import { observeWork, workPaths } from "../core/launch.ts";
 import { isSameProcess, readLock } from "../core/lock.ts";
 import { threadPath } from "../core/store.ts";
-import { watchPaths } from "../core/tail.ts";
-import { readResult, readTurns, turnFiles, type TurnResult } from "../core/turns.ts";
+import { readResult, turnFiles, type TurnResult } from "../core/turns.ts";
 import type { Env } from "../driver/contract.ts";
-import { heldFile, KIT_ENV, parseFacts, replyHeldFile, type Fact, type Mode } from "./protocol.ts";
+import { ClauseFailed } from "./clause.ts";
+import { gone, recoveryMark, relayAllowance, until, untilStalled, WAIT_MS } from "./waits.ts";
 
-// Long enough for a loaded machine; a wait that runs out is a failed clause, never a pass.
-export const WAIT_MS = 30_000;
+// Earlier consumers took these from the bench.
+export { gone, WAIT_MS };
+import { heldFile, KIT_ENV, parseFacts, replyHeldFile, type Fact, type Mode } from "./protocol.ts";
 
 export type KitOptions = {
   /** The harness binary the clauses run, handed to the SDK as `bins[driver.id]`. */
@@ -41,6 +42,8 @@ export type KitOptions = {
   readonly surface?: string;
   /** A server the surface attaches to, started by each bench and stopped by its close. */
   readonly server?: KitServer;
+  /** How long a wait on a runner that holds a thread may last; WAIT_MS unless set. */
+  readonly wait_ms?: number;
 };
 
 /**
@@ -73,51 +76,16 @@ export type Bench = {
   readonly release: () => void;
   readonly facts: () => Fact[];
   readonly dir: (thread: string) => string;
-  /** Waits for a turn's result; undefined when the wait ran out. */
+  /**
+   * Waits for a turn's result; undefined when every runner of the thread is gone without having
+   * written it, which no later wait can change. Throws a ClauseFailed naming the bound when a
+   * runner still holds the thread once the wait ran out.
+   */
   readonly result: (thread: string, turn: string) => Promise<TurnResult | undefined>;
   /** Waits until no runner holds the thread; false when the wait ran out. */
   readonly idle: (thread: string) => Promise<boolean>;
   /** Releases the hold, lets every runner finish and names any process left running. */
   readonly close: () => Promise<string | undefined>;
-};
-
-/** Resolves true once `check` holds, re-checking on every change of `paths`, false at the deadline. */
-export const until = async (
-  check: () => Promise<boolean>,
-  paths: readonly string[],
-  ms = WAIT_MS,
-): Promise<boolean> => {
-  const deadline = Date.now() + ms;
-  const changes = watchPaths(paths);
-  try {
-    for (;;) {
-      if (await check()) return true;
-      const left = deadline - Date.now();
-      if (left <= 0) return false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        changes.next(),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, left);
-        }),
-      ]);
-      clearTimeout(timer);
-    }
-  } finally {
-    changes.close();
-  }
-};
-
-// A killed process may stay a zombie until its parent reaps it; it runs nothing then.
-export const gone = async (pid: number): Promise<boolean> => {
-  const ps = Bun.spawn(["ps", "-o", "stat=", "-p", String(pid)], {
-    env: { PATH: process.env["PATH"] ?? "/bin:/usr/bin" },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const [stat, code] = await Promise.all([new Response(ps.stdout).text(), ps.exited]);
-  return code !== 0 || stat.trim().startsWith("Z");
 };
 
 const present = (env: Env): Record<string, string> => {
@@ -278,8 +246,13 @@ export const openBench = (
   const release = (): void => {
     writeFileSync(hold, "");
   };
+  const wait_ms = options.wait_ms ?? WAIT_MS;
   const idle = (thread: string): Promise<boolean> =>
-    until(async () => !(await readTurns(dir(thread))).live, [dir(thread)]);
+    until(
+      async () => !(await observeWork(client.settings, dir(thread))).active,
+      workPaths(dir(thread)),
+      wait_ms,
+    );
   return {
     client,
     create: {
@@ -296,8 +269,24 @@ export const openBench = (
     dir,
     idle,
     result: async (thread, turn) => {
-      const found = await waitForFile(turnFiles(dir(thread), TurnId(turn)).result, WAIT_MS);
-      return found ? readResult(dir(thread), TurnId(turn)) : undefined;
+      const threadDir = dir(thread);
+      const id = TurnId(turn);
+      const files = turnFiles(threadDir, id);
+      const stall_ms = wait_ms + (await relayAllowance(threadDir, env));
+      // Judged by the turn's recovery, not a total time: a runner taking it over, claiming it or
+      // ending it restarts the watch; a holder that reaches none of that for stall_ms fails.
+      const settled = await untilStalled(
+        async () =>
+          existsSync(files.result) || !(await observeWork(client.settings, threadDir)).active,
+        () => recoveryMark(threadDir, id),
+        [...workPaths(threadDir), files.dir],
+        stall_ms,
+      );
+      if (existsSync(files.result)) return readResult(threadDir, id);
+      if (settled) return undefined;
+      throw new ClauseFailed(
+        `${turn} has no result: no runner took it over, claimed or ended it for ${stall_ms} ms while one holds the thread`,
+      );
     },
     close: async () => {
       release();

@@ -13,12 +13,14 @@ import { envCheck } from "../src/core/env-check.ts";
 import { now, readJson, writeJson } from "../src/core/files.ts";
 import { ensureRunner } from "../src/core/launch.ts";
 import { admitRunner, lockPath, processStart, readLock } from "../src/core/lock.ts";
+import { identify } from "../src/core/process-identity.ts";
 import { runThread } from "../src/core/runner.ts";
 import { ThreadId, TurnId } from "../src/core/ids.ts";
 import { threadPath } from "../src/core/store.ts";
 import { readResult } from "../src/core/turns.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
+import { endProcess, seenToExit } from "./support/rig-runners.ts";
 
 // What a runner says about itself never carries a handed value: a driver that cannot open the
 // thread with what it was given fails the turn it was started for, with the value hidden, and
@@ -42,6 +44,12 @@ const ECHO = join(import.meta.dir, "support", "echo-driver.ts");
 const LOCK = join(import.meta.dir, "..", "src", "core", "lock.ts");
 const FILES = join(import.meta.dir, "..", "src", "core", "files.ts");
 const real = Bun.which("bun") ?? process.execPath;
+
+const awaitRunnerExit = async (dir: string): Promise<void> => {
+  const pid = (await readLock(dir))?.pid;
+  if (pid === undefined) throw new Error(`no runner PID at ${dir}`);
+  expect(seenToExit(pid)).toBe(true);
+};
 
 // A create made by a process of its own with `bin` first on its PATH, as a device CLI is.
 const createFrom = async (bin: string, harness: string): Promise<unknown> => {
@@ -89,6 +97,7 @@ test("a driver that cannot open with a handed value fails its turn with the valu
   await quiet(plain, thread);
   const read = ok(await plain.thread_read({ thread }));
   const dir = threadPath(plain.settings.stateDir, ThreadId(thread));
+  await awaitRunnerExit(dir);
   const log = existsSync(join(dir, "runner.log"))
     ? readFileSync(join(dir, "runner.log"), "utf8")
     : "";
@@ -120,7 +129,9 @@ test("a handed runner's initial native diagnostic has no durable destination", a
   if (row === undefined) throw new Error("missing created thread");
   await quiet(plain, row.thread);
   expect(existsSync(observed)).toBe(true);
-  const path = join(threadPath(plain.settings.stateDir, ThreadId(row.thread)), "runner.log");
+  const dir = threadPath(plain.settings.stateDir, ThreadId(row.thread));
+  await awaitRunnerExit(dir);
+  const path = join(dir, "runner.log");
   expect(existsSync(path) ? readFileSync(path, "utf8") : "").not.toContain("startup diagnostic");
 });
 
@@ -167,6 +178,7 @@ test("a seat its runner released, while that runner still lives, is no acknowled
   const bin = join(rig.base, "released-seat-bun");
   mkdirSync(bin);
   const gate = join(rig.base, "released-gate");
+  const pidFile = join(rig.base, "released-seat.pid");
   // The runner takes its handover, lets its generation go, then sits, and lives on until the test
   // is done with the create: its seat is never live and unreleased at once, so only the release
   // tells the launcher it took nothing.
@@ -178,6 +190,7 @@ test("a seat its runner released, while that runner still lives, is no acknowled
       `import { waitForFile } from ${JSON.stringify(FILES)};`,
       "const [, threadDir = '', generation = '0'] = process.argv.slice(2);",
       "await Bun.stdin.text();",
+      `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
       "const lock = { at: new Date().toISOString(), pid: process.pid };",
       "await releaseLock(threadDir, Number(generation), lock);",
       "await admitRunner(threadDir, Number(generation), lock);",
@@ -192,12 +205,20 @@ test("a seat its runner released, while that runner still lives, is no acknowled
   chmodSync(join(bin, "bun"), 0o755);
 
   const made = await createFrom(bin, "echo");
+  const pid = Number(readFileSync(pidFile, "utf8"));
   writeFileSync(gate, "");
 
-  expect(made).toMatchObject({
-    kind: "error",
-    error: { details: { reason: "env_not_applied", names: [NAME] } },
-  });
+  try {
+    expect(seenToExit(pid)).toBe(true);
+    expect(made).toMatchObject({
+      kind: "error",
+      error: { details: { reason: "env_not_applied", names: [NAME] } },
+    });
+    expect(await identify(pid, undefined)).toBe("gone");
+  } finally {
+    // The RED path still owns the runner; a failing assertion may not leave it behind.
+    if ((await identify(pid, undefined)) !== "gone") endProcess(pid);
+  }
 }, 60_000);
 
 test("a seat whose process is already gone, with no result, is no acknowledgement: the create is refused by name", async () => {
@@ -207,12 +228,14 @@ test("a seat whose process is already gone, with no result, is no acknowledgemen
   // and ends without working: the seat is there, its holder never was alive to run anything.
   const runner = join(rig.base, "gone-seat-runner.ts");
   const posted = join(rig.base, "posted-slot");
+  const pidFile = join(rig.base, "gone-seat.pid");
   writeFileSync(
     runner,
     [
       `import { admitRunner } from ${JSON.stringify(LOCK)};`,
       "const [, threadDir = '', generation = '0'] = process.argv.slice(2);",
       "await Bun.stdin.text();",
+      `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
       `const request = require("node:path").join(threadDir, "turns", "t0001", "request.json");`,
       `if (require("node:fs").existsSync(request)) require("node:fs").writeFileSync(${JSON.stringify(posted)}, request);`,
       "const gone = Bun.spawn(['true']);",
@@ -228,6 +251,7 @@ test("a seat whose process is already gone, with no result, is no acknowledgemen
   chmodSync(join(bin, "bun"), 0o755);
 
   const made = await createFrom(bin, "echo");
+  expect(seenToExit(Number(readFileSync(pidFile, "utf8")))).toBe(true);
 
   expect(made).toMatchObject({
     kind: "error",

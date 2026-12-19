@@ -37,8 +37,14 @@
     "prefer-const": "error",
     "programming/require-suppression-reason": "error"
   },
-  "ignorePatterns": ["node_modules/**"],
+  "ignorePatterns": ["node_modules/**", "vendor/**"],
   "overrides": [
+    {
+      "files": ["./cli.ts", "src/faces/**"],
+      "rules": {
+        "programming/faces-import-sdk-only": "error"
+      }
+    },
     {
       "files": ["sdk.ts", "src/**/*"],
       "rules": {

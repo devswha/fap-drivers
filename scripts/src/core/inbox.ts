@@ -12,6 +12,7 @@ import {
   type SteerSlot,
 } from "./steers.ts";
 import { watchPaths } from "./tail.ts";
+import { hangBell } from "./inbox-bell.ts";
 
 // The steer runs as a normal turn in the place its sender reserved, with its sender's env check.
 // The request is the write that settles it: from then on the slot is a turn, and its receipt can
@@ -97,6 +98,13 @@ export const openInbox = (options: InboxOptions): Inbox => {
   let closed = false;
   let wake: (() => void) | undefined;
   const changes = watchPaths([join(threadDir, "turns")], options.rescan_ms);
+  let unhang: () => Promise<void>;
+  try {
+    unhang = hangBell(threadDir, changes.poke);
+  } catch (error) {
+    changes.close();
+    throw error;
+  }
   const answer = (steer: SteerSlot, write: () => Promise<void>): void => {
     if (closed || answered.has(steer.slot)) return;
     answered.add(steer.slot);
@@ -159,6 +167,7 @@ export const openInbox = (options: InboxOptions): Inbox => {
     close: async () => {
       closed = true;
       changes.close();
+      await unhang();
       wake?.();
       await scanning;
       await Promise.all(writes);

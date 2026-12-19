@@ -1,6 +1,6 @@
 import { childEnv, type Settings } from "../core/env.ts";
 import { hasCode } from "../core/files.ts";
-import { checkDevice } from "../core/target.ts";
+import { checkReachName } from "../core/target.ts";
 import { Refusal } from "../core/result.ts";
 
 export const TRANSPORTS = ["hc", "ssh"] as const;
@@ -115,9 +115,10 @@ export const runScript = (
 ): Promise<Output> =>
   command.device === LOCAL
     ? capture(settings, ["sh", "-c", command.script, "sh", ...(command.args ?? [])])
-    : runOn(settings, { ...command, device: checkDevice(command.device) });
+    : runOn(settings, { ...command, device: checkReachName(command.device) });
 
-const streamArgv = (settings: Settings, device: string, line: string): string[] => {
+const streamArgv = (settings: Settings, name: string, line: string): string[] => {
+  const device = checkReachName(name);
   const transport = transportOf(settings);
   switch (transport) {
     case "hc":

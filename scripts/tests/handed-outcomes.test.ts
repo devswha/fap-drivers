@@ -6,6 +6,7 @@ import { KIT_ENV } from "../src/conformance/protocol.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
+import { noProcfs } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 let rig: Rig;
@@ -139,6 +140,8 @@ test("a keyed replay with other values is refused by name, never answered with t
 }, 60_000);
 
 test("a live steer that saw an idle thread is not answered with another sender's runner", async () => {
+  // The sender is held at its key claim's `ps`: both machines read identities through `ps`.
+  for (const [name, value] of Object.entries(noProcfs(rig.base))) rig.set(name, value);
   const through = cleanReach();
   const echo = JSON.stringify(join(import.meta.dir, "support", "echo-driver.ts"));
   writeFileSync(

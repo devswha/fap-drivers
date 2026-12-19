@@ -27,6 +27,8 @@ const capabilities: Capabilities = {
   resume: true,
   fork: false,
   structured_output: "native",
+  // codex sends --output-schema to the Responses API with strict: true, as the app server does.
+  strict_schema: true,
   usage: "tokens",
   // accept-edits is left out: codex would stop on an approval request no path can answer.
   presets: ["full-access", "auto", "read-only"],

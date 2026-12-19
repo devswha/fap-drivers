@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLAUSES, driverFolder, runConformance, type ClauseResult } from "../conformance.ts";
-import { openBench } from "../src/conformance/bench.ts";
-import type { Judged } from "../src/conformance/clause.ts";
+import { openBench, type Bench, type KitOptions } from "../src/conformance/bench.ts";
+import { WAIT_MS } from "../src/conformance/waits.ts";
+import { expectOk, type Judged } from "../src/conformance/clause.ts";
 import { first } from "../src/conformance/session.ts";
+import { waitForFile } from "../src/core/files.ts";
+import { TurnId } from "../src/core/ids.ts";
+import { readLock } from "../src/core/lock.ts";
+import { turnFiles } from "../src/core/turns.ts";
 import type { DriverFactory } from "../src/driver/contract.ts";
 import { kit } from "../src/driver/kit.ts";
 import {
@@ -15,6 +20,7 @@ import {
   driverOnArgvDeclared,
   driverRpc,
 } from "./support/echo-driver.ts";
+import { safeSignal } from "./support/safe-signal.ts";
 
 const ECHO = join(import.meta.dir, "support", "echo-driver.ts");
 const FAKE = join(import.meta.dir, "support", "fake-echo.ts");
@@ -22,14 +28,33 @@ const FAKE = join(import.meta.dir, "support", "fake-echo.ts");
 const RUN_MS = 240_000;
 
 let base: string;
+const opened: Bench[] = [];
 
 beforeEach(() => {
   base = mkdtempSync(join(realpathSync(tmpdir()), "omo-harness-conformance-test-"));
 });
 
-afterEach(() => {
-  rmSync(base, { recursive: true, force: true });
+afterEach(async () => {
+  const dir = base;
+  for (const bench of opened.splice(0)) await bench.close();
+  rmSync(dir, { recursive: true, force: true });
 });
+
+const echoBench = (
+  part: string,
+  setup: Parameters<typeof openBench>[3],
+  extra: Partial<KitOptions> = {},
+): Bench => {
+  const options: KitOptions = {
+    binary: FAKE,
+    state_dir: join(base, part),
+    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO, "driver", join(base, part, "drivers")) },
+    ...extra,
+  };
+  const bench = openBench(join(base, part), "echo", options, setup);
+  opened.push(bench);
+  return bench;
+};
 
 const run = (name: string, factory: DriverFactory): Promise<ClauseResult[]> =>
   runConformance(factory, {
@@ -112,6 +137,36 @@ test(
   },
   RUN_MS,
 );
+
+// A holder that reaches no recovery step stalls at the bound, whether it is silent or keeps
+// writing the same answer into its log (as a relay poll that reads `running` again does).
+for (const repeating of [false, true]) {
+  test(`a result waits on a holder that ${repeating ? "repeats itself" : "is silent"} only up to its bound`, async () => {
+    const bench = echoBench(`stall-${String(repeating)}`, { modes: ["hold"] }, { wait_ms: 1_000 });
+    const created = await bench.client.thread_create({ harness: "echo", prompt: "stalled" });
+    const thread = expectOk(created, "thread_create").thread.thread;
+    expect(await waitForFile(bench.held, WAIT_MS)).toBe(true);
+    const runner = (await readLock(bench.dir(thread)))?.pid;
+    if (runner === undefined) throw new Error("the held turn has no runner");
+    safeSignal(runner, "SIGSTOP");
+    bench.release();
+    const raw = turnFiles(bench.dir(thread), TurnId("t0001")).raw;
+    const poll = repeating
+      ? setInterval(() => appendFileSync(raw, '{"state":"running"}\n'), 50)
+      : undefined;
+
+    const outcome = await bench
+      .result(thread, "t0001")
+      .then(
+        (result) => result?.status ?? "no result",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      )
+      .finally(() => clearInterval(poll));
+
+    expect(outcome).toContain("t0001 has no result");
+    expect(outcome).toContain("for 1000 ms");
+  });
+}
 
 test(
   "a driver that drops the session ref fails exactly the resume clause",

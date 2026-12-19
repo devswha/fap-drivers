@@ -2,7 +2,8 @@ import { readdirSync } from "node:fs";
 import type { Sent } from "../../sdk.ts";
 import { asText, readJson, waitForFile } from "../core/files.ts";
 import { readTurns } from "../core/turns.ts";
-import { gone, WAIT_MS, type Bench } from "./bench.ts";
+import type { Bench } from "./bench.ts";
+import { gone, WAIT_MS } from "./waits.ts";
 import {
   expectOk,
   judge,

@@ -1,3 +1,5 @@
+import { FIXTURE_DEVICE } from "./support/thread-tools.ts";
+import { exactFixture } from "./support/thread-tools.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect, type ThreadTools, type ToolAnswer } from "../sdk.ts";
@@ -30,9 +32,10 @@ const fakeTools = (): { readonly tools: ThreadTools; readonly calls: Call[] } =>
       return answer({ kind: "ok", ...reply(args) });
     };
   const tools: ThreadTools = {
+    callById: exactFixture(),
     thread_create: record("thread_create", (args) => {
-      const thread = `th-${threads.size + 1}`;
-      const device = typeof args["device"] === "string" ? args["device"] : "this";
+      const thread = Bun.randomUUIDv7();
+      const device = FIXTURE_DEVICE;
       const name = typeof args["name"] === "string" ? args["name"] : thread;
       threads.set(thread, { name, device });
       return {
@@ -45,7 +48,8 @@ const fakeTools = (): { readonly tools: ThreadTools; readonly calls: Call[] } =>
       turn_id: "t0002",
       delivery: "new_turn",
     })),
-    thread_read: record("thread_read", () => ({
+    thread_read: record("thread_read", (args) => ({
+      thread: args["thread"],
       items: [{ role: "assistant", content: "pong", seq: 4 }],
       truncated: false,
       wait: { waited_ms: 12, ended: true },
@@ -72,47 +76,55 @@ test("an omo thread on a device is created through the caller's thread tools", a
     await client.device("far-box").thread_create({ harness: "omo", name: "afar", prompt: "hi" }),
   );
 
+  const id = created.thread.thread;
   expect(created).toMatchObject({
     transport: "tools",
-    device: "far-box",
-    thread: { thread: "th-1", harness: "omo", device: "far-box" },
-    monitor: { type: "rpc", target: "th-1" },
+    device: FIXTURE_DEVICE,
+    thread: { thread: id, harness: "omo", device: FIXTURE_DEVICE },
+    monitor: { type: "rpc", target: `${FIXTURE_DEVICE}/${id}` },
     prompt: { transport: "tools", turn_id: "t0001", delivery: "new_turn" },
   });
   expect(calls[0]?.args).toMatchObject({ device: "far-box", name: "afar", prompt: "hi" });
   expect(calls[0]?.args["idempotency_key"]).toBeString();
   const stored = await pointers();
-  expect(stored.map((pointer) => [isToolsPointer(pointer), pointer.thread])).toEqual([
-    [true, "th-1"],
-  ]);
+  expect(stored.map((pointer) => [isToolsPointer(pointer), pointer.thread])).toEqual([[true, id]]);
 });
 
 test("every later call on that thread goes to the matching tool, and close drops the pointer", async () => {
   const { tools, calls } = fakeTools();
   const client = connect({ env: testEnv(rig), home: rig.base, tools });
-  ok(await client.device("far-box").thread_create({ harness: "omo", name: "afar" }));
+  const id = ok(await client.device("far-box").thread_create({ harness: "omo", name: "afar" }))
+    .thread.thread;
 
   const sent = ok(await client.thread_send({ thread: "afar", message: "again" }));
-  const read = ok(await client.thread_read({ thread: "far-box/th-1", wait_ms: 30_000 }));
+  const read = ok(await client.thread_read({ thread: `far-box/${id}`, wait_ms: 30_000 }));
   const stopped = ok(await client.thread_interrupt({ thread: "afar" }));
   const listed = ok(await client.thread_list());
   const closed = ok(await client.thread_close({ thread: "afar" }));
 
-  expect(sent).toMatchObject({ transport: "tools", thread: "th-1", turn_id: "t0002" });
+  expect(sent).toMatchObject({
+    transport: "tools",
+    address: `${FIXTURE_DEVICE}/${id}`,
+    turn_id: "t0002",
+  });
   expect(read).toMatchObject({ transport: "tools", items: [{ content: "pong" }] });
   expect(stopped).toMatchObject({ transport: "tools", interrupted: true });
   expect(listed.threads).toEqual([
-    expect.objectContaining({ thread: "far-box/th-1", device: "far-box", status: "idle" }),
+    expect.objectContaining({
+      thread: `${FIXTURE_DEVICE}/${id}`,
+      device: FIXTURE_DEVICE,
+      status: "idle",
+    }),
   ]);
   expect(closed).toMatchObject({ transport: "tools", closed: true, reason: "closed" });
   const forwarded = calls.filter(
     (call) => call.op !== "thread_create" && call.op !== "thread_list",
   );
   expect(forwarded.map((call) => [call.op, call.args["thread"]])).toEqual([
-    ["thread_send", "th-1"],
-    ["thread_read", "th-1"],
-    ["thread_interrupt", "th-1"],
-    ["thread_close", "th-1"],
+    ["thread_send", id],
+    ["thread_read", id],
+    ["thread_interrupt", id],
+    ["thread_close", id],
   ]);
   expect(forwarded[1]?.args["wait_ms"]).toBe(30_000);
   expect(await pointers()).toEqual([]);

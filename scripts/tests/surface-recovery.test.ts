@@ -8,6 +8,13 @@ import { ok, quiet } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { surfaceRig, errorOf } from "./support/surface-rig.ts";
 
+// A pid whose process exited and was reaped (its holder is gone, whatever it recorded).
+const exitedPid = async (): Promise<number> => {
+  const done = Bun.spawn(["true"]);
+  await done.exited;
+  return done.pid;
+};
+
 const { rig, envWith, client } = surfaceRig();
 
 test("a create forwarded to another machine carries the caller's env_given", async () => {
@@ -116,11 +123,11 @@ test("a keyed fork whose maker died mid-copy hands its retry a still-marked clai
     `${new Bun.CryptoHasher("sha256").update(`${call.op}\n${call.key}`).digest("hex")}.json`,
   );
   mkdirSync(join(state, "idempotency"), { recursive: true });
-  // A holder that is gone: pid 1 never started at this time.
+  // A holder that is gone: a process that exited and was reaped.
   writeFileSync(
     slotFile,
     JSON.stringify({
-      pending: 1,
+      pending: await exitedPid(),
       started_at: "never",
       fingerprint: fingerprint(call),
       forking: true,
@@ -191,7 +198,12 @@ test("a keyed fork whose maker died after publishing answers its retry with that
     typeof stored === "object" && stored !== null ? Reflect.get(stored, "fingerprint") : undefined;
   writeFileSync(
     slotFile,
-    JSON.stringify({ pending: 1, started_at: "never", fingerprint: print, forking: true }),
+    JSON.stringify({
+      pending: await exitedPid(),
+      started_at: "never",
+      fingerprint: print,
+      forking: true,
+    }),
   );
 
   const retry = ok(await harness.thread_create(params));

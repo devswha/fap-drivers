@@ -1,9 +1,12 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { signalProcess } from "../core/child.ts";
 import { eventsFile } from "../core/events.ts";
 import { waitForFile } from "../core/files.ts";
 import { isSameProcess, readLock } from "../core/lock.ts";
-import { gone, WAIT_MS } from "./bench.ts";
+import { gone, until, untilEvent, WAIT_MS } from "./waits.ts";
+import { turnFiles } from "../core/turns.ts";
+import { TurnId } from "../core/ids.ts";
 import {
   ClauseFailed,
   expectOk,
@@ -51,6 +54,29 @@ export const lost: Check = async (kit) => {
     throw new ClauseFailed("no held turn with a live runner of this kit");
   }
   // This kit started the runner through the SDK and reads its pid from the thread's own lock.
+  const shared = kit.surface?.shared_server === true;
+  // A runner's record of its harness is written by that runner alone (core/child.ts), so a reply
+  // still on its way when the runner dies dies with it, and only that reply names the server's
+  // turn. On a shared server the cut therefore falls once the held turn's record names the turn
+  // the server started for its prompt (when its server names it).
+  const raw = turnFiles(bench.dir(thread), TurnId("t0001")).raw;
+  const serverTurn = bench
+    .facts()
+    .find((fact) => fact.kind === "settings" && fact.prompt?.includes(prompt) === true);
+  const named = serverTurn?.kind === "settings" ? serverTurn.turn : undefined;
+  const started = () =>
+    Promise.resolve(
+      named !== undefined && existsSync(raw) && readFileSync(raw, "utf8").includes(named),
+    );
+  if (shared && named !== undefined && !(await until(started, [dirname(raw)], WAIT_MS))) {
+    throw new ClauseFailed("the held turn's start never reached its runner's record");
+  }
+  // A replacement collects the cut turn by resuming the session it ran in, which only a persisted
+  // session ref names: on a shared server the cut falls once that ref is persisted, never before.
+  const persisted = async () => (await readSession(bench.dir(thread))) !== undefined;
+  if (shared && !(await untilEvent(persisted, [bench.dir(thread)], WAIT_MS))) {
+    throw new ClauseFailed("the held turn's session ref was never persisted");
+  }
   // The session the cut turn ran in, taken before the cut: the witness must name this one.
   const session = await readSession(bench.dir(thread));
   signalProcess(runner, "SIGKILL");
@@ -66,7 +92,6 @@ export const lost: Check = async (kit) => {
   // runner collects it, so nothing local may keep holding it. Whether the dead runner recorded
   // that confirmation is a race, and both of its outcomes are right.
   // A shared server holds the turn itself, so it must be collected, never lost.
-  const shared = kit.surface?.shared_server === true;
   const relay = shared || kit.driver.capabilities.placement === "relay";
   if (relay) bench.release();
   const next = probe("after lost");

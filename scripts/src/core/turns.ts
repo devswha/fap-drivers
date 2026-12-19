@@ -207,8 +207,6 @@ export const readTurns = async (
   threadDir: string,
   liveness: Liveness = systemLiveness,
 ): Promise<Turns> => {
-  const lock = await readLock(threadDir, liveness);
-  const live = await isLive(lock, liveness);
   const states: TurnState[] = [];
   const steers: SteerSlot[] = [];
   for (const turn of await listSlots(threadDir)) {
@@ -225,9 +223,18 @@ export const readTurns = async (
     else if (!existsSync(files.claim)) states.push({ request, status: "queued" });
     else if (asText((await readJson(files.claim))?.["intent"]) === "cancel") {
       states.push({ request, status: "canceled" });
-    } else states.push({ request, status: live ? "running" : "lost" });
+    } else states.push({ request, status: "running" });
   }
-  return { states, steers, lock, live };
+  const lock = await readLock(threadDir, liveness);
+  const live = await isLive(lock, liveness);
+  return {
+    states: live
+      ? states
+      : states.map((state) => (state.status === "running" ? { ...state, status: "lost" } : state)),
+    steers,
+    lock,
+    live,
+  };
 };
 
 /** Writes the result of every cancellation cut off after its claim; answers which turns. */

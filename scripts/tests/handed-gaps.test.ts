@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { gone, until } from "../src/conformance/bench.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { readLock } from "../src/core/lock.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
+import { endProcess } from "./support/rig-runners.ts";
 
 // Gate review 2 of the env piece: a terminal agent behind a bridge is refused by name; a turn
 // published before a late refusal is reported, not hidden; a keyed retry of an unfinished turn
@@ -85,8 +85,7 @@ test("a keyed retry of a turn whose runner died gets a runner and its result", a
   const sent = ok(await client.thread_send({ thread, message: "second", idempotency_key: "k2" }));
   const runner = (await readLock(dir))?.pid;
   if (runner === undefined) throw new Error("the held turn has no runner");
-  process.kill(runner, "SIGKILL");
-  expect(await until(() => gone(runner), [], WAIT_MS)).toBe(true);
+  expect(endProcess(runner)).toBe(true);
   rig.release();
 
   const again = ok(await client.thread_send({ thread, message: "second", idempotency_key: "k2" }));

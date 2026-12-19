@@ -125,6 +125,9 @@ export type Fact =
       readonly kind: "settings";
       readonly model: string;
       readonly reasoning: string;
+      /** The harness's own id of the turn these settings started, with its prompt, when told. */
+      readonly turn?: string;
+      readonly prompt?: string;
     };
 
 type WithoutPid<T> = T extends Fact ? Omit<T, "pid"> : never;
@@ -166,10 +169,16 @@ const parseFact = (line: string): Fact | undefined => {
     case "query":
       return { pid, kind: "query" };
     case "settings": {
-      const { model, reasoning } = json;
-      return typeof model === "string" && typeof reasoning === "string"
-        ? { pid, kind: "settings", model, reasoning }
-        : undefined;
+      const { model, reasoning, turn, prompt } = json;
+      if (typeof model !== "string" || typeof reasoning !== "string") return undefined;
+      return {
+        pid,
+        kind: "settings",
+        model,
+        reasoning,
+        ...(typeof turn === "string" ? { turn } : {}),
+        ...(typeof prompt === "string" ? { prompt } : {}),
+      };
     }
     case "resume":
       return typeof json["session"] === "string"
@@ -216,7 +225,7 @@ export const recordFact = (env: Env, fact: Body): void => {
     appendFileSync(file, `${JSON.stringify({ pid: process.pid, ...fact })}\n`);
 };
 
-/** For a fake: the start time `ps` reports for a pid, in the form the core records it. */
+/** For a fake: the start time `ps` reports for a pid, in the form the core still reads. */
 export const startOf = (pid: number): string | undefined => {
   const ps = Bun.spawnSync(["ps", "-o", "lstart=", "-p", String(pid)], {
     env: { PATH: process.env["PATH"] ?? "/bin:/usr/bin", LC_ALL: "C" },

@@ -62,7 +62,7 @@ test("a fork the receiver asked for and lost is unknown, whatever thread record 
   ]);
 });
 
-test("a first create refused after another create of its key adopted its pointer leaves that pointer", async () => {
+test("a competing create can take a fresh claim after a confirmed pre-dispatch refusal", async () => {
   const base = toolsWith([]);
   let started: () => void = () => undefined;
   const asking = new Promise<void>((resolve) => {
@@ -88,12 +88,12 @@ test("a first create refused after another create of its key adopted its pointer
 
   const first = far.thread_create(input);
   await asking;
-  const winner = await far.thread_create(input);
-  ok(winner);
+  const retry = far.thread_create(input);
   answer();
-  const refused = await first;
-
-  expect(refused).toEqual(winner);
+  const [refused, winner] = await Promise.all([first, retry]);
+  expect(refused).toMatchObject({ kind: "error", error: { details: { tool_code: "overloaded" } } });
+  ok(winner);
+  expect(calls).toBe(2);
   expect(await loadPointers(toolsClient(base).settings.stateDir)).toMatchObject([
     { name: "twin", state: "open" },
   ]);

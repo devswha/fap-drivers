@@ -10,11 +10,13 @@ export const sentPolicy = {
     const { thread, device } = first;
     if (typeof thread !== "string" || typeof device !== "string")
       throw new CorruptStateError("forwarded key", "has no tools receipt");
+    const address = thread.includes("/") ? thread : `${device}/${thread}`;
     return {
+      address,
       transport: "tools",
       thread,
       device,
-      monitor: monitorFor(thread),
+      monitor: monitorFor(address),
       ...deliveryOf(first),
       ...toolWarning(first),
     };

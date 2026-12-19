@@ -5,7 +5,8 @@ import { listModels, type Models, type ModelsParams } from "../core/manage.ts";
 import { LEVELS } from "../driver/capabilities.ts";
 import type { Model } from "../driver/contract.ts";
 import { LOCAL } from "./reach.ts";
-import { callOn, unavailable } from "./remote.ts";
+import { answered, linkTo } from "../link/link.ts";
+import { unavailable } from "./remote.ts";
 
 const modelOf = (value: unknown): Model | undefined => {
   const id = isRecord(value) ? asText(value["id"]) : undefined;
@@ -34,7 +35,7 @@ export const listModelsOn = async (
   const { drivers } = await loadRegistry(settings);
   const own = drivers.find(({ pin }) => pin.id === params.harness);
   if (own?.driver.capabilities.placement === "relay") return listModels(settings, params);
-  const answer = await callOn(settings, device, "models", params);
+  const answer = answered(await linkTo(settings, device).call("models", params));
   const harness = asText(answer["harness"]);
   const listed: unknown = answer["models"];
   if (harness === undefined || !Array.isArray(listed)) {

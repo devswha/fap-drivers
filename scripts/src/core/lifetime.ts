@@ -24,6 +24,11 @@ export type RunnerOptions = {
   readonly generation?: number;
   /** Where built-in drivers live; tests point it elsewhere. */
   readonly builtin_dir?: string;
+  /**
+   * Runs between the lock's release and the last look at the queue. Only a runner a test starts
+   * itself passes one (tests/support/gated-runner.ts); the shipped entry point never does.
+   */
+  readonly after_release?: () => Promise<void>;
 };
 
 // Everything one runner process holds for its thread: the lock it owns, the event log, the
@@ -137,35 +142,46 @@ export const spawnFor = (
   );
   const handed = { ...named, ...lifetime.handed };
   const output = outputOf(lifetime, command, turn);
-  const child = spawnChild({ ...command, env }, { ...output, handed });
+  const spawned = spawnChild({ ...command, env }, { ...output, handed });
   if (command.scope === "conversation") {
     lifetime.conversationEnv = env;
-    void child.exited.then(() => {
-      if (lifetime.conversationEnv === env) lifetime.conversationEnv = undefined;
-    });
-    // Once the tail has handed a conversation child's every line to the open turn's raw record,
-    // its own log is spent: a relay turn would otherwise leave one file per poll behind it. The
-    // removal is best effort on purpose; after the child is gone a leftover costs disk, while a
-    // thrown cleanup in a healthy runner costs the turn after it.
-    void Promise.all([child.exited, child.drained]).then(
+    void spawned.exited.then(
       () => {
-        try {
-          rmSync(output.stdout, { force: true });
-          // Its stderr log goes too unless the child wrote something there worth keeping.
-          if ((statSync(output.stderr, { throwIfNoEntry: false })?.size ?? 0) === 0) {
-            rmSync(output.stderr, { force: true });
-          }
-        } catch {
-          // nothing more this runner can do for a log it can no longer remove
-        }
+        if (lifetime.conversationEnv === env) lifetime.conversationEnv = undefined;
       },
       () => undefined,
     );
   }
+  // Once the tail has handed a conversation child's every line to the open turn's raw record,
+  // its own log is spent: a relay turn would otherwise leave one file per poll behind it. The
+  // removal is best effort on purpose; after the child is gone a leftover costs disk, while a
+  // thrown cleanup in a healthy runner costs the turn after it.
+  const spend = (): void => {
+    if (command.scope !== "conversation") return;
+    try {
+      rmSync(output.stdout, { force: true });
+      // Its stderr log goes too unless the child wrote something there worth keeping.
+      if ((statSync(output.stderr, { throwIfNoEntry: false })?.size ?? 0) === 0) {
+        rmSync(output.stderr, { force: true });
+      }
+    } catch {
+      // nothing more this runner can do for a log it can no longer remove
+    }
+  };
+  // A child stays this runner's until it has exited and its output is copied and spent, so
+  // killChildren ends it and waits for that, and nothing of the runner touches the thread's
+  // folder after the runner lets go of the lock (a remove racing a reader's removal of the whole
+  // folder stops that removal partway, #16). A copy that failed leaves its log, and the child
+  // stays owned until it exits; the failure is what `drained` rejects with.
+  const drained = Promise.allSettled([spawned.exited, spawned.drained])
+    .then(() => Promise.all([spawned.exited, spawned.drained]))
+    .then(spend);
+  const child: Spawned = { ...spawned, drained };
   lifetime.children.add(child);
-  void child.exited.then(() => {
+  const disown = (): void => {
     lifetime.children.delete(child);
-  });
+  };
+  void drained.then(disown, disown);
   void processStart(child.pid).then((started) => {
     lifetime.setLock({
       child_pid: child.pid,
@@ -175,10 +191,13 @@ export const spawnFor = (
   return child;
 };
 
-/** Kills every child group this runner started that is still running and waits for it. */
+/**
+ * Kills every child group this runner still owns, then waits for each to exit and for every
+ * copy of its output to settle; rejects with the first copy that failed.
+ */
 export const killChildren = async (lifetime: Lifetime): Promise<void> => {
-  const running = [...lifetime.children];
-  for (const child of running) signalGroup(child.pid, "SIGKILL");
-  await Promise.all(running.map((child) => child.exited));
-  await Promise.all(running.map((child) => child.drained));
+  const owned = [...lifetime.children];
+  for (const child of owned) signalGroup(child.pid, "SIGKILL");
+  const settled = await Promise.allSettled(owned.flatMap((child) => [child.exited, child.drained]));
+  for (const result of settled) if (result.status === "rejected") throw result.reason;
 };

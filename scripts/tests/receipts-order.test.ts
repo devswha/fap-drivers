@@ -135,7 +135,7 @@ test("a draft another create saved but never claimed is not taken for the key's 
   expect("pointer" in again ? again.pointer : "").toBe(owner);
 });
 
-test("a create answered after its thread was closed does not bring the pointer back", async () => {
+test("a replay after close cannot bring back the pointer shared by overlapping creates", async () => {
   const asked: Record<string, unknown>[] = [];
   const base = toolsWith(asked);
   let answer: () => void = () => undefined;
@@ -162,10 +162,13 @@ test("a create answered after its thread was closed does not bring the pointer b
   const input = { harness: "omo", name: "job", idempotency_key: "k" } as const;
   const replay = client.device("far-box").thread_create(input);
   await asking;
-  const winner = ok(await client.device("far-box").thread_create(input));
-  ok(await client.thread_close({ thread: "job" }));
+  const retry = client.device("far-box").thread_create(input);
   answer();
-  expect(ok(await replay)).toEqual(winner);
+  const winner = ok(await replay);
+  expect(ok(await retry)).toEqual(winner);
+  ok(await client.thread_close({ thread: "job" }));
+  expect(ok(await client.device("far-box").thread_create(input))).toEqual(winner);
+  expect(calls).toBe(1);
 
   expect(await loadPointers(client.settings.stateDir)).toEqual([]);
 });

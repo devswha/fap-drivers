@@ -1,40 +1,56 @@
+import { ownerAddress } from "./target.ts";
 import { requireCapability } from "../driver/capabilities.ts";
 import type { Driver } from "../driver/contract.ts";
+import { threadSchema } from "./context.ts";
 import { requireSharedEnv, threadDriver } from "./drivers.ts";
 import { bunBinary, handedEnv, handedNames, harnessBinary, type Settings } from "./env.ts";
 import { checkOf } from "./env-check.ts";
-import { waitForFile } from "./files.ts";
 import { checkHanded } from "./handed.ts";
 import {
   claimKey,
   addressedCall,
   fingerprint,
   publishedSend,
+  recordedKey,
   releaseKey,
   remember,
   type Call,
 } from "./idempotency.ts";
 import type { TurnId } from "./ids.ts";
 import { ensureRunner } from "./launch.ts";
+import { oneReading } from "./process-identity.ts";
 import { cached, Refusal } from "./result.ts";
-import { openSteer } from "./steers.ts";
+import { openSteer, readSteer } from "./steers.ts";
 import { threadPath, type ThreadRecord } from "./store.ts";
 import { locate, requireOpen } from "./target.ts";
-import { openTurn, readTurns, turnFiles, type NewTurn } from "./turns.ts";
+import { targeted, withOperation } from "./operation.ts";
+import { openTurn, readTurns, type NewTurn } from "./turns.ts";
 import { statusOf } from "./views.ts";
+import { requireStrictSchema } from "./strict-schema.ts";
 import {
   owesWork,
   receiptOf,
   replaySend,
-  steerReceipt,
+  steerAnswer,
+  steerDeadline,
   type Receipt,
   type Sent,
-} from "./send-receipts.ts";
+} from "./receipts.ts";
 
-export type { FailedSteer, PendingSteer, Receipt, Receipted, Sent } from "./send-receipts.ts";
+export {
+  replayReceipt,
+  replaySend,
+  steerAnswer,
+  steerDeadline,
+  type FailedSteer,
+  type PendingSteer,
+  type Receipt,
+  type Receipted,
+  type Sent,
+  type SteerClock,
+} from "./receipts.ts";
 
 const MAX_MESSAGE_BYTES = 32_768;
-const STEER_WAIT_MS = 10_000;
 
 export type SendParams = {
   readonly thread: string;
@@ -82,6 +98,7 @@ export const deliver = async (
   return receiptOf(settings, record, request.turn_id, delivery);
 };
 
+/** The clock a steer's deadline is read from; a test stands it just before or at the deadline. */
 const steer = async (
   settings: Settings,
   record: ThreadRecord,
@@ -94,14 +111,15 @@ const steer = async (
     call === undefined
       ? {}
       : { idempotency_key: call.key, idempotency_fingerprint: fingerprint(call) };
+  const settled = steerDeadline();
   const check = checkOf(handedEnv(settings));
   const env = check === undefined ? {} : { env: check };
   const { slot } = await openSteer(dir, { target, message, ...keyed, ...env });
   // The runner seen working the target may have made its last queue scan before the steer
-  // existed; a runner started now promotes it, and one still working loses this claim.
-  await ensureRunner(settings, dir, slot);
-  await waitForFile(turnFiles(dir, slot).receipt, STEER_WAIT_MS);
-  return { slot, sent: await steerReceipt(settings, record, slot) };
+  // existed; a runner started now promotes it, and one still working loses this claim. A steer a
+  // runner already settled needs none: starting one then would only write after its end.
+  if ((await readSteer(dir, slot))?.outcome === undefined) await ensureRunner(settings, dir, slot);
+  return { slot, sent: await steerAnswer(settings, record, slot, settled) };
 };
 
 const runningTurn = async (settings: Settings, record: ThreadRecord) =>
@@ -109,20 +127,58 @@ const runningTurn = async (settings: Settings, record: ThreadRecord) =>
     (state) => state.status === "running",
   )?.request.turn_id;
 
+// A send is one operation (operation.ts) over its key and its thread, from its claim to its last
+// write. A key already used names the thread it was used on: its index entry, else the turn a
+// sender that died before indexing published under it. That thread is admitted by its id, whatever
+// the address names by now (a rename, the name taken by another thread).
 export const sendMessage = async (settings: Settings, params: SendParams): Promise<Sent> => {
   const message = checkMessage(params.message);
-  const delivery = params.delivery ?? "auto";
   const call = addressedCall("thread_send", params);
+  const owner = async () => {
+    if (call === undefined) return undefined;
+    const made =
+      (await recordedKey(settings.stateDir, call)) ??
+      (await publishedSend(settings.stateDir, call));
+    return made?.thread;
+  };
+  const thread = { address: params.thread, owner, ...scopeOf(params) };
+  // One reading of the processes for the whole call: its admission, the status it reads, the turn
+  // it opens and the runner it may start all name the same runner (process-identity.ts).
+  return oneReading(() =>
+    withOperation(settings, { keys: [call], thread }, (located) =>
+      sendOwned(settings, params, message, call, targeted(located).record),
+    ),
+  );
+};
+
+const scopeOf = (params: SendParams) =>
+  params.all_scope === undefined ? {} : { all_scope: params.all_scope };
+
+const sendOwned = async (
+  settings: Settings,
+  params: SendParams,
+  message: string,
+  call: Call | undefined,
+  admitted: ThreadRecord,
+) => {
+  const delivery = params.delivery ?? "auto";
   const claim =
     call === undefined
       ? undefined
       : await claimKey(settings.stateDir, call, () => publishedSend(settings.stateDir, call));
   try {
     const original = claim?.kind === "made" ? claim.made : undefined;
+    // A key indexed after the owner was looked up still names its own thread: held here too.
+    if (original !== undefined && original.thread !== admitted.thread) {
+      const dir = threadPath(settings.stateDir, original.thread);
+      await withOperation(settings, { thread: { dir } }, () => Promise.resolve());
+    }
+    // The caller's scope applies to the key's original thread too, however it became known.
+    const scope = params.all_scope === true;
     const { record: owner } = await locate(
       settings,
-      original?.thread ?? params.thread,
-      params.all_scope,
+      ownerAddress(params.thread, original?.thread ?? admitted.thread, settings),
+      scope,
     );
     const record = original ? owner : requireOpen(owner);
     await requireSharedEnv(settings, record);
@@ -147,6 +203,13 @@ export const sendMessage = async (settings: Settings, params: SendParams): Promi
     // Checked before anything is published. A turn published after this check is the runner's
     // to refuse (core/runner.ts), and its receipt says where.
     await checkHanded(settings, record, driver);
+    // A thread recorded before create checked its schema would spend every turn on the refusal.
+    // Only a strict surface reads the stored schema here; one that cannot be read or parsed is
+    // not this check's to judge: the turn is queued and the runner settles it as its error.
+    if (driver.capabilities.strict_schema === true) {
+      const stored = await threadSchema(record).catch(() => undefined);
+      requireStrictSchema(driver, stored, true);
+    }
     if (delivery === "steer") requireCapability(driver, { kind: "feature", feature: "steer" });
     return await place(settings, { params, message, delivery, record, driver, call });
   } catch (error) {

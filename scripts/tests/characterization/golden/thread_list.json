@@ -1,0 +1,25 @@
+{
+  "accepted": {
+    "kind": "ok",
+    "threads": [],
+    "scope": "workspace"
+  },
+  "unknown parameter: details.accepted": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "Unknown parameter: surprise.",
+      "details": {
+        "unknown": ["surprise"],
+        "accepted": ["all_scope", "state"]
+      }
+    }
+  },
+  "invalid value": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "state must be a list of strings."
+    }
+  }
+}

@@ -1,11 +1,9 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import { deviceEvents, pointerLines } from "../device/streams.ts";
-import { routeOf } from "../device/route.ts";
+import { workSequence } from "./writers.ts";
 import { eventsFile, type StoredEvent } from "./events.ts";
 import type { Settings } from "./env.ts";
+import { observeWork, workPaths } from "./launch.ts";
 import { shown, type ThreadEvent } from "./progress.ts";
-import { loadRecords, threadPath } from "./store.ts";
+import { threadPath } from "./store.ts";
 import { watchPaths } from "./tail.ts";
 import { locate } from "./target.ts";
 import { eventReader } from "./transcript.ts";
@@ -52,25 +50,58 @@ const startFilter = async (
 // The watch is armed before each read, so an event appended between the read and the wait still
 // wakes the loop. A runner appends every event before it releases its lock, so once the lock is
 // seen released one more read holds the whole thread.
-export async function* followThread(
+type Follow = FollowOptions & { readonly signal?: AbortSignal };
+type Cursor = { readonly kind: "cursor"; readonly seq: number };
+
+const cursorOf = (
+  events: readonly StoredEvent[],
+  wanted: (event: StoredEvent) => boolean,
+  from_seq?: number,
+): number => {
+  const first = events.find(wanted);
+  if (first !== undefined) return first.seq - 1;
+  return events.reduce((last, event) => Math.max(last, event.seq), (from_seq ?? 1) - 1);
+};
+
+export function followThread(
+  settings: Settings,
   threadDir: string,
-  options: FollowOptions = {},
-): AsyncGenerator<ThreadEvent> {
+  options: Follow & { readonly cursor: true },
+): AsyncGenerator<ThreadEvent | Cursor>;
+export function followThread(
+  settings: Settings,
+  threadDir: string,
+  options: Follow,
+): AsyncGenerator<ThreadEvent>;
+export async function* followThread(
+  settings: Settings,
+  threadDir: string,
+  options: Follow & { readonly cursor?: boolean },
+): AsyncGenerator<ThreadEvent | Cursor> {
   const read = eventReader(threadDir);
   const wanted = await startFilter(threadDir, options);
+  let cursor = options.cursor === true;
   const pick = (events: readonly StoredEvent[]): ThreadEvent[] =>
     events.filter(wanted).flatMap((event) => shown(event) ?? []);
-  for (;;) {
-    const changes = watchPaths([threadDir, join(threadDir, "turns"), eventsFile(threadDir)]);
+  while (!options.signal?.aborted) {
+    const changes = watchPaths([...workPaths(threadDir), eventsFile(threadDir)]);
+    options.signal?.addEventListener("abort", changes.close);
     try {
-      yield* pick(await read());
-      if (options.until_idle === true && !(await readTurns(threadDir)).live) {
-        yield* pick(await read());
+      const { active, seq: observed } = await observeWork(settings, threadDir);
+      const batch = await read();
+      if (cursor) {
+        cursor = false;
+        yield { kind: "cursor", seq: cursorOf(batch, wanted, options.from_seq) };
+      }
+      yield* pick(batch);
+      if (options.until_idle === true && !active) {
+        if (workSequence(threadDir) !== observed) continue;
         yield { kind: "idle" };
         return;
       }
       await changes.next();
     } finally {
+      options.signal?.removeEventListener("abort", changes.close);
       changes.close();
     }
   }
@@ -100,11 +131,12 @@ export const pollThread = async (
     events.push(...stored.filter(wanted).flatMap((event) => shown(event) ?? []));
   };
   for (;;) {
-    const changes = watchPaths([threadDir, join(threadDir, "turns"), eventsFile(threadDir)]);
+    const changes = watchPaths([...workPaths(threadDir), eventsFile(threadDir)]);
     try {
+      const { active, seq: observed } = await observeWork(settings, threadDir);
       take(await read());
-      if (params.until_idle === true && !(await readTurns(threadDir)).live) {
-        take(await read());
+      if (params.until_idle === true && !active) {
+        if (workSequence(threadDir) !== observed) continue;
         return { events: [...events, { kind: "idle" }], seq };
       }
       const left = deadline - Date.now();
@@ -125,95 +157,7 @@ export const startSeq = async (settings: Settings, params: EventsParams): Promis
   const threadDir = threadPath(settings.stateDir, record.thread);
   const wanted = await startFilter(threadDir, params);
   const events = await eventReader(threadDir)();
-  const first = events.find(wanted);
-  if (first !== undefined) return first.seq - 1;
-  return events.reduce((last, event) => Math.max(last, event.seq), (params.from_seq ?? 1) - 1);
+  return cursorOf(events, wanted, params.from_seq);
 };
 
-export async function* followEvents(
-  settings: Settings,
-  params: EventsParams,
-): AsyncGenerator<ThreadEvent> {
-  const route = await routeOf(settings, params.thread, params.all_scope);
-  if (route !== undefined) {
-    yield* deviceEvents(settings, route, params);
-    return;
-  }
-  const { record } = await locate(settings, params.thread, params.all_scope);
-  yield* followThread(threadPath(settings.stateDir, record.thread), params);
-}
-
-/**
- * The device threads of `watch --all`: one subscription through the reach per device pointer in
- * state `open`, for that pointer's whole life, lines named `<device>/<name>`. `events()` on a
- * device thread goes through the same reach (`deviceEvents`).
- */
-export const devicePointerStreams = (
-  settings: Settings,
-  signal: AbortSignal,
-): AsyncIterable<WatchLine> => pointerLines(settings, signal);
-
-// Every thread of the state folder, including threads created while watching (shown from their
-// first event), merged into one stream that ends when `signal` aborts, after every device
-// subscription it started has ended.
-export async function* watchAll(
-  settings: Settings,
-  signal: AbortSignal = new AbortController().signal,
-): AsyncGenerator<WatchLine> {
-  const root = join(settings.stateDir, "threads");
-  await mkdir(root, { recursive: true });
-  const changes = watchPaths([root]);
-  // Stopping, by the caller's signal or by the reader leaving, closes the folder watch and every
-  // device subscription.
-  const stop = new AbortController();
-  const abort = (): void => {
-    stop.abort();
-  };
-  signal.addEventListener("abort", abort);
-  stop.signal.addEventListener("abort", () => {
-    changes.close();
-  });
-  const lines: WatchLine[] = [];
-  const followed = new Set<string>();
-  let failure: unknown;
-  const pump = async (stream: AsyncIterable<WatchLine>): Promise<void> => {
-    try {
-      for await (const line of stream) {
-        lines.push(line);
-        changes.poke();
-      }
-    } catch (error) {
-      failure ??= error;
-      changes.poke();
-    }
-  };
-  async function* named(name: string, events: AsyncIterable<ThreadEvent>) {
-    for await (const event of events) yield { name, event };
-  }
-  const discover = async (replay: boolean): Promise<void> => {
-    for (const record of await loadRecords(settings.stateDir)) {
-      if (followed.has(record.thread)) continue;
-      followed.add(record.thread);
-      const dir = threadPath(settings.stateDir, record.thread);
-      void pump(named(record.name, followThread(dir, { replay })));
-    }
-  };
-  try {
-    await discover(false);
-    const devices = pump(devicePointerStreams(settings, stop.signal));
-    try {
-      while (!stop.signal.aborted) {
-        yield* lines.splice(0);
-        if (failure !== undefined) throw failure;
-        await changes.next();
-        if (!stop.signal.aborted) await discover(true);
-      }
-    } finally {
-      stop.abort();
-      await devices;
-    }
-  } finally {
-    signal.removeEventListener("abort", abort);
-    changes.close();
-  }
-}
+export { followEvents } from "../link/follow.ts";

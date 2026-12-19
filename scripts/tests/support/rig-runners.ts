@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { startOf } from "../../src/conformance/protocol.ts";
 import { isRecord } from "../../src/core/files.ts";
+import { bellSocket } from "../../src/core/inbox-bell.ts";
+import { identifyRecords } from "./rig-identity.ts";
+import { safeSignal } from "./safe-signal.ts";
 
 // Ending the processes a test rig owns before its folder is removed. A runner is the rig's only
 // when its lock or seat under the rig names its pid, its start time is the one recorded there,
@@ -32,10 +34,13 @@ const listed = (base: string): string[] => {
   }
 };
 
-// A lock with no start time is kept as one: its live pid cannot be told from a stranger's.
-const recorded = (
-  base: string,
-): { readonly pid: number; readonly started_at: string | undefined }[] =>
+type ProcessRecord = {
+  readonly pid: number;
+  readonly started_at?: string;
+  readonly kind: "lock" | "terminal" | "fake";
+};
+
+const recorded = (base: string): ProcessRecord[] =>
   listed(base)
     .filter((path) => RUNNER_FILE.test(path))
     .flatMap((path) => {
@@ -44,51 +49,32 @@ const recorded = (
         if (!isRecord(json)) return [];
         const { pid, started_at } = json;
         if (typeof pid !== "number") return [];
-        return [{ pid, started_at: typeof started_at === "string" ? started_at : undefined }];
+        return [{ pid, kind: "lock", ...(typeof started_at === "string" ? { started_at } : {}) }];
       } catch (error) {
         if (error instanceof SyntaxError || hasCode(error, "ENOENT")) return [];
         throw error;
       }
     });
 
-// Start times as `ps` prints them, with runs of spaces as one: a lock keeps them so.
-const sameTime = (read: string, kept: string): boolean =>
-  read.replace(/\s+/g, " ") === kept.replace(/\s+/g, " ");
-
 const commandOf = (pid: number): string => {
   const ps = Bun.spawnSync(["ps", "-ww", "-o", "args=", "-p", String(pid)], {
+    timeout: EXIT_WAIT_MS,
     env: { PATH: process.env["PATH"] ?? "/bin:/usr/bin", LC_ALL: "C" },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
   });
-  return ps.exitCode === 0 ? ps.stdout.toString().trim() : "";
+  return ps.exitCode === 0 && ps.exitedDueToTimeout !== true ? ps.stdout.toString().trim() : "";
 };
 
 const alive = (pid: number): boolean => {
   try {
-    process.kill(pid, 0);
+    safeSignal(pid, 0);
     return true;
   } catch (error) {
     if (hasCode(error, "ESRCH")) return false;
     throw error;
   }
-};
-
-type Whose = "mine" | "other" | "unknown";
-
-// Whether a process is the rig's runner, from one read of its start time and command line:
-// "unknown" when it is alive and either cannot be read. Every record of the process is judged
-// against that one read; one with no start time leaves a live process that no other record
-// confirms unknown, neither ended nor ignored.
-const owner = (base: string, pid: number, records: readonly (string | undefined)[]): Whose => {
-  if (pid === process.pid || !alive(pid)) return "other";
-  const started = startOf(pid);
-  const command = commandOf(pid);
-  if (started === undefined || command === "") return alive(pid) ? "unknown" : "other";
-  const timed = records.some((kept) => kept !== undefined && sameTime(started, kept));
-  if (timed && command.includes(RUNNER) && command.includes(`${base}/`)) return "mine";
-  return records.includes(undefined) ? "unknown" : "other";
 };
 
 const linux = () =>
@@ -106,12 +92,17 @@ const POLLIN = 1;
 const gone = (pid: number): boolean => {
   if (!alive(pid)) return true;
   const ps = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)], {
+    timeout: EXIT_WAIT_MS,
     env: { PATH: process.env["PATH"] ?? "/bin:/usr/bin", LC_ALL: "C" },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
   });
-  return ps.exitCode === 0 && ps.stdout.toString().trim().startsWith("Z");
+  return (
+    ps.exitCode === 0 &&
+    ps.exitedDueToTimeout !== true &&
+    ps.stdout.toString().trim().startsWith("Z")
+  );
 };
 
 // Whether `pid` is seen to exit (or was already gone) within the wait.
@@ -143,10 +134,13 @@ const exited = (pid: number): boolean => {
   }
 };
 
+/** Whether `pid` is seen to exit (or was already gone) within the bounded wait, without signalling it. */
+export const seenToExit = (pid: number): boolean => exited(pid);
+
 /** Ends `pid`: true once it is seen to have exited, or was already gone. */
 export const endProcess = (pid: number): boolean => {
   try {
-    process.kill(pid, "SIGKILL");
+    safeSignal(pid, "SIGKILL");
   } catch (error) {
     if (hasCode(error, "ESRCH")) return true;
     throw error;
@@ -154,18 +148,51 @@ export const endProcess = (pid: number): boolean => {
   return exited(pid);
 };
 
-/** Ends every runner under `base` the rig owns; returns those not seen to exit. */
-export const endRunners = (base: string): number[] => {
-  // Every generation's record of a pid is kept, so an older one never hides the current one.
-  const byPid = new Map<number, (string | undefined)[]>();
-  for (const { pid, started_at } of recorded(base)) {
-    byPid.set(pid, [...(byPid.get(pid) ?? []), started_at]);
-  }
+/** The sockets of the inbox bells under `base`, which a runner ended by the rig never took down. */
+export const bellSockets = (base: string): string[] =>
+  listed(base)
+    .filter((path) => /(?:^|\/)turns\/\.inbox$/.test(path))
+    .flatMap((path) => bellSocket(join(base, path, "..", "..")) ?? []);
+
+/** Ends owned processes and keeps any PID the rig could not confirm gone. */
+export const endRunners = (
+  base: string,
+  fakes: readonly ProcessRecord[],
+): { unconfirmed: number[]; leaked: number[] } => {
+  const byPid = Map.groupBy([...fakes, ...recorded(base)], ({ pid }) => pid);
+  const checks = identifyRecords(
+    new Map([...byPid].map(([pid, records]) => [pid, records.map((record) => record.started_at)])),
+  );
   const unconfirmed: number[] = [];
+  const leaked: number[] = [];
   for (const [pid, records] of byPid) {
-    const whose = owner(base, pid, records);
-    if (whose === "unknown") unconfirmed.push(pid);
-    if (whose === "mine" && !endProcess(pid)) unconfirmed.push(pid);
+    // Some tests run the SDK inline or use their own PID to model a live holder.
+    if (pid === process.pid && records.every(({ kind }) => kind === "lock")) continue;
+    const verdicts = checks.get(pid);
+    if (verdicts?.every((result) => result === "gone") === true) continue;
+    const matching = records.filter((_record, at) => verdicts?.[at] === "same");
+    if (matching.length === 0) {
+      unconfirmed.push(pid);
+      continue;
+    }
+    if (matching.every(({ kind }) => kind === "lock")) {
+      // Lock contents alone do not prove ownership. A known foreign command may not be signalled.
+      const command = commandOf(pid);
+      if (command === "" || command === "?") {
+        if (!gone(pid)) unconfirmed.push(pid);
+        continue;
+      }
+      if (!command.includes(RUNNER) || !command.includes(`${base}/`)) {
+        if (verdicts?.includes("unknown") === true) unconfirmed.push(pid);
+        continue;
+      }
+    }
+    if (!endProcess(pid)) unconfirmed.push(pid);
+    if (
+      matching.some(({ kind }) => kind === "fake") &&
+      !matching.some(({ kind }) => kind === "terminal")
+    )
+      leaked.push(pid);
   }
-  return unconfirmed;
+  return { unconfirmed, leaked };
 };

@@ -26,6 +26,7 @@ const RUNNING = "01a20000-0000-7000-8000-0000000000a3";
 // The fixture's runner lock names pid 4300; the test decides whether that runner lives.
 const runnerLives = (alive: boolean): AgyLiveness => ({
   alive: (pid) => alive && pid === 4300,
+  startedAt: () => Promise.resolve(undefined),
   now: () => Date.parse("2026-11-20T12:00:05.000Z"),
 });
 

@@ -1,0 +1,14 @@
+{"jsonrpc":"2.0","id":1,"method":"hello","params":{"versions":[1]}}
+{"jsonrpc":"2.0","id":2,"method":"call","params":{"op":"thread_send","params":{"thread":"0f4c9a52-8d3b-4e7a-9c1d-2b6e8f0a1c3d","message":"héllo wörld 🌍"},"env_given":true,"env":{"EXAMPLE_TOKEN":"example-value-0001"},"selector":"exact"}}
+{"jsonrpc":"2.0","id":3,"method":"subscribe","params":{"thread":"0f4c9a52-8d3b-4e7a-9c1d-2b6e8f0a1c3d","from_seq":5,"from_turn":"t0002","replay":false,"until_idle":true,"all_scope":true,"selector":"exact"}}
+{"jsonrpc":"2.0","method":"credit","params":{"sub":3,"n":64}}
+{"jsonrpc":"2.0","method":"cancel","params":{"id":2}}
+{"jsonrpc":"2.0","id":4,"method":"close","params":{}}
+{"jsonrpc":"2.0","id":1,"result":{"link":1,"ops":["hello","thread_list","thread_send"],"access":"full","preset_ceiling":"full-access","host_id":"6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b","skill_head":"abc1234"}}
+{"jsonrpc":"2.0","id":2,"result":{"kind":"ok","thread":"0f4c9a52-8d3b-4e7a-9c1d-2b6e8f0a1c3d","turn_id":"t0002","status":"queued"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":1,"message":"The hello failed.","data":{"code":"unsupported","message":"The hello failed."}}}
+{"jsonrpc":"2.0","id":3,"result":{"sub":3}}
+{"jsonrpc":"2.0","method":"event","params":{"sub":3,"event":{"kind":"cursor","seq":4}}}
+{"jsonrpc":"2.0","method":"event","params":{"sub":3,"event":{"seq":5,"turn_id":"t0002","at":"2026-11-28T00:00:00.000Z","kind":"assistant","text":"ünïcödé ✓"}}}
+{"jsonrpc":"2.0","method":"end","params":{"sub":3}}
+{"jsonrpc":"2.0","method":"end","params":{"sub":3,"error":{"code":"not_found","message":"No thread has ID 0f4c9a52-8d3b-4e7a-9c1d-2b6e8f0a1c3d.","details":{"reason":"no_thread"}}}}

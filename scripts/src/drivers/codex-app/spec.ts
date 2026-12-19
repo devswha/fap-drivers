@@ -34,6 +34,7 @@ export const appCapabilities: Capabilities = {
   resume: true,
   fork: true,
   structured_output: "native",
+  strict_schema: true,
   usage: "tokens",
   presets: ["full-access", "auto", "accept-edits", "read-only"],
   reasoning: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],

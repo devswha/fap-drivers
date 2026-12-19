@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { gone } from "../src/conformance/bench.ts";
+import { gone } from "../src/conformance/waits.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
 import { runThread } from "../src/core/runner.ts";

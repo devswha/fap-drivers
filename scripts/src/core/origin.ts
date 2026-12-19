@@ -52,12 +52,30 @@ const set = (env: Env, name: string): string | undefined => {
   return value === undefined || value === "" ? undefined : value;
 };
 
-/** A host name as a machine id: up to its first dot, lowercased. */
-export const hostId = (host: string): string => (host.split(".")[0] ?? host).toLowerCase();
+// A relay label such as `omo CLI on <host>.local` names the host it runs on.
+export const LABEL_HOST = / on (\S+)$/;
 
-/** This machine's name in node ids: OMO_HARNESS_MACHINE, else the short host name, lowercased. */
-export const machineId = (env: Env): string =>
-  set(env, "OMO_HARNESS_MACHINE") ?? hostId(hostname());
+/**
+ * The machine id a device name stands for: the host a relay label names, else the name itself,
+ * whole, lowercased and without a `.local` suffix, with every run of characters a device address
+ * cannot carry (a space in a relay label) made one '-'. It is always a valid `<device>/<thread>`
+ * prefix. A name is never cut at a dot: `build-box` and `build-box.staging` are two machines.
+ */
+export const deviceKey = (name: string): string => {
+  const key = (LABEL_HOST.exec(name)?.[1] ?? name)
+    .toLowerCase()
+    .replace(/\.local$/, "")
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[^a-z0-9]+/, "");
+  return key === "" ? "device" : key.slice(0, 63);
+};
+
+/**
+ * This machine's id in node ids: OMO_HARNESS_MACHINE, else the host name, whole, under the
+ * machine-id rule (`deviceKey`), so every node id it starts is an address.
+ */
+export const machineId = (env: Env, host = hostname()): string =>
+  deviceKey(set(env, "OMO_HARNESS_MACHINE") ?? host);
 
 export const nodeId = (machine: string, thread: string): string => `${machine}/${thread}`;
 

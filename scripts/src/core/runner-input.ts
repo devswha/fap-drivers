@@ -33,7 +33,7 @@ export const runnerInput = async (
   const [threadDir, generation, ...flags] = args;
   if (threadDir === undefined)
     throw new TypeError(
-      "usage: runner.ts <thread dir> [generation [--env-stdin | --env-fifo <path>]]",
+      "usage: runner.ts <thread dir> [generation [--await-spawn] [--env-stdin | --env-fifo <path>]]",
     );
   const index = flags.indexOf("--env-fifo");
   const fifo = index < 0 ? undefined : flags[index + 1];

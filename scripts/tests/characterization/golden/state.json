@@ -1,0 +1,30 @@
+{
+  "events": ["turn_started", "assistant", "turn_ended", "idle"],
+  "files": [
+    "lineage/<id>.json",
+    "threads/<id>/context.txt",
+    "threads/<id>/events.ndjson",
+    "threads/<id>/runner.1.json",
+    "threads/<id>/runner.1.seat.json",
+    "threads/<id>/runner.1.spawn.json",
+    "threads/<id>/runner.log",
+    "threads/<id>/session.json",
+    "threads/<id>/thread.json",
+    "threads/<id>/turns/t0001/claim.json",
+    "threads/<id>/turns/t0001/raw.ndjson",
+    "threads/<id>/turns/t0001/request.json",
+    "threads/<id>/turns/t0001/result.json",
+    "threads/<id>/turns/t0001/stderr.log",
+    "writers.sqlite"
+  ],
+  "receipt keys": [
+    "address",
+    "delivery",
+    "events_path",
+    "kind",
+    "result_path",
+    "thread",
+    "turn_id",
+    "watch_command"
+  ]
+}

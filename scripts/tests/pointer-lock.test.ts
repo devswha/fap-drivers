@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processStart } from "../src/core/lock.ts";
-import { remotesDir, takePointerLock } from "../src/device/pointers.ts";
+import { takePointerLock } from "../src/device/pointer-lock.ts";
+import { remotesDir } from "../src/device/pointers.ts";
 
 // A pointer lock names its holder by pid and start time. A lock whose pid lives but belongs to
 // another process now (the pid was used again) is its first owner's, left behind: it is taken

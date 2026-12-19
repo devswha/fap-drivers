@@ -1,10 +1,27 @@
+import type { Settings } from "../core/env.ts";
+import { withOperation } from "../core/operation.ts";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { storedCheck, type EnvCheck } from "../core/env-check.ts";
-import { hasCode, isRecord, readJson, writeJson, type Json } from "../core/files.ts";
+import {
+  CorruptStateError,
+  hasCode,
+  isRecord,
+  readJson,
+  writeJson,
+  type Json,
+} from "../core/files.ts";
 import { indexReceipt } from "../core/receipt-index.ts";
-import { persistenceWarning, receiptFrom, type Effect, type Result } from "../core/result.ts";
-import { remotesDir, removePointer, withPointerLock, type Pointer } from "./pointers.ts";
+import {
+  recoveryAction,
+  Refusal,
+  persistenceWarning,
+  receiptFrom,
+  type Effect,
+  type Result,
+} from "../core/result.ts";
+import { withPointerLock } from "./pointer-lock.ts";
+import { remotesDir, removePointer, type Pointer } from "./pointers.ts";
 
 // Which create owns a device and an idempotency key. The claim names its pointer and what that
 // create asked for, and outlives the pointer: a closed thread's key is still that create's. Every
@@ -111,9 +128,22 @@ export const writeClaim = async (
   await writeJson(path, claim);
 };
 
+const keyDigest = (pointer: Pointer) =>
+  new Bun.CryptoHasher("sha256").update(pointer.idempotency_key).digest("hex");
+// Held from claim selection through publication of the receiver's first answer. A
+// spelling change cannot start another dispatch while the original is waiting for its ack.
+export const withCreateDispatch = <T>(
+  settings: Settings,
+  pointer: Pointer,
+  run: () => Promise<T>,
+) =>
+  withOperation(settings, { pointers: [pointer.id] }, () =>
+    withPointerLock(settings.stateDir, `create-dispatch-${keyDigest(pointer)}`, run),
+  );
+
 /** Runs `run` holding the lock of `pointer`'s device and key. */
 export const withKey = <T>(stateDir: string, pointer: Pointer, run: () => Promise<T>) =>
-  withPointerLock(stateDir, `key-${keyId(pointer)}`, run);
+  withPointerLock(stateDir, `create-key-${keyDigest(pointer)}`, run);
 
 /** What a pointer without a fingerprint says of its create, kept once it is claimed or closed. */
 export const legacyClaim = (pointer: Pointer): KeyClaim => ({
@@ -134,6 +164,7 @@ export const finishClaim = async (
   fork: boolean,
 ) => {
   const possible = {
+    device: pointer.device,
     pointer: pointer.id,
     operation: "thread_create",
     idempotency_key: pointer.idempotency_key,
@@ -174,11 +205,50 @@ export const finishClaim = async (
   return { result, warning };
 };
 
+// Claim filenames hash the original device spelling. Preserve that spelling, under the
+// same key lock, before unlinking the one live pointer that knew it.
+const retiredPath = (stateDir: string, key: string) =>
+  join(
+    remotesDir(stateDir),
+    "retired-keys",
+    new Bun.CryptoHasher("sha256").update(key).digest("hex"),
+  );
+export const retiredDevices = async (stateDir: string, key: string): Promise<string[]> => {
+  const record = await readJson(retiredPath(stateDir, key));
+  if (!record) return [];
+  const devices = record["devices"];
+  if (!Array.isArray(devices) || !devices.every((v): v is string => typeof v === "string"))
+    throw new CorruptStateError(retiredPath(stateDir, key), "has invalid device spellings");
+  return devices;
+};
+
 /** Removes a closed thread's pointer; its key stays its create's, a legacy one's included. */
 export const retirePointer = (stateDir: string, pointer: Pointer): Promise<void> =>
   withKey(stateDir, pointer, async () => {
     if (pointer.fingerprint === undefined && (await readClaim(stateDir, pointer)) === undefined) {
       await writeClaim(stateDir, pointer, legacyClaim(pointer));
     }
+    const devices = await retiredDevices(stateDir, pointer.idempotency_key);
+    if (!devices.includes(pointer.device)) {
+      const path = retiredPath(stateDir, pointer.idempotency_key);
+      await mkdir(dirname(path), { recursive: true });
+      await writeJson(path, { devices: [...devices, pointer.device] });
+    }
     await removePointer(stateDir, pointer);
   });
+
+export const unresolved = (pointer: Pointer): Refusal => {
+  const details = {
+    device: pointer.device,
+    pointer: pointer.id,
+    last_seen: pointer.last_seen,
+    idempotency_key: pointer.idempotency_key,
+    operation: "thread_create",
+    reason: pointer.fork ? "fork_indeterminate" : "delivery_unknown",
+  };
+  const next_action = recoveryAction(undefined, details);
+  return new Refusal("device_unavailable", `The create on ${pointer.device} never answered.`, {
+    ...(next_action && { next_action }),
+    details,
+  });
+};

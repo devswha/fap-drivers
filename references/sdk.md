@@ -66,7 +66,7 @@ An `unsupported` refusal names the harness, the wanted value and the `supported`
 
 ## 3. Addressing a thread
 
-A `thread` parameter takes, on this machine: the id, the alias, the name, or 8 or more leading characters of the id. `<device>/<thread>` names a thread on another machine from anywhere. A device thread's name or alias also works when no local thread holds it. By default a client sees threads of its own workspace; `all_scope: true` reaches the others.
+A `thread` parameter takes, on this machine: the id, the alias, the name, or 8 or more leading characters of the id. `<device>/<whole-id>` matches only that complete thread UUID, including when the machine is `local` or named by an older printed relay label. Qualified names, aliases and prefixes return `not_found` (`not_a_whole_id`) before contacting the machine. A peer without protocol 5 returns `unsupported/device_skill_outdated`; the call is not downgraded. A device thread's name or alias also works when no local thread holds it. By default a client sees threads of its own workspace; `all_scope: true` reaches the others.
 
 ## 4. Thread calls
 
@@ -88,7 +88,7 @@ A `thread` parameter takes, on this machine: the id, the alias, the name, or 8 o
 | `origin` | the caller | Who creates the thread (`references/fleet.md` section 1). Worked out from the caller's environment; a device create carries the calling machine's. Recorded once in `thread.json` |
 | `add_dirs` | none | Extra folders, resolved against `cwd` |
 | `extra_args` | none | Appended to the harness argv for a flag the driver does not model |
-| `json_schema` | none | Schema each turn's final answer must satisfy |
+| `json_schema` | none | Schema each turn's final answer must satisfy. On a `strict_schema` surface its root must be an object without `anyOf`, every object in it must set `additionalProperties: false` and list every property in `required`, and it may not use `allOf`, `not`, `dependentRequired`, `dependentSchemas`, `if`, `then` or `else`; otherwise create (and a send to a thread holding such a schema) is refused `invalid_arguments` with `details.path` and `details.needs`, and the schema is never rewritten |
 | `idempotency_key` | none | A repeated create with the same key returns the first thread |
 | `fork_from` | none | A thread of the same harness; the new thread continues a copy of its conversation on the same surface. `unsupported` when that surface has no `fork` |
 | `surface` | the first usable | Run on this surface (an id from the row's `surfaces`); `unsupported` with every surface's reason when it cannot run here. Never changes afterwards |
@@ -131,13 +131,13 @@ Answers `{ thread, items, truncated, next_cursor?, turn?, wait? }`.
 
 A turn's status is `queued`, `running`, `success`, `error`, `canceled`, `interrupted` or `lost` (its runner died and the turn could not be recovered). `usage` is `{ input_tokens, output_tokens, thinking_tokens, cache_read_tokens, cache_write_tokens?, total_tokens }`.
 
-A tools `omo` thread answers `{ transport: "tools", device, thread, items, truncated, next_cursor?, wait? }`.
+A tools `omo` thread answers `{ transport: "tools", device, thread, address, items, truncated, next_cursor?, wait? }`; `thread` is the receiver's bare thread ID and `address` its reusable `<machine>/<thread>` form.
 
 ### The rest
 
 | Call | Answers |
 |---|---|
-| `thread_list({ state?, all_scope? })` | `{ threads, scope }`; `state` defaults to `["running", "idle"]`. Top level: this machine's threads, then device rows `{ thread, device, name, harness, pointer?, state?, last_seen?, status?, stale?, view? }` |
+| `thread_list({ state?, all_scope? })` | `{ threads, scope }`; `state` defaults to `["running", "idle"]`. Top level: this machine's threads, then device rows `{ thread, device, name, harness, pointer?, state?, last_seen?, status?, stale?, reason?, view? }`. A tools pointer saved before receivers were recorded lists at its stored placement; one whose thread is not a whole ID lists by its pointer ID with `reason: "not_a_whole_id"`, the refusal a qualified call to it gets. One such row never fails the list |
 | `thread_interrupt({ thread, turn_id? })` | Only stops a running turn. A queued or finished ID leaves all turns alone. The omo CLI can stop only a session: with a matching local turn ID it sends nothing and returns `interrupted: false, reason: "session_only"`. Omit the ID only if you intend to stop whichever turn is running. An unconfirmed stop returns `delivery_unknown`. |
 | `thread_close({ thread, force?, graceful?, wait_ms? })` | `{ thread, closed, reason, canceled_turns? }`; `reason` is `closed`, `already_closed` or `turn_running`. `force` stops and drops open turns; `graceful` waits up to `wait_ms` (default 30000) first. Removes the handover folder and context text, keeps the transcript |
 | `thread_rename({ thread, name?, alias? })` | `{ thread }` |
@@ -159,7 +159,7 @@ A tools `omo` thread answers `{ transport: "tools", device, thread, items, trunc
 | `device(name).install({ ref? })` | `{ device, ok, head?, bun, detail? }`. Clones the skill to `~/.omo-harness-skill-src`, checks out `ref` (default `origin/main`) and links `~/.agents/skills/omo-harness`. Stops when that path is a plain folder (exit 3) or GitHub is unreachable (`no GitHub access`) |
 | `harness.threadPort()` | `{ list, read, send }` in the shape omo's relay helpers (`sendToThreads`, `readThreads`) take; rows are `{ thread, name, machine? }` |
 
-A `capabilities` object: `steer`, `resume`, `fork` (booleans), `structured_output` (`native`, `prompted`), `usage` (`tokens`, `tokens+cost`, `none`), `presets`, `reasoning`, `handover` (`native`, `skill-dir`, `index`), `models` (`listed`, `free`), `placement` (`local`, `relay`), `message_on_argv: true` where the message is visible in the process list, `account: true` where the sign-in is readable without a turn, and `live_reconfigure: true` where a model or reasoning change reaches the running conversation at its next turn.
+A `capabilities` object: `steer`, `resume`, `fork` (booleans), `structured_output` (`native`, `prompted`), `usage` (`tokens`, `tokens+cost`, `none`), `presets`, `reasoning`, `handover` (`native`, `skill-dir`, `index`), `models` (`listed`, `free`), `placement` (`local`, `relay`), `message_on_argv: true` where the message is visible in the process list, `strict_schema: true` where `json_schema` is enforced as strict structured output (codex's `app-server`, `app-server-own` and `exec`), `account: true` where the sign-in is readable without a turn, and `live_reconfigure: true` where a model or reasoning change reaches the running conversation at its next turn.
 
 ## 6. Receipts
 
@@ -255,3 +255,9 @@ Every child gets the client's environment minus an empty or missing `SSL_CERT_FI
 - A remote call times out after 120 s, a fleet read of one machine after 20 s; a device name is letters, digits, `.`, `_` and `-`.
 - An origin keeps at most 32 ancestors.
 - No harness forks a thread.
+
+### Reusing a read or send result
+
+On success, `thread_read` and `thread_send` return `address`, a complete `<machine>/<whole-thread-id>` suitable as the next call's `thread`. This also applies to keyed send replays. On a reach, `device` still names the actual transport destination (for example `coord[CLI]`); it need not be the machine spelling in `address`. Sending to a fleet ID such as `coordinator/<uuid>` returns that same address. A bare selector returns the resolved thread's address, not its title or prefix. A bound tools result uses the stable relay device and session ID. The existing `thread`, `device` and `turn_id` fields keep their meanings: a thread-tools result still returns the receiver's thread ID in `thread`, and only `address` adds its machine. A thread-tools `monitor.target` is that address, so it can be watched from another machine.
+
+An optional `tools.callById({ op, device, thread, ...params })` handles a relay operation only if the receiver can bind that whole ID (and any named `turn_id`) atomically. Do not implement it by looking up a title and invoking a second resolving API. Without that capability, a qualified relay operation, a read included, is refused before dispatch (`identity_unbound`, or `session_only` for a named interrupt).

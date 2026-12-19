@@ -1,3 +1,6 @@
+import { isThreadId } from "../core/ids.ts";
+import { nodeId } from "../core/origin.ts";
+import { LOCAL } from "./reach.ts";
 import type { Json } from "../core/files.ts";
 import { conforms, opt, TURN, THREAD, STATUS, type Out } from "../core/view-codec.ts";
 import { unavailable } from "./remote.ts";
@@ -79,8 +82,12 @@ const SHAPES = {
 type Shapes = typeof SHAPES;
 export type DeviceThreadView = Out<typeof THREAD>;
 export type DeviceCreated = Out<Shapes["created"]>;
-export type DeviceRead = Out<Shapes["read"]>;
-export type DeviceSent = Out<Shapes["receipt"]> | Out<Shapes["pending"]> | Out<Shapes["failed"]>;
+export type DeviceRead = Out<Shapes["read"]> & { readonly address: string };
+export type DeviceSent = (
+  | Out<Shapes["receipt"]>
+  | Out<Shapes["pending"]>
+  | Out<Shapes["failed"]>
+) & { readonly address: string };
 export type DeviceInterrupted = Out<Shapes["interrupted"]>;
 export type DeviceClosed = Out<Shapes["closed"]>;
 export type DeviceUpdated = Out<Shapes["updated"]>;
@@ -108,7 +115,31 @@ export const decodeThreads = (device: string, answer: Json): DeviceThreadView[] 
   throw unavailable(device, `answer is not a list result: ${JSON.stringify(answer)}`);
 };
 
-export const decodeSent = (device: string, answer: Json): DeviceSent =>
-  conforms(SHAPES.pending, answer) || conforms(SHAPES.failed, answer)
-    ? answer
-    : decodeAs("receipt", device, answer);
+// The reach name is transport metadata. A qualified caller already selected the
+// machine by its printed spelling; retain that qualifier and the confirmed whole ID.
+const reachAddress = (device: string, thread: string, reported: unknown, qualifier?: string) => {
+  if (!isThreadId(thread))
+    throw unavailable(device, "Receiver did not identify its whole thread ID.");
+  if (
+    reported !== undefined &&
+    (typeof reported !== "string" ||
+      reported.indexOf("/") < 1 ||
+      reported.slice(reported.indexOf("/") + 1) !== thread)
+  )
+    throw unavailable(device, "The returned address contradicts the thread ID.");
+  return nodeId(qualifier && qualifier !== LOCAL ? qualifier : device, thread);
+};
+export const decodeRead = (device: string, answer: Json, qualifier?: string): DeviceRead => {
+  const read = decodeAs("read", device, answer);
+  return {
+    ...read,
+    address: reachAddress(device, read.thread.thread, answer["address"], qualifier),
+  };
+};
+export const decodeSent = (device: string, answer: Json, qualifier?: string): DeviceSent => {
+  const sent =
+    conforms(SHAPES.pending, answer) || conforms(SHAPES.failed, answer)
+      ? answer
+      : decodeAs("receipt", device, answer);
+  return { ...sent, address: reachAddress(device, sent.thread, answer["address"], qualifier) };
+};

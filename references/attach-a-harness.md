@@ -143,6 +143,7 @@ The capability object is what `harnesses()` shows a caller, and every call check
 | `handover` | How the parent's skills and memory reach the child: `native` (the harness has its own), `skill-dir` (a folder of pointer skills), `index` (a context rule passed on every launch). |
 | `models` | `listed`: the driver has a `models` function and only those ids run. `free`: any name is passed through unchecked. |
 | `placement` | `local`: the harness runs as a process on the thread's machine. `relay`: the turns go through the account relay. |
+| `strict_schema` | Optional. `true` only when the harness enforces the schema as strict structured output (an object root without `anyOf`, every object closed with `additionalProperties: false`, every property required, none of `allOf`, `not`, `dependentRequired`, `dependentSchemas`, `if`, `then`, `else`); the core then refuses any other schema at create and send. |
 | `message_on_argv` | Set to `true` only when the harness has no stdin form and the message travels on its argv, visible in the process list. |
 | `account` | Optional. `true` only with an `account` function on the surface: `harnesses({ account: true })` reads the sign-in from it without a turn. |
 | `live_reconfigure` | Optional. `true` when the runner applies a changed model and reasoning level to the conversation it holds at the next turn, without a new process or session. |

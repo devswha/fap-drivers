@@ -1,3 +1,5 @@
+import { loadAliases } from "../core/lineage.ts";
+import { reachOf } from "./machines.ts";
 import type { CreateInput } from "../core/create-params.ts";
 import type { Settings } from "../core/env.ts";
 import { asText, now, type Json } from "../core/files.ts";
@@ -9,6 +11,8 @@ import {
   finishClaim,
   legacyClaim,
   readClaim,
+  retiredDevices,
+  unresolved,
   withKey,
   writeClaim,
   type KeyClaim,
@@ -49,13 +53,18 @@ const checkNames = (pointers: readonly Pointer[], name: string, alias?: string):
   });
 };
 
-type Draft = Pointer & { readonly fingerprint: string };
+export type Draft = Pointer & { readonly fingerprint: string };
 
 const envClaim = (settings: Settings) => {
   const env = handedCheck(settings);
   return env === undefined ? {} : { env };
 };
-type Ownership = { readonly pointer: Pointer; readonly first?: Json };
+type Ownership = {
+  readonly pointer: Pointer;
+  readonly first?: Json;
+  readonly confirmedId?: string;
+  readonly lookupOnly?: true;
+};
 
 // A create matches the one that holds its key by that create's fingerprint, or, for a pointer
 // written before fingerprints, by what it recorded: its transport, its harness and exactly the
@@ -72,14 +81,62 @@ const sameCreate = (claim: KeyClaim | undefined, earlier: Pointer | undefined, d
   );
 };
 
-// A pointer written before claims existed holds its key by itself.
-const legacyHolder = (pointers: readonly Pointer[], draft: Draft): Pointer | undefined =>
-  pointers.find(
-    (pointer) =>
-      pointer.fingerprint === undefined &&
-      pointer.device === draft.device &&
-      pointer.idempotency_key === draft.idempotency_key,
+// The claim filename includes the historical device spelling. Choose it while holding the
+// spelling-independent key lock; finishClaim and retirement still use that original filename.
+const holder = async (
+  settings: Settings,
+  proposed: Draft,
+  input: CreateInput,
+  pointers: readonly Pointer[],
+) => {
+  const place = settings.createPlace;
+  const names = new Set([proposed.device, ...(place?.names ?? [])]);
+  const prior = pointers.filter(
+    (p) =>
+      p.idempotency_key === proposed.idempotency_key &&
+      (p.device === proposed.device || place?.owns(p.device)),
   );
+  for (const p of prior) names.add(p.device);
+  const retired = await retiredDevices(settings.stateDir, proposed.idempotency_key);
+  const owned = (device: string) => device === proposed.device || place?.owns(device) === true;
+  for (const device of retired.filter(owned)) names.add(device);
+  // Before the retirement index, the lineage node kept the literal device spelling
+  // after close. It is only a hint: the hashed key claim below must still exist and match.
+  if (!prior.length && !retired.some(owned)) {
+    const errors: string[] = [];
+    const aliases = await loadAliases(settings.stateDir, errors);
+    if (errors.length)
+      throw new Refusal(
+        "device_unavailable",
+        "Cannot verify historical create claims against unreadable lineage.",
+      );
+    for (const { node } of Object.values(aliases)) {
+      const slash = node.indexOf("/");
+      if (slash < 1) continue;
+      const device = node.slice(0, slash);
+      if (owned(device)) names.add(device);
+    }
+  }
+  const held = [];
+  for (const device of names) {
+    const draft = {
+      ...proposed,
+      device,
+      fingerprint: createFingerprint(input, { ...proposed, device }),
+    };
+    const claim = await readClaim(settings.stateDir, draft);
+    const pointer = claim
+      ? await readPointer(settings.stateDir, claim.id)
+      : prior.find((p) => p.fingerprint === undefined && p.device === device);
+    if (claim || pointer) held.push({ draft, claim, pointer });
+  }
+  if (held.length > 1)
+    throw new Refusal(
+      "idempotency_conflict",
+      "More than one create owns this key on the selected machine.",
+    );
+  return held[0] ?? { draft: proposed, claim: undefined, pointer: undefined };
+};
 
 /**
  * The pointer this create works under: the one the key's create made, when this asks for the same
@@ -87,20 +144,28 @@ const legacyHolder = (pointers: readonly Pointer[], draft: Draft): Pointer | und
  * and its pointer as they are on disk. Any other arguments under a used key are refused before
  * anything is asked of the device, a key whose thread was closed included.
  */
-export const ownPointer = (settings: Settings, draft: Draft, input: CreateInput) =>
-  withKey(settings.stateDir, draft, async (): Promise<Ownership> => {
+export const ownPointer = (settings: Settings, proposed: Draft, input: CreateInput) =>
+  withKey(settings.stateDir, proposed, async (): Promise<Ownership> => {
     const { stateDir } = settings;
     const refuse = () =>
       conflict({ op: "thread_create", key: draft.idempotency_key, params: input });
     const pointers = await loadPointers(stateDir);
-    const claim = await readClaim(stateDir, draft);
-    const earlier =
-      claim === undefined ? legacyHolder(pointers, draft) : await readPointer(stateDir, claim.id);
+    const { draft, claim, pointer: earlier } = await holder(settings, proposed, input, pointers);
     if (earlier !== undefined) {
       if (!sameCreate(claim, earlier, draft)) throw refuse();
       const held = claim ?? legacyClaim(earlier);
       refuseOtherValues(settings, held.env);
+      if (!earlier.fingerprint && !held.fingerprint) {
+        if (earlier.state !== "open" || !earlier.thread) throw refuse();
+        // Legacy tools pointers never stored the full request, and the port has no
+        // read-only create receipt. Name and harness cannot prove a prompt was absent.
+        if (earlier.kind === "omo-threads") throw refuse();
+        return { pointer: earlier, confirmedId: earlier.thread };
+      }
       if (held.first) return { pointer: earlier, first: held.first };
+      const lost =
+        (held.effect === "unknown" || held.in_flight !== 0) && earlier.thread === undefined;
+      if (lost && earlier.kind === "omo-threads") throw unresolved(earlier);
       // An older claim has no count: no evidence its original create was refused.
       await writeClaim(stateDir, draft, {
         ...held,
@@ -109,7 +174,7 @@ export const ownPointer = (settings: Settings, draft: Draft, input: CreateInput)
           ? { effect: earlier.thread === undefined ? "unknown" : "confirmed" }
           : {}),
       });
-      return { pointer: earlier };
+      return { pointer: earlier, ...(lost && { lookupOnly: true }) };
     }
     // A claim whose pointer is gone is a closed thread's: only its own create may take the key.
     if (claim !== undefined && !sameCreate(claim, undefined, draft)) throw refuse();
@@ -117,13 +182,17 @@ export const ownPointer = (settings: Settings, draft: Draft, input: CreateInput)
       refuseOtherValues(settings, claim.env);
       return { pointer: { ...draft, id: claim.id }, first: claim.first };
     }
+    if (claim)
+      throw new Refusal("closed", "The prior create claim no longer has a recoverable pointer.", {
+        details: { pointer: claim.id, idempotency_key: draft.idempotency_key },
+      });
+    if (draft.kind === "reach" && settings.createPlace) reachOf(settings.createPlace.machine);
     checkNames(pointers, draft.name, draft.alias);
     await savePointer(stateDir, draft);
     await writeClaim(stateDir, draft, {
       id: draft.id,
       fingerprint: draft.fingerprint,
       in_flight: 1,
-      ...(claim === undefined ? {} : { took_over: true }),
       ...envClaim(settings),
     });
     return { pointer: draft };

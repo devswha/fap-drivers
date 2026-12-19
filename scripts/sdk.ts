@@ -1,6 +1,9 @@
 import { clientOf, type Harness, type ToolsHarness } from "./src/connect.ts";
 import { resolveSettings, type ConnectOptions } from "./src/core/env.ts";
 import type { ThreadTools } from "./src/device/tools-port.ts";
+import { answerCall } from "./src/link/answer.ts";
+import { answerEvents, answerPoll, machineIdentity, streamSelector } from "./src/link/host.ts";
+import { op_list as registered } from "./src/ops/index.ts";
 
 export {
   brief,
@@ -23,7 +26,10 @@ export type { Model } from "./src/driver/contract.ts";
 export type { Created } from "./src/core/create.ts";
 export type { CreateParams } from "./src/core/create-params.ts";
 export type { ConnectOptions } from "./src/core/env.ts";
-export type { EventsParams } from "./src/core/follow.ts";
+export type { EventsParams, Poll, WatchLine } from "./src/core/follow.ts";
+export type { Delivered, Subscribe } from "./src/link/link.ts";
+export type { Received } from "./src/link/answer.ts";
+export type { Streamed } from "./src/link/host.ts";
 export type { ThreadId, TurnId } from "./src/core/ids.ts";
 export type {
   Listed,
@@ -37,6 +43,7 @@ export type {
 } from "./src/core/manage.ts";
 export { eventLine, type ThreadEvent } from "./src/core/progress.ts";
 export type { ReadParams, ReadResult } from "./src/core/reading.ts";
+export { Refusal } from "./src/core/result.ts";
 export type { ErrorCode, Failure, Ok, Result } from "./src/core/result.ts";
 export type { PendingSteer, Receipt, SendParams, Sent } from "./src/core/send.ts";
 export type { Closed, CloseParams, Interrupted, InterruptParams } from "./src/core/stop.ts";
@@ -80,8 +87,10 @@ export type {
   FleetSnapshot,
   FleetTurn,
 } from "./src/core/fleet.ts";
+export { deviceKey as device_key } from "./src/core/origin.ts";
 export type { Creator, CreatorKind, Origin } from "./src/core/origin.ts";
 export type { FleetLocal, FleetLocalParams, FleetParams } from "./src/device/fleet.ts";
+export { applyEvent as apply_fleet_event } from "./src/core/fleet-stream.ts";
 export type { FleetClock, FleetEvent, FleetStreamParams } from "./src/core/fleet-stream.ts";
 
 export type { Harness, ToolsHarness } from "./src/connect.ts";
@@ -102,3 +111,30 @@ export function connect(options: ConnectOptions = {}): Harness | ToolsHarness {
 }
 
 export const harness: Harness = connect();
+
+/**
+ * Every op this SDK answers, as a face lists it: its name and description, its access level, how
+ * a failed call may be sent again (`retry`), and whether only another machine calls it
+ * (`internal`).
+ */
+export const op_list = () =>
+  registered().map(({ name, description, access, retry, internal }) => ({
+    name,
+    description,
+    access,
+    retry,
+    internal,
+  }));
+
+/**
+ * What this machine answers another machine with: a call it was sent (`cli.ts call`, `forward`,
+ * `call-forwarded`), a thread's events and short reads of them (`events --cursor`, `poll`,
+ * `stream`), and the facts its health check reports.
+ */
+export const host = {
+  answer_call: answerCall,
+  events: answerEvents,
+  poll: answerPoll,
+  selector: streamSelector,
+  identity: machineIdentity,
+} as const;

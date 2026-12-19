@@ -1,5 +1,6 @@
 import type { Settings } from "../core/env.ts";
 import { refuseHandedToTools } from "../core/handed.ts";
+import { deviceLease } from "./caller-writers.ts";
 import { asNumber, asText, asTexts, isRecord, now, type Json } from "../core/files.ts";
 import type { ReadParams } from "../core/reading.ts";
 import { cached, cachedRefusal, Refusal } from "../core/result.ts";
@@ -9,7 +10,6 @@ import { retirePointer } from "./pointer-claims.ts";
 import { refreshPointer, type ToolsPointer } from "./pointers.ts";
 import {
   deliveryOf,
-  invokeTool,
   toolItemOf,
   type ThreadTools,
   type ToolsClosed,
@@ -19,13 +19,8 @@ import {
   type ToolsReceipt,
 } from "./tools-port.ts";
 
-/** Where a call about an omo thread goes when the caller's thread tools created it. */
-export type ToolsRoute = {
-  readonly kind: "omo-threads";
-  readonly device: string;
-  readonly thread: string;
-  readonly pointer: ToolsPointer;
-};
+import { relayCall, type ToolsRoute } from "./relay-call.ts";
+export type { ToolsRoute } from "./relay-call.ts";
 
 export const monitorFor = (target: string): ToolsMonitor => ({ type: "rpc", target });
 
@@ -35,8 +30,7 @@ const seen = (
   state: ToolsPointer["state"],
 ): Promise<void> => refreshPointer(settings.stateDir, pointer, { state, last_seen: now() });
 
-// The tools answer keeps the pointer fresh; a thread they say is gone marks it gone; tools that
-// cannot reach the device leave it as it was and say when it last answered.
+// A refusal attests contact at most, not the lifecycle of the requested thread.
 export const callPointer = async (
   settings: Settings,
   route: ToolsRoute,
@@ -44,20 +38,27 @@ export const callPointer = async (
   args: Readonly<Record<string, unknown>>,
 ): Promise<Json> => {
   try {
-    const answer = await invokeTool(settings.tools, op, args);
-    return cached(answer, () => seen(settings, route.pointer, "open"));
+    const answer = await relayCall(settings, route, op, args);
+    const { pointer } = route;
+    return pointer === undefined ? answer : cached(answer, () => seen(settings, pointer, "open"));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
+    const { pointer } = route;
+    if (
+      !pointer ||
+      error.body.details?.["reason"] === "identity_unbound" ||
+      error.body.details?.["reason"] === "session_only"
+    )
+      throw error;
     const { code, message, next_action, details } = error.body;
     if (code !== "device_unavailable") {
-      const gone = code === "not_found" || code === "closed";
       throw await cachedRefusal(error, () =>
-        seen(settings, route.pointer, gone ? "gone" : route.pointer.state),
+        refreshPointer(settings.stateDir, pointer, { last_seen: now() }),
       );
     }
     throw new Refusal(code, message, {
       ...(next_action === undefined ? {} : { next_action }),
-      details: { ...details, pointer: route.pointer.id, last_seen: route.pointer.last_seen },
+      details: { ...details, pointer: pointer.id, last_seen: pointer.last_seen },
     });
   }
 };
@@ -82,12 +83,14 @@ export const sendWithTools = async (
     ...(params.idempotency_key === undefined ? {} : { idempotency_key: params.idempotency_key }),
     ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
   });
+  const address = asText(answer["address"]) ?? `${route.device}/${route.thread}`;
   return {
+    address,
     ...toolWarning(answer),
     transport: "tools",
     thread: route.thread,
     device: route.device,
-    monitor: monitorFor(route.thread),
+    monitor: monitorFor(address),
     ...deliveryOf(answer),
   };
 };
@@ -114,7 +117,9 @@ export const readWithTools = async (
   const waited_ms = rawWait === undefined ? undefined : asNumber(rawWait["waited_ms"]);
   const ended =
     rawWait === undefined || typeof rawWait["ended"] !== "boolean" ? undefined : rawWait["ended"];
+  const address = asText(answer["address"]) ?? `${route.device}/${route.thread}`;
   return {
+    address,
     ...toolWarning(answer),
     transport: "tools",
     device: route.device,
@@ -167,18 +172,16 @@ export const closeWithTools = async (
   route: ToolsRoute,
   params: CloseParams,
 ): Promise<ToolsClosed> => {
-  if (route.pointer.state === "gone") {
-    return cached<ToolsClosed>(
-      {
-        transport: "tools",
-        device: route.device,
-        thread: route.thread,
-        closed: true,
-        reason: "already_closed",
-      },
-      () => retirePointer(settings.stateDir, route.pointer),
-    );
-  }
+  return deviceLease(settings, route.pointer?.device ?? route.device, () =>
+    closeOwned(settings, route, params),
+  );
+};
+const closeOwned = async (
+  settings: Settings,
+  route: ToolsRoute,
+  params: CloseParams,
+): Promise<ToolsClosed> => {
+  const { pointer } = route;
   const answer = await callPointer(settings, route, "thread_close", {
     thread: route.thread,
     ...(params.force === undefined ? {} : { force: params.force }),
@@ -205,5 +208,7 @@ export const closeWithTools = async (
     reason,
     ...(canceled.length === 0 ? {} : { canceled_turns: canceled }),
   };
-  return closed ? cached(receipt, () => retirePointer(settings.stateDir, route.pointer)) : receipt;
+  return closed && pointer
+    ? cached(receipt, () => retirePointer(settings.stateDir, pointer))
+    : receipt;
 };

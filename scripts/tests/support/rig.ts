@@ -5,20 +5,21 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Level } from "../../src/driver/capabilities.ts";
-import { KIT_ENV, startOf } from "../../src/conformance/protocol.ts";
+import { KIT_ENV } from "../../src/conformance/protocol.ts";
 import { contextFile } from "../../src/core/context.ts";
 import { isRecord, type Json } from "../../src/core/files.ts";
 import { ThreadId } from "../../src/core/ids.ts";
-import { isAlive } from "../../src/core/lock.ts";
 import { threadPath } from "../../src/core/store.ts";
 import { openTurn, type TurnRequest } from "../../src/core/turns.ts";
-import { endProcess, endRunners } from "./rig-runners.ts";
+import { afterIdle } from "./idle-detector.ts";
+import { bellSockets, endRunners } from "./rig-runners.ts";
 
 const ECHO_DRIVER = join(import.meta.dir, "echo-driver.ts");
 const SWITCHES = [
@@ -28,7 +29,7 @@ const SWITCHES = [
   "FAKE_ECHO_STUBBORN",
   "FAKE_ECHO_HELPER",
 ];
-const KINDS = ["launch", "stdin", "spawned"] as const;
+const KINDS = ["launch", "stdin", "spawned", "terminal"] as const;
 
 export type Mode = "print" | "rpc" | "rpc-queried";
 
@@ -59,6 +60,7 @@ export type Rig = {
   readonly base: string;
   /** The file fake-echo creates once a turn is held. */
   readonly held: string;
+  readonly releaseFile: string;
   readonly release: () => void;
   /** Holds every turn of the fake until `release`. */
   readonly hold: () => void;
@@ -85,7 +87,8 @@ const parseFake = (line: string): FakeLine | undefined => {
     kind,
     argv: Array.isArray(argv) ? argv.filter((arg): arg is string => typeof arg === "string") : [],
     text: typeof json["text"] === "string" ? json["text"] : "",
-    ...(typeof started_at === "string" ? { started_at } : {}),
+    // An empty start is a start that could not be read: no evidence, as if none were recorded.
+    ...(typeof started_at === "string" && started_at.trim() !== "" ? { started_at } : {}),
   };
 };
 
@@ -97,9 +100,14 @@ const pinOf = async (path: string, id: string): Promise<Json> => ({
   contract_version: 1,
 });
 
-export const makeRig = (): Rig => {
+/** `detect`: run this test under the post-idle detector (idle-detector.ts); dispose fails on it. */
+export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
   const base = mkdtempSync(join(realpathSync(tmpdir()), "omo-harness-test-"));
+  const audit = join(base, "audit");
   const recordFile = join(base, "fake.ndjson");
+  const terminals = `${recordFile}.terminals`;
+  const retired = `${terminals}.retired`;
+  mkdirSync(terminals);
   const hold = join(base, "go");
   // Every name a test sets is put back by dispose, so no switch outlives its test.
   const saved = new Map(SWITCHES.map((name) => [name, process.env[name]]));
@@ -108,6 +116,10 @@ export const makeRig = (): Rig => {
     process.env[name] = value;
   };
   set(KIT_ENV.record, recordFile);
+  if (options.detect === true) {
+    set("WRITE_AUDIT", audit);
+    set("OMO_HARNESS_STATE", join(base, "state"));
+  }
   const fake = (): FakeLine[] =>
     existsSync(recordFile)
       ? readFileSync(recordFile, "utf8")
@@ -119,10 +131,12 @@ export const makeRig = (): Rig => {
   return {
     base,
     held: `${hold}.held`,
+    releaseFile: hold,
     release: () => {
       writeFileSync(hold, "");
     },
     hold: () => {
+      rmSync(hold, { force: true });
       set(KIT_ENV.mode, "hold");
       set(KIT_ENV.hold, hold);
     },
@@ -172,33 +186,38 @@ export const makeRig = (): Rig => {
     queue: (threadDir, message, model = "m1") => openTurn(threadDir, { message, model }),
     fake,
     dispose: () => {
-      const survivors: number[] = [];
-      const unconfirmed: number[] = [];
+      let unconfirmed: readonly number[] = [];
+      let leaked: readonly number[] = [];
       let identified = false;
+      let violations: ReturnType<typeof afterIdle> = [];
       try {
-        // Only a process that provably still is the one the fake recorded is killed; a pid that
-        // was reused since belongs to someone else.
-        // Every record of a pid that says which process it was (its launch, or a child spawned)
-        // is judged against one read of its start time: one that cannot be read, or a live pid
-        // recorded with no start time and confirmed by no other record, is not taken for someone
-        // else's, and no later read can change what was decided. Any other line (an input it
-        // read) says nothing about whoever holds the pid now.
-        const byPid = new Map<number, (string | undefined)[]>();
-        for (const line of fake()) {
-          if (line.kind !== "launch" && line.kind !== "spawned") continue;
-          byPid.set(line.pid, [...(byPid.get(line.pid) ?? []), line.started_at]);
-        }
-        for (const [pid, records] of byPid) {
-          if (!isAlive(pid)) continue;
-          const started = startOf(pid);
-          if (started === undefined) unconfirmed.push(pid);
-          else if (records.includes(started)) survivors.push(pid);
-          else if (records.includes(undefined)) unconfirmed.push(pid);
-        }
-        for (const pid of survivors) if (!endProcess(pid)) unconfirmed.push(pid);
-        // A runner the rig owns may still be between its release and its exit: it is ended and
-        // seen to have exited before anything of the rig is removed (rig-runners.ts).
-        unconfirmed.push(...endRunners(base));
+        // Close publication before taking the snapshot. An overlapping launch either published
+        // in this directory or finds its PID record path gone and never execs the runner.
+        if (existsSync(terminals)) renameSync(terminals, retired);
+        const detached = readdirSync(retired).flatMap((name) => {
+          const match = /^(\d+)\.pid$/.exec(name);
+          if (match === null) return [];
+          const pid = Number(match[1]);
+          try {
+            const started_at = readFileSync(join(retired, name), "utf8").trim();
+            return [{ pid, kind: "terminal" as const, started_at }];
+          } catch (cause) {
+            throw new Error(`cannot read terminal record for PID ${pid}, ${base} kept`, { cause });
+          }
+        });
+        const processes = fake().flatMap((line) =>
+          line.kind === "stdin"
+            ? []
+            : [
+                {
+                  ...line,
+                  kind: line.kind === "terminal" ? ("terminal" as const) : ("fake" as const),
+                },
+              ],
+        );
+        ({ unconfirmed, leaked } = endRunners(base, [...detached, ...processes]));
+        // Judged once every process of the rig is ended, before anything of it is removed.
+        violations = afterIdle(audit);
         identified = true;
       } finally {
         for (const [name, value] of saved) {
@@ -207,11 +226,15 @@ export const makeRig = (): Rig => {
         }
         // Removed only once every process of the rig is seen to have exited; otherwise the folder
         // stays where a process may still write, and the dispose fails.
-        if (identified && unconfirmed.length === 0) rmSync(base, { recursive: true, force: true });
+        if (identified && unconfirmed.length === 0) {
+          for (const socket of bellSockets(base)) rmSync(socket, { force: true });
+          rmSync(base, { recursive: true, force: true });
+        }
       }
       if (unconfirmed.length > 0)
         throw new Error(`processes not seen to exit, ${base} kept: ${unconfirmed.join(", ")}`);
-      if (survivors.length > 0) throw new Error(`children still alive: ${survivors.join(", ")}`);
+      if (leaked.length > 0) throw new Error(`children still alive: ${leaked.join(", ")}`);
+      if (violations.length > 0) throw new Error(`writes after idle:\n${violations.join("\n")}`);
       if (existsSync(base)) {
         const left = readdirSync(base, { recursive: true }).map(String).slice(0, 20).join(", ");
         throw new Error(`${base} survived its removal, holding: ${left}`);

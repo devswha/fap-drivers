@@ -23,7 +23,18 @@ log() {
   if [ -n "${FAKE_REACH_LOG:-}" ]; then echo "$program $1 $$" >>"$FAKE_REACH_LOG"; fi
 }
 
-fail() {
+# A caller's first call on a device asks hello before anything else (link/exec.ts). A scripted
+# reach answers it by running the far home's own skill, the revision the test simulated, so the
+# probe never reads an answer scripted for the call that follows.
+is_hello() {
+  case "$1" in
+  *" sh 'hello'") return 0 ;;
+  *" sh hello") return 0 ;;
+  esac
+  return 1
+}
+
+dead() {
   if [ "$hops" -ge "${FAKE_REACH_MAX_HOPS:-4}" ]; then
     echo "connect to host: too many hops" >&2
     exit 255
@@ -32,6 +43,10 @@ fail() {
     echo "connect to host: timed out" >&2
     exit "$FAKE_REACH_FAIL"
   fi
+}
+
+fail() {
+  dead
   if [ -n "${FAKE_REACH_OUTPUT:-}" ]; then
     echo "$FAKE_REACH_OUTPUT"
     exit 0
@@ -55,7 +70,7 @@ cut_stream() {
   IFS= read -r line <"$fifo"
   printf '%s\n' "$line"
   : >"$FAKE_REACH_CUT"
-  kill "$!"
+  bun "$(dirname "$(realpath "$0")")/safe-signal.ts" "$!" SIGTERM
   rm -f "$fifo"
   exit 255
 }
@@ -74,7 +89,7 @@ clean_env() {
   if [ "${FAKE_HC_CLEAN_ENV:-}" != 1 ]; then return; fi
   for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
     case "$name" in
-    PATH | HOME | FAKE_* | HARNESS_KIT_* | HARNESS_FAKE_* | OMO_HARNESS_DRIVERS) ;;
+    PATH | HOME | FAKE_* | HARNESS_KIT_* | HARNESS_FAKE_* | OMO_HARNESS_DRIVERS | OMO_HARNESS_PROC) ;;
     *) unset "$name" ;;
     esac
   done
@@ -110,7 +125,8 @@ if [ "$program" = ssh ]; then
   *" events "*) stream "$*" ;;
   esac
   log call
-  fail
+  dead
+  is_hello "$*" || fail
   remote
   exec sh -c "$*"
 fi
@@ -121,7 +137,7 @@ exec)
   shift
   case " $* " in
   *" poll "*) log poll; fail; drop; cut_poll ;;
-  *) log call; fail ;;
+  *) log call; dead; is_hello "$*" || fail ;;
   esac
   remote
   exec "$@"
@@ -136,9 +152,29 @@ run)
       exit 1
     fi
     log terminal
+    record=${HARNESS_KIT_RECORD:-}
     clean_env
-    nohup "$@" >/dev/null 2>&1 &
-    exit 0
+    if [ -z "$record" ]; then
+      nohup "$@" >/dev/null 2>&1 &
+      exit 0
+    fi
+    # The detached process publishes its own PID before becoming the runner. A failed publish
+    # closes the acknowledgement pipe without starting anything. The rig retires the directory
+    # before reading it; a publisher that lost that race no longer sees its record at this path.
+    ack=$(
+      nohup sh -c '
+        rec="$1/$$.pid"
+        shift
+        started=$(LC_ALL=C ps -o lstart= -p "$$") || started=
+        printf "%s\n" "$started" >"$rec.tmp" &&
+          mv "$rec.tmp" "$rec" &&
+          [ -f "$rec" ] &&
+          printf "recorded\n" || exit 1
+        exec "$@" >/dev/null 2>&1
+      ' sh "$record.terminals" "$@" </dev/null &
+    )
+    [ "$ack" = recorded ]
+    exit $?
     ;;
   esac
   # A real `hc run` waits like a shell and prints what the command wrote only once it has

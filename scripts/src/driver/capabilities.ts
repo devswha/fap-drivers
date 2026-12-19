@@ -31,6 +31,12 @@ export type Capabilities = {
    * local process list while the command runs. Absent for every harness that reads stdin.
    */
   readonly message_on_argv?: true;
+  /**
+   * The harness enforces json_schema as strict structured output: the root is an object without
+   * anyOf, every object sets additionalProperties to false and lists every property in required,
+   * and no unsupported composition keyword appears (core/strict-schema.ts). Absent for every other.
+   */
+  readonly strict_schema?: true;
   /** Sign-in state is readable without a turn. Absent means false. */
   readonly account?: boolean;
   /** A model or reasoning change reaches a live conversation. Absent means false. */
@@ -134,6 +140,9 @@ export const capabilitiesProblem = (value: unknown): string | undefined => {
   ] as const;
   if (value["message_on_argv"] !== undefined && value["message_on_argv"] !== true) {
     return "capabilities.message_on_argv is not absent or true";
+  }
+  if (value["strict_schema"] !== undefined && value["strict_schema"] !== true) {
+    return "capabilities.strict_schema is not absent or true";
   }
   const optional = OPTIONAL_FLAGS.find(
     (name) => value[name] !== undefined && typeof value[name] !== "boolean",

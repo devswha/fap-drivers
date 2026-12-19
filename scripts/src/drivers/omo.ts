@@ -51,10 +51,13 @@ const capabilities: Capabilities = {
 const POLL_MS = 3_000;
 const POLL_ENV = "OMO_HARNESS_RELAY_POLL_MS";
 
-const pollMs = (thread: ThreadContext): number => {
-  const set = Number(thread.env[POLL_ENV] ?? Number.NaN);
+/** The interval a relay turn is polled at under `env`; the conformance bench bounds a stall by it. */
+export const relayPollMs = (env: Readonly<Record<string, string | undefined>>): number => {
+  const set = Number(env[POLL_ENV] ?? Number.NaN);
   return Number.isFinite(set) && set >= 0 ? set : POLL_MS;
 };
+
+const pollMs = (thread: ThreadContext): number => relayPollMs(thread.env);
 
 const resolves = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
@@ -218,6 +221,14 @@ const prepare: Driver["prepare"] = async (params, host) => {
   const binary = params.binary ?? host.which("omo");
   if (binary === undefined) {
     throw new Refusal("harness_unavailable", "The omo binary was not found on this machine.");
+  }
+  const observation = params.relay_device;
+  if (observation) {
+    if (!observation.online)
+      throw new Refusal("device_unavailable", `Device ${observation.id} is offline.`, {
+        details: { device: observation.id },
+      });
+    return { cwd_local: observation.self, device: observation.id };
   }
   const listed = await runDirect(binary, host.env)(["remote", "devices", "--json"]);
   if (listed.code !== 0) {

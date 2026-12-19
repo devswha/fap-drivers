@@ -1,0 +1,29 @@
+{
+  "accepted": {
+    "kind": "ok",
+    "machine": "fixture",
+    "host_id": "<id>",
+    "as_of": "<timestamp>",
+    "nodes": [],
+    "aliases": {},
+    "skill_head": "123abcd"
+  },
+  "unknown parameter: details.accepted": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "Unknown parameter: surprise.",
+      "details": {
+        "unknown": ["surprise"],
+        "accepted": ["include_archived"]
+      }
+    }
+  },
+  "invalid value": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "include_archived must be true or false."
+    }
+  }
+}

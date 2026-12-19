@@ -11,9 +11,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SpawnCommand } from "../src/driver/contract.ts";
+import { signalGroup } from "../src/core/child.ts";
 import { bunBinary } from "../src/core/env.ts";
+import { hasCode } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
-import { spawnFor, type Lifetime } from "../src/core/lifetime.ts";
+import { killChildren, spawnFor, type Lifetime } from "../src/core/lifetime.ts";
+import { isAlive } from "../src/core/lock.ts";
 import { turnFiles } from "../src/core/turns.ts";
 import { kit } from "../src/driver/kit.ts";
 import { driver as echo } from "./support/echo-driver.ts";
@@ -63,6 +66,67 @@ test("two conversation children get distinct logs, removed once copied into the 
   expect(raw).toContain("rpc log two");
   rmSync(base, { recursive: true, force: true });
   expect(existsSync(base)).toBe(false);
+});
+
+test("once killChildren returns, no child of the runner still has a log to remove", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "omo-harness-logs-")));
+  mkdirSync(turnFiles(base, T1).dir, { recursive: true });
+  const lifetime = lifetimeIn(base);
+  const child = spawnFor(lifetime, step("spent", base), T1);
+
+  // The child has exited on its own, as a relay step does, before the runner ends its children;
+  // what the runner does to the folder after this is done before it lets go of the lock.
+  await child.exited;
+  await killChildren(lifetime);
+
+  expect(readdirSync(join(base, "rpc"))).toEqual([]);
+  expect(lifetime.children.size).toBe(0);
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("a child whose line could not be copied stays the runner's until teardown kills it", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "omo-harness-logs-")));
+  // The turn's raw record is a folder, so copying the child's line into it fails.
+  mkdirSync(turnFiles(base, T1).raw, { recursive: true });
+  let copying = (): void => undefined;
+  const copied = new Promise<void>((resolve) => {
+    copying = resolve;
+  });
+  const lifetime: Lifetime = {
+    ...lifetimeIn(base),
+    get turn() {
+      copying();
+      return T1;
+    },
+  };
+  const blocked: SpawnCommand = {
+    ...step("unspent", base),
+    argv: [bunBinary(), "-e", 'console.log("unspent"); await Bun.stdin.text()'],
+    stdin: { kind: "pipe" },
+  };
+  const child = spawnFor(lifetime, blocked, T1);
+  try {
+    await copied;
+    // Whatever the failed copy settles on its own is settled before the next macrotask.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(lifetime.children.has(child)).toBe(true);
+    const teardown = await killChildren(lifetime).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(hasCode(teardown, "EISDIR")).toBe(true);
+    expect(isAlive(child.pid)).toBe(false);
+    // Output that never reached the turn is not spent, so its log stays.
+    expect(readdirSync(join(base, "rpc")).filter((name) => name.endsWith(".ndjson"))).toHaveLength(
+      1,
+    );
+  } finally {
+    signalGroup(child.pid, "SIGKILL");
+    await child.exited;
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test("a conversation child's stderr log stays when the child wrote to it", async () => {

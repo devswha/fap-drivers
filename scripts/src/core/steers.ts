@@ -7,6 +7,7 @@ import { isTurnId, TurnId } from "./ids.ts";
 import { assertNever } from "./result.ts";
 import { reserveSlot, takeSteer, turnFiles } from "./slots.ts";
 import { storedJson } from "./publication.ts";
+import { ringBell } from "./inbox-bell.ts";
 
 export type SteerRequest = {
   readonly id: string;
@@ -68,6 +69,7 @@ export const publishSteer = async (
     await rm(draft, { force: true });
     throw error;
   }
+  await ringBell(threadDir);
   return { slot, request, state: "pending" };
 };
 

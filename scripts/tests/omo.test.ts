@@ -1,3 +1,5 @@
+import { makeReach } from "./support/reach.ts";
+import { connect } from "../sdk.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -172,6 +174,8 @@ test("an offline device is refused before any thread or turn exists", async () =
 });
 
 test("a device name resolves to its one id; an ambiguous or unknown name is refused", async () => {
+  const roster = makeReach(rig, "hc");
+  client = connect({ env: roster.env, home: rig.base, bins: { omo: FAKE_OMO } });
   const { thread } = ok(await client.device("host").thread_create({ harness: "omo" })).thread;
 
   const ambiguous = await client.device("build-box").thread_create({ harness: "omo" });
@@ -182,7 +186,7 @@ test("a device name resolves to its one id; an ambiguous or unknown name is refu
   expect(ambiguous).toMatchObject({
     kind: "error",
     error: {
-      code: "device_unavailable",
+      code: "ambiguous_target",
       details: { candidates: [DEVICE, "00000000000040008000000000000004"] },
     },
   });
@@ -197,7 +201,7 @@ test("a relay device is named as the relay names it, spaces included", async () 
 
   const stored: unknown = JSON.parse(readFileSync(join(threadDir(thread), "thread.json"), "utf8"));
   expect(stored).toMatchObject({ device: SELF });
-  expect(process).toMatchObject({ kind: "error", error: { code: "invalid_arguments" } });
+  expect(process).toMatchObject({ kind: "ok", thread: { harness: "echo", cwd: rig.base } });
 });
 
 test("a thread created on this machine runs on the relay's own device, in the caller's folder", async () => {

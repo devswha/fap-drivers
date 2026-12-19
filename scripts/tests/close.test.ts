@@ -5,10 +5,10 @@ import type { Harness } from "../sdk.ts";
 import { contextFile } from "../src/core/context.ts";
 import { CorruptStateError, now, waitForFile, writeJson } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
-import { lockPath, processStart } from "../src/core/lock.ts";
+import { lockPath } from "../src/core/lock.ts";
 import { claimTurn, readResult } from "../src/core/turns.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
-import { armPsGate, hidePs } from "./support/ps-gate.ts";
+import { armPsGate, hidePs, startByPs } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 let rig: Rig;
@@ -60,7 +60,7 @@ test("a close resumed after another close finished reports the thread closed and
   const thread = basename(dir);
   const closedAt = (): unknown =>
     JSON.parse(readFileSync(join(dir, "thread.json"), "utf8")).closed_at;
-  const lock = { at: now(), pid: process.pid, started_at: await processStart(process.pid) };
+  const lock = { at: now(), pid: process.pid, started_at: await startByPs(rig.base, process.pid) };
   await writeJson(lockPath(dir, 1), lock);
   const gate = armPsGate(rig.base, process.pid);
   try {

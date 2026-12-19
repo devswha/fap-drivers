@@ -65,6 +65,10 @@ test("a device create that stored its thread and turn before its runner failed k
     },
   });
 
+  if (made.kind === "error") {
+    expect(made.error.next_action).toContain(thread ?? "missing");
+    expect(made.error.next_action).not.toContain("repeat thread_create");
+  }
   rmSync(blocked);
   const again = ok(await client.device("far-box").thread_create(asked));
   const read = ok(await client.thread_read({ thread: `far-box/${thread}`, wait_ms: WAIT_MS }));

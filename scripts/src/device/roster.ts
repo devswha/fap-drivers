@@ -1,7 +1,9 @@
 import type { Settings } from "../core/env.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
-import { hostId } from "../core/origin.ts";
+import { deviceKey, LABEL_HOST } from "../core/origin.ts";
 import { Refusal } from "../core/result.ts";
+export { deviceKey } from "../core/origin.ts";
+import { plainOf } from "./machine-drafts.ts";
 import { capture, LOCAL, transportOf, type Transport } from "./reach.ts";
 
 /** A machine the account relay knows: an `omo` thread can run there with nothing installed. */
@@ -31,7 +33,6 @@ export type Devices = {
 
 export type Relay = { readonly rows: readonly (RelayDevice & { readonly self: boolean })[] };
 
-// The account relay is reached through the omo CLI: the caller's `bins.omo`, else `omo` on PATH.
 const RELAY_CLI = "omo";
 
 const parseJson = (text: string): unknown => {
@@ -43,10 +44,16 @@ const parseJson = (text: string): unknown => {
   }
 };
 
+/** A machine of the reach's roster: the name the reach takes, and the host it runs on. */
+export type RosterRow = { readonly name: string; readonly state: string; readonly host?: string };
+
 // herdr-core keeps a roster, so its machines can be listed. With ssh any host you can log in to
 // is a device, and only this machine is known in advance.
-const reachRoster = async (settings: Settings, transport: Transport, signal?: AbortSignal) => {
-  if (transport === "ssh") return [];
+export const reachRoster = async (
+  settings: Settings,
+  signal?: AbortSignal,
+): Promise<RosterRow[] | string> => {
+  if (transportOf(settings) === "ssh") return [];
   const output = await capture(settings, ["hc", "machine", "ls", "--json"], undefined, signal);
   const parsed = output.exit_code === 0 ? parseJson(output.stdout) : undefined;
   if (!isRecord(parsed) || !Array.isArray(parsed["machines"])) {
@@ -54,9 +61,11 @@ const reachRoster = async (settings: Settings, transport: Transport, signal?: Ab
   }
   const rows: unknown[] = parsed["machines"];
   return rows.flatMap((row) => {
-    const name = isRecord(row) ? asText(row["name"]) : undefined;
-    const state = isRecord(row) ? asText(row["state"]) : undefined;
-    return name === undefined ? [] : [{ name, state: state ?? "unknown" }];
+    if (!isRecord(row)) return [];
+    const name = asText(row["name"]);
+    const host = asText(row["host"]);
+    const state = asText(row["state"]) ?? "unknown";
+    return name === undefined ? [] : [{ name, state, ...(host === undefined ? {} : { host }) }];
   });
 };
 
@@ -97,17 +106,6 @@ const askRelay = async (
   return `omo ${args.slice(0, 2).join(" ")} answered: ${said}`;
 };
 
-/** The relay's devices, or why they could not be read. */
-export const relayRoster = async (
-  settings: Settings,
-  signal?: AbortSignal,
-): Promise<Relay | string> => {
-  const answer = await askRelay(settings, ["remote", "devices", "--json"], signal);
-  if (typeof answer === "string") return answer;
-  if (!Array.isArray(answer.json)) return `omo remote devices answered: not a list of devices`;
-  return { rows: answer.json.flatMap(relayRow) };
-};
-
 const EVERY_STATE = "running,idle,inactive,archived";
 
 /** Every omo thread of the account in every workspace and state, or why the relay did not say. */
@@ -124,11 +122,20 @@ export const relayThreads = async (
   return threads.filter(isRecord);
 };
 
-// A relay label such as `omo CLI on <host>.local` names the host it runs on.
-const LABEL_HOST = / on (\S+)$/;
-
-/** The machine id a device name stands for: the host a relay label names, else the name itself. */
-export const deviceKey = (name: string): string => hostId(LABEL_HOST.exec(name)?.[1] ?? name);
+/**
+ * The relay's devices, or why they could not be read. The omo CLI reads them: the omo SDK's
+ * `devices.list` has no presence (`online`) and no `self` flag yet, which placement and the fleet
+ * need (code-yeongyu/oh-my-openagent#14943).
+ */
+export const relayRoster = async (
+  settings: Settings,
+  signal?: AbortSignal,
+): Promise<Relay | string> => {
+  const answer = await askRelay(settings, ["remote", "devices", "--json"], signal);
+  if (typeof answer === "string") return answer;
+  if (!Array.isArray(answer.json)) return `omo remote devices answered: not a list of devices`;
+  return { rows: answer.json.flatMap(relayRow) };
+};
 
 /** True when the relay lists `device` (an id or a name; `local` is this machine's row) online. */
 export const onlineOnRelay = (relay: Relay, device: string): boolean =>
@@ -152,26 +159,46 @@ const strip = ({ id, name, online, platform }: RelayDevice): RelayDevice => ({
 export const listDevices = async (settings: Settings, signal?: AbortSignal): Promise<Devices> => {
   const transport = transportOf(settings);
   const [roster, relay] = await Promise.all([
-    reachRoster(settings, transport, signal),
+    reachRoster(settings, signal),
     relayRoster(settings, signal),
   ]);
+  return devicesFrom(transport, roster, relay);
+};
+
+export const devicesFrom = (
+  transport: Transport,
+  roster: readonly RosterRow[] | string,
+  relay: Relay | string,
+): Devices => {
   const reached = typeof roster === "string" ? [] : roster;
   const rows = typeof relay === "string" ? [] : relay.rows;
   const others = rows.filter((row) => !row.self);
-  const of = (key: string) => others.filter((row) => deviceKey(row.name) === key).map(strip);
+  // A label is its host's; a plain relay name is only itself, as written (machine-drafts.ts).
+  const keyOf = (name: string): string => (LABEL_HOST.test(name) ? deviceKey(name) : plainOf(name));
+  const of = (key: string) => others.filter((row) => keyOf(row.name) === key).map(strip);
   const here: Device = {
     name: LOCAL,
     state: "connected",
     local: true,
     relay: rows.filter((row) => row.self).map(strip),
   };
-  const known = new Set(reached.map((machine) => deviceKey(machine.name)));
-  const relayOnly = [...new Set(others.map((row) => deviceKey(row.name)))].filter(
+  const known = new Set(
+    reached.flatMap((machine) => [plainOf(machine.name), plainOf(machine.host ?? machine.name)]),
+  );
+  const relayOnly = [...new Set(others.map((row) => keyOf(row.name)))].filter(
     (key) => !known.has(key),
   );
   const devices: Device[] = [
     here,
-    ...reached.map((machine) => ({ ...machine, local: false, relay: of(deviceKey(machine.name)) })),
+    ...reached.map((machine) => ({
+      ...machine,
+      local: false,
+      relay: others
+        .filter((row) =>
+          [plainOf(machine.name), plainOf(machine.host ?? machine.name)].includes(keyOf(row.name)),
+        )
+        .map(strip),
+    })),
     ...relayOnly.map((key) => {
       const relayed = of(key);
       // A plain host name reads better than a label for the same machine.

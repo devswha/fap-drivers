@@ -1,0 +1,277 @@
+{
+  "create/valid": {
+    "harness": "echo",
+    "skills": ["example"]
+  },
+  "create/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": [
+        "harness",
+        "prompt",
+        "name",
+        "alias",
+        "cwd",
+        "model",
+        "idempotency_key",
+        "fork_from",
+        "surface",
+        "reasoning",
+        "permission_preset",
+        "skills",
+        "add_dirs",
+        "extra_args",
+        "handover",
+        "memory",
+        "parent",
+        "origin",
+        "json_schema"
+      ]
+    }
+  },
+  "create/null": {
+    "harness": "echo"
+  },
+  "create/wrong": {
+    "code": "invalid_arguments",
+    "message": "skills must be a list of strings."
+  },
+  "list/valid": {
+    "all_scope": true,
+    "state": ["idle"]
+  },
+  "list/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["all_scope", "state"]
+    }
+  },
+  "list/null": {
+    "all_scope": true
+  },
+  "list/wrong": {
+    "code": "invalid_arguments",
+    "message": "state must be a list of strings."
+  },
+  "read/valid": {
+    "thread": "sample",
+    "wait_ms": 0
+  },
+  "read/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "cursor", "max_bytes", "wait_ms"]
+    }
+  },
+  "read/null": {
+    "thread": "sample"
+  },
+  "read/wrong": {
+    "code": "invalid_arguments",
+    "message": "wait_ms must be a number."
+  },
+  "send/valid": {
+    "thread": "sample",
+    "message": "hello"
+  },
+  "send/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": [
+        "thread",
+        "all_scope",
+        "message",
+        "delivery",
+        "expected_turn_id",
+        "summary",
+        "idempotency_key"
+      ]
+    }
+  },
+  "send/null": {
+    "code": "invalid_arguments",
+    "message": "message must be a string."
+  },
+  "send/wrong": {
+    "code": "invalid_arguments",
+    "message": "message must be a string."
+  },
+  "interrupt/valid": {
+    "thread": "sample",
+    "turn_id": "t0001"
+  },
+  "interrupt/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "turn_id"]
+    }
+  },
+  "interrupt/null": {
+    "thread": "sample"
+  },
+  "interrupt/wrong": {
+    "code": "invalid_arguments",
+    "message": "turn_id must be a string."
+  },
+  "close/valid": {
+    "thread": "sample",
+    "force": false
+  },
+  "close/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "force", "graceful", "wait_ms"]
+    }
+  },
+  "close/null": {
+    "thread": "sample"
+  },
+  "close/wrong": {
+    "code": "invalid_arguments",
+    "message": "force must be true or false."
+  },
+  "rename/valid": {
+    "thread": "sample",
+    "alias": "alias"
+  },
+  "rename/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "idempotency_key", "name", "alias"]
+    }
+  },
+  "rename/null": {
+    "thread": "sample"
+  },
+  "rename/wrong": {
+    "code": "invalid_arguments",
+    "message": "alias must be a string."
+  },
+  "set_model/valid": {
+    "thread": "sample",
+    "model": "m2"
+  },
+  "set_model/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "idempotency_key", "model", "provider"]
+    }
+  },
+  "set_model/null": {
+    "code": "invalid_arguments",
+    "message": "model must be a string."
+  },
+  "set_model/wrong": {
+    "code": "invalid_arguments",
+    "message": "model must be a string."
+  },
+  "set_reasoning/valid": {
+    "thread": "sample",
+    "level": "high"
+  },
+  "set_reasoning/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "idempotency_key", "level", "scope"]
+    }
+  },
+  "set_reasoning/null": {
+    "code": "invalid_arguments",
+    "message": "level must be one of off, minimal, low, medium, high, xhigh, max."
+  },
+  "set_reasoning/wrong": {
+    "code": "invalid_arguments",
+    "message": "level must be a string."
+  },
+  "models/valid": {
+    "harness": "listed",
+    "refresh": true
+  },
+  "models/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["harness", "refresh"]
+    }
+  },
+  "models/null": {
+    "harness": "listed"
+  },
+  "models/wrong": {
+    "code": "invalid_arguments",
+    "message": "refresh must be true or false."
+  },
+  "fleet_local/valid": {
+    "include_archived": false
+  },
+  "fleet_local/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["include_archived"]
+    }
+  },
+  "fleet_local/null": {},
+  "fleet_local/wrong": {
+    "code": "invalid_arguments",
+    "message": "include_archived must be true or false."
+  },
+  "fleet/valid": {
+    "machines": ["local"],
+    "timeout_ms": 0
+  },
+  "fleet/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["machines", "include_archived", "timeout_ms"]
+    }
+  },
+  "fleet/null": {
+    "timeout_ms": 0
+  },
+  "fleet/wrong": {
+    "code": "invalid_arguments",
+    "message": "machines must be a list of strings."
+  },
+  "events/valid": {
+    "thread": "sample",
+    "until_idle": true
+  },
+  "events/unknown": {
+    "code": "invalid_arguments",
+    "message": "Unknown parameter: surprise.",
+    "details": {
+      "unknown": ["surprise"],
+      "accepted": ["thread", "all_scope", "until_idle", "replay", "from_turn", "from_seq"]
+    }
+  },
+  "events/null": {
+    "thread": "sample"
+  },
+  "events/wrong": {
+    "code": "invalid_arguments",
+    "message": "until_idle must be true or false."
+  }
+}

@@ -1,8 +1,8 @@
 import { keptBy } from "../core/create-key.ts";
-import { createParams } from "../core/create-params.ts";
-import { resolveSettings } from "../core/env.ts";
+import { resolveSettings, type Settings } from "../core/env.ts";
 import { isRecord, type Json } from "../core/files.ts";
 import { receiptFrom, Refusal, settle, type Result } from "../core/result.ts";
+import { ops } from "../ops/index.ts";
 import { lookupReceipt } from "./receipt-lookup.ts";
 
 // What a call another machine forwarded here carries, and what it answers beyond the call's own.
@@ -29,10 +29,13 @@ export const forwardedCreate = async (
   if (answer.kind === "ok") return answer;
   const { code, message, ...extra } = answer.error;
   const refusal = new Refusal(code, message, extra);
-  const kept = await keptBy(resolveSettings(), createParams(json), refusal);
+  const kept = await keptBy(resolveSettings(), ops.thread_create.parse(json), refusal);
   return receiptFrom({ error: kept.body });
 };
 
 // A receipt another machine asks for, under the caller's own fact of whether it was given env.
-export const forwardedReceipt = (json: Json, env_given: boolean) =>
-  settle(() => lookupReceipt({ ...resolveSettings(), env_given }, json));
+export const forwardedReceipt = (
+  json: Json,
+  env_given: boolean,
+  received: NonNullable<Settings["received"]>,
+) => settle(() => lookupReceipt({ ...resolveSettings(), env_given, received }, json));

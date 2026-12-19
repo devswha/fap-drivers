@@ -10,9 +10,9 @@ import { TurnId } from "./ids.ts";
 import { ensureRunner } from "./launch.ts";
 import { cached, receiptFrom, Refusal } from "./result.ts";
 import { deliver } from "./send.ts";
-import { replayReceipt } from "./send-receipts.ts";
+import { replayReceipt } from "./receipts.ts";
 import { turnFiles } from "./slots.ts";
-import { loadRecords, threadPath } from "./store.ts";
+import { loadRecords, threadPath, type ThreadRecord } from "./store.ts";
 import { threadView } from "./views.ts";
 import { firstView } from "./view-codec.ts";
 import { isRecord } from "./files.ts";
@@ -70,15 +70,17 @@ export const originalCreate = async (
 };
 
 // A caller that died before the index entry left its key only in the thread record. A retry finds
-// that thread, finishes what the dead caller did not (its first turn with `message`, its runner),
-// writes the index entry and answers as for the first call.
-export const builtUnder = async (
+// that thread (findBuilt), finishes what the dead caller did not (its first turn with `message`,
+// its runner), writes the index entry and answers as for the first call (finishBuilt). The caller
+// holds the thread as a writer throughout (createThread).
+export const findBuilt = (settings: Settings, call: Call) => recordUnder(settings, call.key);
+
+export const finishBuilt = async (
   settings: Settings,
   call: Call,
   message: string | undefined,
-): Promise<Created | undefined> => {
-  const record = await recordUnder(settings, call.key);
-  if (record === undefined) return undefined;
+  record: ThreadRecord,
+): Promise<Created> => {
   if (record.idempotency_fingerprint !== fingerprint(call)) throw conflict(call);
   await checkHanded(settings, record, await threadDriver(record));
   const dir = threadPath(settings.stateDir, record.thread);

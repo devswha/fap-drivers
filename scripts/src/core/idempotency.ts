@@ -10,7 +10,8 @@ import {
   type Json,
 } from "./files.ts";
 import { ThreadId, TurnId } from "./ids.ts";
-import { isSameProcess, processStart } from "./lock.ts";
+import { identify, processStart } from "./lock.ts";
+import { freshReading } from "./process-identity.ts";
 import { Refusal } from "./result.ts";
 import { indexReceipt } from "./receipt-index.ts";
 import { listSlots, turnFiles } from "./slots.ts";
@@ -28,8 +29,29 @@ export const addressedCall = (
 
 const sha = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
-/** What a call's arguments hash to; a key reused with another fingerprint is a conflict. */
-export const fingerprint = (call: Call): string => sha(JSON.stringify(call.params));
+// Workspace visibility authorizes this invocation; it is not part of the mutation.
+// Keep the complete params on Call for dispatch and authorization (including receipt lookup).
+const requestFields = ({ op, params }: Call) => {
+  if (op === "thread_create" || !isRecord(params) || !("all_scope" in params)) return params;
+  const { all_scope: _scope, ...request } = params;
+  return request;
+};
+export const fingerprint = (call: Call): string => sha(JSON.stringify(requestFields(call)));
+
+/** Older indexed receipts and unindexed turns hashed the wire parser's thread, scope, then arguments. */
+export const matchesFingerprint = (call: Call, stored: unknown): boolean => {
+  if (stored === fingerprint(call)) return true;
+  if (
+    call.op === "thread_create" ||
+    !isRecord(call.params) ||
+    typeof call.params["thread"] !== "string"
+  )
+    return false;
+  const { thread, all_scope: _scope, ...args } = call.params;
+  return [false, true].some(
+    (all_scope) => sha(JSON.stringify({ thread, all_scope, ...args })) === stored,
+  );
+};
 
 export const conflict = (call: Call): Refusal =>
   new Refusal(
@@ -42,6 +64,8 @@ export const conflict = (call: Call): Refusal =>
 
 const slot = (stateDir: string, call: Call, dir = "idempotency"): string =>
   join(stateDir, dir, `${sha(`${call.op}\n${call.key}`)}.json`);
+/** The lease scope of a key: its operation holds it from its claim to its entry (operation.ts). */
+export const keyLease = (state: string, call: Call): string => slot(state, call);
 
 /** Mine: this caller makes the call. Made: an earlier call with the key made it already. */
 /** `forking`: an earlier caller started a fork under the key and its outcome is not known. */
@@ -72,7 +96,7 @@ const keyEntry = async (stateDir: string, call: Call) => {
 
 export const recordedKey = async (stateDir: string, call: Call): Promise<Made | undefined> => {
   const stored = await keyEntry(stateDir, call);
-  return stored?.["fingerprint"] === fingerprint(call) ? madeOf(stored) : undefined;
+  return stored && matchesFingerprint(call, stored["fingerprint"]) ? madeOf(stored) : undefined;
 };
 
 /**
@@ -106,7 +130,7 @@ export const claimKey = async (
           throw error;
         }
       }
-      if (stored["fingerprint"] !== print) throw conflict(call);
+      if (!matchesFingerprint(call, stored["fingerprint"])) throw conflict(call);
       const refusal = stored["refusal"];
       if (
         isRecord(refusal) &&
@@ -123,7 +147,8 @@ export const claimKey = async (
       if (recovered !== undefined) return { kind: "made", made: recovered, recovered: true };
       const holder = asNumber(stored["pending"]);
       const alive =
-        holder !== undefined && (await isSameProcess(holder, asText(stored["started_at"])));
+        holder !== undefined &&
+        (await freshReading(() => identify(holder, asText(stored["started_at"])))) !== "gone";
       // A fork whose maker died, or failed after asking for the copy, may have made it: this
       // caller takes the claim over still marked, so the create can look for what was published.
       if (stored["forking"] !== undefined && (!alive || stored["indeterminate"] !== undefined)) {
@@ -219,7 +244,7 @@ export const publishedUnder = async (
     // Promotion adds request.json but never changes which send owns the slot.
     const stored = (await readJson(files.steer)) ?? (await readJson(files.request));
     if (asText(stored?.["idempotency_key"]) !== call.key) continue;
-    if (stored?.["idempotency_fingerprint"] !== fingerprint(call)) {
+    if (!matchesFingerprint(call, stored?.["idempotency_fingerprint"])) {
       if (matchingOnly) continue;
       throw conflict(call);
     }

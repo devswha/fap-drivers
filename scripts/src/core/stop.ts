@@ -8,17 +8,23 @@ import { closeCache } from "./close-cache.ts";
 import { hookContext, requireSharedEnv, threadDriver } from "./drivers.ts";
 import { hookOutcome } from "./handed.ts";
 import { handedHost, type Settings } from "./env.ts";
-import { asText, now, readJson, waitForFile, writeJson } from "./files.ts";
+import { asText, now, readJson, writeJson } from "./files.ts";
 import type { ThreadId, TurnId } from "./ids.ts";
 import { claimLock, processStart, releaseLock, type RunnerLock } from "./lock.ts";
 import { finalizeReceipt, cachedRefusal, persistenceWarning, Refusal } from "./result.ts";
 import { readRecord, readSession, saveRecord, threadPath, type ThreadRecord } from "./store.ts";
 import { watchPaths } from "./tail.ts";
-import { locate } from "./target.ts";
+import { waitUntilQuiet } from "./turn-wait.ts";
+import { targeted, withOperation } from "./operation.ts";
 import { finishTurn, readResult, readTurns, turnFiles, type TurnStatus } from "./turns.ts";
 import { isOpen } from "./views.ts";
 
 const INTERRUPT_WAIT_MS = 20_000;
+
+const addressOf = (params: { readonly thread: string; readonly all_scope?: boolean }) => ({
+  address: params.thread,
+  ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
+});
 const CLOSE_WAIT_MS = 30_000;
 const GUARD_WAIT_MS = 30_000;
 
@@ -112,82 +118,66 @@ export const interruptThread = async (
   settings: Settings,
   params: InterruptParams,
 ): Promise<Interrupted> => {
-  const { record } = await locate(settings, params.thread, params.all_scope);
-  const dir = threadPath(settings.stateDir, record.thread);
-  const turns = await readTurns(dir);
-  // With no runner the hook runs here, in the caller's env, which a shared server must not get.
-  // Only a call that names no turn reaches it: a named turn is never stopped by stopping another.
-  let idle = false;
-  if (!turns.live && params.turn_id === undefined) {
-    await requireSharedEnv(settings, record);
-    idle = await callHook(settings, record, await threadDriver(record), "interrupt_idle");
-  }
-  const target = turns.states.find(
-    (state) =>
-      state.status === "running" &&
-      (params.turn_id === undefined || state.request.turn_id === params.turn_id),
-  );
-  if (target === undefined) return { thread: record.thread, interrupted: idle };
-  const turn_id = target.request.turn_id;
-  if (params.turn_id !== undefined && (await threadDriver(record)).interrupt_scope === "session") {
-    return { thread: record.thread, interrupted: false, turn_id, reason: "session_only" };
-  }
-  const { result, answer, warning } = await stopRunning(dir, turn_id);
-  const lost = answer !== undefined && answer["error"] !== undefined;
-  if (result === undefined && answer !== undefined && !lost) {
-    return { thread: record.thread, interrupted: false, turn_id, status: "running" };
-  }
-  // An interrupt whose answer was lost may have stopped the turn, whatever it ended as.
-  if (lost && result?.status !== "interrupted") {
+  return withOperation(settings, { thread: addressOf(params) }, async (located) => {
+    const { record } = targeted(located);
+    const dir = threadPath(settings.stateDir, record.thread);
+    const turns = await readTurns(dir);
+    // With no runner the hook runs here, in the caller's env, which a shared server must not get.
+    // Only a call that names no turn reaches it: a named turn is never stopped by stopping another.
+    let idle = false;
+    if (!turns.live && params.turn_id === undefined) {
+      await requireSharedEnv(settings, record);
+      idle = await callHook(settings, record, await threadDriver(record), "interrupt_idle");
+    }
+    const target = turns.states.find(
+      (state) =>
+        state.status === "running" &&
+        (params.turn_id === undefined || state.request.turn_id === params.turn_id),
+    );
+    if (target === undefined) return { thread: record.thread, interrupted: idle };
+    const turn_id = target.request.turn_id;
+    if (
+      params.turn_id !== undefined &&
+      (await threadDriver(record)).interrupt_scope === "session"
+    ) {
+      return { thread: record.thread, interrupted: false, turn_id, reason: "session_only" };
+    }
+    const { result, answer, warning } = await stopRunning(dir, turn_id);
+    const lost = answer !== undefined && answer["error"] !== undefined;
+    if (result === undefined && answer !== undefined && !lost) {
+      return { thread: record.thread, interrupted: false, turn_id, status: "running" };
+    }
+    // An interrupt whose answer was lost may have stopped the turn, whatever it ended as.
+    if (lost && result?.status !== "interrupted") {
+      throw deliveryUnknown(
+        new Refusal(
+          "device_unavailable",
+          asText(answer["error"]) ?? "The interrupt was not answered.",
+          {
+            details: { thread: record.thread, turn_id },
+          },
+        ),
+      );
+    }
+    if (result?.status === "interrupted" || result?.status === "success") {
+      return {
+        thread: record.thread,
+        interrupted: result.status === "interrupted",
+        turn_id,
+        status: result.status,
+        ...(warning && { warning }),
+      };
+    }
     throw deliveryUnknown(
       new Refusal(
         "device_unavailable",
-        asText(answer["error"]) ?? "The interrupt was not answered.",
+        result?.error ?? asText(answer?.["error"]) ?? "The turn did not confirm the interrupt.",
         {
           details: { thread: record.thread, turn_id },
         },
       ),
     );
-  }
-  if (result?.status === "interrupted" || result?.status === "success") {
-    return {
-      thread: record.thread,
-      interrupted: result.status === "interrupted",
-      turn_id,
-      status: result.status,
-      ...(warning && { warning }),
-    };
-  }
-  throw deliveryUnknown(
-    new Refusal(
-      "device_unavailable",
-      result?.error ?? asText(answer?.["error"]) ?? "The turn did not confirm the interrupt.",
-      {
-        details: { thread: record.thread, turn_id },
-      },
-    ),
-  );
-};
-
-const waitUntilQuiet = async (threadDir: string, ms: number): Promise<boolean> => {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const turns = await readTurns(threadDir);
-    const last = turns.states.findLast(isOpen);
-    if (last === undefined || !turns.live) return true;
-    const left = deadline - Date.now();
-    if (left <= 0) return false;
-    await waitForFile(turnFiles(threadDir, last.request.turn_id).result, left);
-  }
-};
-
-export const waitForTurns = async (
-  threadDir: string,
-  ms: number,
-): Promise<{ waited_ms: number; ended: boolean }> => {
-  const started = Date.now();
-  const ended = await waitUntilQuiet(threadDir, ms);
-  return { waited_ms: Date.now() - started, ended };
+  });
 };
 
 // Two closes of one thread never change its record or clean up at the same time. The guard is a
@@ -266,27 +256,30 @@ const closeGuarded = async (settings: Settings, found: ThreadRecord): Promise<Cl
 // `turn_running`. This closer's own start time may be unreadable too; its guard then holds
 // while its pid lives.
 export const closeThread = async (settings: Settings, params: CloseParams): Promise<Closed> => {
-  const { record } = await locate(settings, params.thread, params.all_scope);
-  const thread = record.thread;
-  if (record.closed_at !== undefined) return { thread, closed: true, reason: "already_closed" };
-  const dir = threadPath(settings.stateDir, thread);
-  if (params.graceful === true) await waitUntilQuiet(dir, params.wait_ms ?? CLOSE_WAIT_MS);
-  const turns = await readTurns(dir);
-  if (turns.live && turns.states.some(isOpen) && params.force !== true) {
-    return { thread, closed: false, reason: "turn_running" };
-  }
-  const guardDir = join(dir, "closing");
-  await mkdir(guardDir, { recursive: true });
-  const started_at = await processStart(process.pid);
-  const mine: RunnerLock = {
-    at: now(),
-    pid: process.pid,
-    ...(started_at === undefined ? {} : { started_at }),
-  };
-  const generation = await takeGuard(guardDir, mine);
-  if (generation === undefined) return { thread, closed: false, reason: "turn_running" };
-  return finalizeReceipt(
-    () => closeGuarded(settings, record),
-    () => releaseLock(guardDir, generation, mine),
-  );
+  return withOperation(settings, { thread: addressOf(params) }, async (located) => {
+    const { record } = targeted(located);
+    const thread = record.thread;
+    if (record.closed_at !== undefined) return { thread, closed: true, reason: "already_closed" };
+    const dir = threadPath(settings.stateDir, thread);
+    if (params.graceful === true)
+      await waitUntilQuiet(settings, dir, params.wait_ms ?? CLOSE_WAIT_MS);
+    const turns = await readTurns(dir);
+    if (turns.live && turns.states.some(isOpen) && params.force !== true) {
+      return { thread, closed: false, reason: "turn_running" };
+    }
+    const guardDir = join(dir, "closing");
+    await mkdir(guardDir, { recursive: true });
+    const started_at = await processStart(process.pid);
+    const mine: RunnerLock = {
+      at: now(),
+      pid: process.pid,
+      ...(started_at === undefined ? {} : { started_at }),
+    };
+    const generation = await takeGuard(guardDir, mine);
+    if (generation === undefined) return { thread, closed: false, reason: "turn_running" };
+    return finalizeReceipt(
+      () => closeGuarded(settings, record),
+      () => releaseLock(guardDir, generation, mine),
+    );
+  });
 };

@@ -1,0 +1,57 @@
+import { hostId } from "../core/host-id.ts";
+import { skillHead } from "../device/fleet.ts";
+import { op_list } from "./index.ts";
+import type { Hello } from "../link/link.ts";
+import { define } from "./define.ts";
+import { inputs } from "./fields.ts";
+
+export function catalogOps() {
+  const catalog = {
+    access: "read",
+    retry: "read",
+    mutation: null,
+    carries: "both",
+    internal: false,
+  } as const;
+
+  const harnesses = define(
+    {
+      ...catalog,
+      name: "harnesses",
+      description: "List harnesses and available surfaces.",
+      input: inputs.harnesses,
+    },
+    async ({ settings, name, runtime }, params) =>
+      runtime.listHarnesses(settings, await runtime.resolveMachine(settings, name), params),
+  );
+  const models = define(
+    { ...catalog, name: "models", description: "List a harness's models.", input: inputs.models },
+    async ({ settings, name, runtime }, params) =>
+      runtime.listModelsOn(
+        settings,
+        runtime.reachOf(await runtime.resolveMachine(settings, name)),
+        params,
+      ),
+  );
+  const hello = define(
+    {
+      ...catalog,
+      name: "hello",
+      description: "Report the link version and supported operations.",
+      carries: "neither",
+      input: inputs.hello,
+    },
+    async ({ settings }): Promise<Hello> => {
+      const [skill_head, host_id] = await Promise.all([skillHead(settings), hostId(settings)]);
+      return {
+        link: 1,
+        ops: op_list().map((op) => op.name),
+        access: "full",
+        preset_ceiling: "full-access",
+        host_id,
+        ...(skill_head === undefined ? {} : { skill_head }),
+      };
+    },
+  );
+  return { harnesses, models, hello };
+}

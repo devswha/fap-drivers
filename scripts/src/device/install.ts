@@ -1,6 +1,7 @@
 import type { Settings } from "../core/env.ts";
 import { Refusal } from "../core/result.ts";
-import { checkDevice } from "../core/target.ts";
+import { checkReachName } from "../core/target.ts";
+import { dropVolatile } from "../link/record.ts";
 import { SDK_PACKAGE, SDK_PIN } from "../drivers/claude-sdk/load.ts";
 import { LOCAL, runScript } from "./reach.ts";
 
@@ -77,7 +78,7 @@ export const installSkill = async (
   device: string,
   params: InstallParams,
 ): Promise<Installed> => {
-  if (device !== LOCAL) checkDevice(device);
+  if (device !== LOCAL) checkReachName(device);
   try {
     const output = await runScript(settings, {
       device,
@@ -87,6 +88,9 @@ export const installSkill = async (
     });
     const head = field(output.stdout, "head");
     const ok = output.exit_code === 0 && head !== undefined;
+    // The skill there answers new ops now, so what was learned about the old one is dropped; the
+    // host id stays, because an install never changes the machine behind the name.
+    if (ok) await dropVolatile(settings, device);
     const tail = `${output.stdout}${output.stderr}`.trim().slice(-400);
     const detail =
       output.exit_code === NO_ACCESS ? "no GitHub access" : `exit ${output.exit_code}: ${tail}`;

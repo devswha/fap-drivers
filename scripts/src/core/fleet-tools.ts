@@ -1,9 +1,10 @@
 import { isToolsPointer, loadPointers, type ToolsPointer } from "../device/pointers.ts";
+import { printedName, readSources, type Sources } from "../device/machines.ts";
 import { LOCAL } from "../device/reach.ts";
 import { toolsStates, type ToolsState } from "../device/tools-list.ts";
 import type { Settings } from "./env.ts";
 import { since, type FleetNode } from "./fleet.ts";
-import { nodeId, type Origin } from "./origin.ts";
+import { deviceKey, nodeId, type Origin } from "./origin.ts";
 
 // A thread kept by the caller's thread tools has no record here, only its pointer. Its row says
 // what the pointer and a listing know (the tools' when the client has them, else the account
@@ -28,8 +29,16 @@ const toolsNode = (
   here: string,
   now: number,
   states: ReadonlyMap<string, ToolsState> | undefined,
+  sources: Sources | undefined,
 ): FleetNode => {
-  const machine = pointer.device === LOCAL ? here : pointer.device;
+  // The node id names the machine so that it resolves back to that machine alone (machines.ts).
+  const machine =
+    pointer.receiver ??
+    (pointer.device === LOCAL
+      ? here
+      : sources === undefined
+        ? deviceKey(pointer.device)
+        : printedName(sources, pointer.device));
   const thread = pointer.thread ?? pointer.id;
   const id = nodeId(machine, thread);
   const created_at = pointer.created_at ?? createdOf(pointer.id);
@@ -76,8 +85,13 @@ export const toolsNodes = async (
   settings: Settings,
   here: string,
   now: number,
+  signal?: AbortSignal,
 ): Promise<FleetNode[]> => {
   const pointers = (await loadPointers(settings.stateDir)).filter(isToolsPointer);
-  const states = await toolsStates(settings, pointers);
-  return pointers.map((pointer) => toolsNode(pointer, here, now, states));
+  const states = await toolsStates(settings, pointers, signal);
+  const remote = pointers.some(
+    (pointer) => pointer.receiver === undefined && pointer.device !== LOCAL,
+  );
+  const sources = remote ? await readSources(settings, signal) : undefined;
+  return pointers.map((pointer) => toolsNode(pointer, here, now, states, sources));
 };

@@ -1,3 +1,4 @@
+import type { CreateMachine } from "../device/create-machine.ts";
 import type { ThreadTools } from "../device/tools-port.ts";
 import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -32,6 +33,10 @@ export type ConnectOptions = {
 };
 
 export type Settings = {
+  readonly createPlace?: CreateMachine;
+  readonly received?: "bare" | "exact";
+  /** A locally kept record selected on a named machine, separate from the submitted key arguments. */
+  readonly selected?: { readonly asked: string; readonly id: string };
   readonly stateDir: string;
   readonly workspace: string;
   readonly skillRoots: readonly string[];

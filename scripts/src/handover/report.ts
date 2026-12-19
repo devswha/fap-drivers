@@ -11,6 +11,7 @@ export const REPORT_SCHEMA = {
         type: "object",
         properties: { command: { type: "string" }, exit_code: { type: "integer" } },
         required: ["command", "exit_code"],
+        additionalProperties: false,
       },
     },
     screenshots: { type: "array", items: { type: "string" } },
@@ -18,6 +19,7 @@ export const REPORT_SCHEMA = {
     unverified: { type: "array", items: { type: "string" } },
   },
   required: ["summary", "files_changed", "commands", "screenshots", "deviations", "unverified"],
+  additionalProperties: false,
 } as const;
 
 export type Report = {

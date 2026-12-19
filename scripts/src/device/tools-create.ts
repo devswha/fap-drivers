@@ -1,3 +1,7 @@
+import { createdId, toolsOwner } from "./tools-owner.ts";
+import { withCreateDispatch } from "./pointer-claims.ts";
+import { deviceLease } from "./caller-writers.ts";
+import { withOperation } from "../core/operation.ts";
 import { resolve } from "node:path";
 import type { CreateInput } from "../core/create-params.ts";
 import type { Settings } from "../core/env.ts";
@@ -6,7 +10,7 @@ import { recordAlias } from "../core/lineage.ts";
 import { callerOrigin, machineId, nodeId, rooted } from "../core/origin.ts";
 import { cached, recoveryAction, Refusal } from "../core/result.ts";
 import { checkMessage } from "../core/send.ts";
-import { createFingerprint, createAnswer, ownPointer } from "./create-pointer.ts";
+import { createFingerprint, createAnswer, ownPointer, type Draft } from "./create-pointer.ts";
 import { refreshPointer } from "./pointers.ts";
 import { outcomeOf } from "./omo-outcome.ts";
 import { refusalFromTool } from "./tools-answer.ts";
@@ -82,6 +86,18 @@ export const createWithTools = async (
   input: CreateInput,
   device?: string,
 ): Promise<ToolsCreated> => {
+  // One operation (operation.ts) over the caller's side, its draft pointer and any pointer the
+  // key's create made: held from before the pointer is saved to the create's last write.
+  return withOperation(settings, { caller: true }, () =>
+    createOwned(settings, tools, input, device),
+  );
+};
+const createOwned = async (
+  settings: Settings,
+  tools: ThreadTools,
+  input: CreateInput,
+  device?: string,
+): Promise<ToolsCreated> => {
   if (input.fork_from !== undefined) {
     throw new Refusal("unsupported", "The omo harness does not support fork.", {
       next_action: "Create a fresh thread and hand it the context in the prompt.",
@@ -92,116 +108,132 @@ export const createWithTools = async (
   checkNamed(input, prompt);
   const targetDevice = device ?? LOCAL;
   const key = input.idempotency_key ?? Bun.randomUUIDv7();
-  const owner = await ownPointer(
-    settings,
-    {
-      id: Bun.randomUUIDv7(),
-      kind: "omo-threads",
-      device: targetDevice,
-      harness: "omo",
-      name: input.name ?? `omo-${key.slice(-8)}`,
-      idempotency_key: key,
-      state: "pending",
-      last_seen: null,
-      origin: input.origin ?? (await callerOrigin(settings, { via: "tools" })),
-      created_at: now(),
-      fingerprint: createFingerprint(input, {
-        kind: "omo-threads",
-        harness: "omo",
-        device: targetDevice,
-      }),
-      ...(input.alias === undefined ? {} : { alias: input.alias }),
-    },
-    input,
-  );
-  const { pointer } = owner;
-  const cwd =
-    input.cwd === undefined
-      ? undefined
-      : device === undefined
-        ? resolve(settings.workspace, input.cwd)
-        : input.cwd;
-  const args: Readonly<Record<string, unknown>> = {
-    ...(device === undefined ? {} : { device }),
-    ...(input.name === undefined ? {} : { name: input.name }),
-    ...(input.alias === undefined ? {} : { alias: input.alias }),
-    ...(cwd === undefined ? {} : { cwd }),
-    ...(input.model === undefined ? {} : { model: input.model }),
-    ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
-    ...(input.permission_preset === undefined
-      ? {}
-      : { permission_preset: input.permission_preset }),
-    ...(input.skills === undefined ? {} : { skills: input.skills }),
-    ...(prompt === undefined ? {} : { prompt }),
-    idempotency_key: key,
-  };
-  const answer = await createAnswer(settings, owner, false, async () => {
-    const result = await invokeTool(tools, "thread_create", args).catch((error: unknown) => {
-      if (error instanceof Refusal) {
-        const opened = openedBy(error);
-        if (opened) return opened;
-      }
-      throw error;
-    });
-    if (threadIdOf(result) === undefined)
-      throw new Refusal("device_unavailable", "tools.thread_create named no thread it opened.");
-    return result;
-  });
-  const threadId = threadIdOf(answer);
-  if (threadId === undefined)
-    throw new Refusal("device_unavailable", "The stored create receipt has no thread.");
-  const view = toolViewOf(answer, {
-    thread: threadId,
-    name: input.name ?? `omo-${key.slice(-8)}`,
+  // The create owns its pointer (caller-writers.ts) from before the pointer is saved to its last
+  // write: no reader sees the thread idle while its pointer or alias is unwritten.
+  const draft: Draft = {
+    id: Bun.randomUUIDv7(),
+    kind: "omo-threads",
     device: targetDevice,
+    harness: "omo",
+    name: input.name ?? `omo-${key.slice(-8)}`,
+    idempotency_key: key,
+    state: "pending",
+    last_seen: null,
+    origin: input.origin ?? (await callerOrigin(settings, { via: "tools" })),
+    created_at: now(),
+    fingerprint: createFingerprint(input, {
+      kind: "omo-threads",
+      harness: "omo",
+      device: targetDevice,
+    }),
     ...(input.alias === undefined ? {} : { alias: input.alias }),
-  });
-  const machine = targetDevice === LOCAL ? machineId(settings.env) : targetDevice;
-  const node = nodeId(machine, threadId);
-  const model = view.model ?? input.model;
-  const where = view.cwd ?? cwd;
-  const origin = pointer.origin === undefined ? undefined : rooted(pointer.origin, node);
-  // The thread's id is its omo session id: a child created inside that session names it.
-  const persist = async () => {
-    if (origin !== undefined) await recordAlias(settings.stateDir, threadId, { node, origin });
-    // Onto the record as it is now: a close that removed it while this create ran keeps it removed.
-    await refreshPointer(
-      settings.stateDir,
-      pointer,
-      {
-        ...(origin === undefined ? {} : { origin }),
-        ...(model === undefined ? {} : { model }),
-        ...(where === undefined ? {} : { cwd: where }),
-        thread: threadId,
-        state: "open",
-        last_seen: now(),
-      },
-      input.name ?? view.name,
-    );
   };
-  const monitor = monitorFor(threadId);
-  const receipt: ToolsReceipt | undefined =
-    prompt === undefined && answer["prompt"] === undefined
-      ? undefined
-      : {
+  return withCreateDispatch(settings, draft, async () => {
+    const owner = await ownPointer(settings, draft, input);
+    const finish = async (): Promise<ToolsCreated> => {
+      const { pointer } = owner;
+      const cwd =
+        input.cwd === undefined
+          ? undefined
+          : device === undefined
+            ? resolve(settings.workspace, input.cwd)
+            : input.cwd;
+      const args: Readonly<Record<string, unknown>> = {
+        ...(device === undefined ? {} : { device: pointer.device }),
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.alias === undefined ? {} : { alias: input.alias }),
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(input.model === undefined ? {} : { model: input.model }),
+        ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+        ...(input.permission_preset === undefined
+          ? {}
+          : { permission_preset: input.permission_preset }),
+        ...(input.skills === undefined ? {} : { skills: input.skills }),
+        ...(prompt === undefined ? {} : { prompt }),
+        idempotency_key: key,
+      };
+      const answer = await createAnswer(settings, owner, false, async () => {
+        const result = await invokeTool(tools, "thread_create", args).catch((error: unknown) => {
+          if (error instanceof Refusal) {
+            const opened = openedBy(error);
+            if (opened) return opened;
+          }
+          throw error;
+        });
+        createdId(threadIdOf(result), pointer);
+        const reported = isRecord(result["thread"])
+          ? asText(result["thread"]["device"])
+          : undefined;
+        const receiver = await toolsOwner(
+          settings,
+          pointer.device,
+          reported ?? asText(result["device"]),
+        );
+        return { ...result, device: receiver };
+      });
+      const threadId = createdId(threadIdOf(answer), pointer);
+      const view = toolViewOf(answer, {
+        thread: threadId,
+        name: input.name ?? `omo-${key.slice(-8)}`,
+        device: asText(answer["device"]) ?? targetDevice,
+        ...(input.alias === undefined ? {} : { alias: input.alias }),
+      });
+      const receiver =
+        pointer.receiver ??
+        (await toolsOwner(settings, pointer.device, asText(answer["device"]) ?? view.device));
+      const machine = targetDevice === LOCAL ? machineId(settings.env) : targetDevice;
+      const node = nodeId(machine, threadId);
+      const model = view.model ?? input.model;
+      const where = view.cwd ?? cwd;
+      const origin = pointer.origin === undefined ? undefined : rooted(pointer.origin, node);
+      // The thread's id is its omo session id: a child created inside that session names it.
+      const persist = async () => {
+        // Onto the record as it is now: a close that removed it while this create ran keeps it removed.
+        await refreshPointer(
+          settings.stateDir,
+          pointer,
+          {
+            ...(origin === undefined ? {} : { origin }),
+            ...(model === undefined ? {} : { model }),
+            ...(where === undefined ? {} : { cwd: where }),
+            thread: threadId,
+            receiver,
+            state: "open",
+            last_seen: now(),
+          },
+          input.name ?? view.name,
+        );
+        if (origin !== undefined) await recordAlias(settings.stateDir, threadId, { node, origin });
+      };
+      const monitor = monitorFor(`${receiver}/${threadId}`);
+      const receipt: ToolsReceipt | undefined =
+        prompt === undefined && answer["prompt"] === undefined
+          ? undefined
+          : {
+              transport: "tools",
+              thread: threadId,
+              device: receiver,
+              monitor,
+              address: monitor.target,
+              ...deliveryOf(answer),
+              ...promptError(answer),
+            };
+      return cached<ToolsCreated>(
+        {
+          ...(typeof answer["warning"] === "string" && { warning: answer["warning"] }),
           transport: "tools",
-          thread: threadId,
-          device: view.device,
+          device: receiver,
+          pointer: pointer.id,
+          idempotency_key: key,
+          thread: { ...view, device: receiver },
           monitor,
-          ...deliveryOf(answer),
-          ...promptError(answer),
-        };
-  return cached<ToolsCreated>(
-    {
-      ...(typeof answer["warning"] === "string" && { warning: answer["warning"] }),
-      transport: "tools",
-      device: view.device,
-      pointer: pointer.id,
-      idempotency_key: key,
-      thread: view,
-      monitor,
-      ...(receipt === undefined ? {} : { prompt: receipt }),
-    },
-    persist,
-  );
+          ...(receipt === undefined ? {} : { prompt: receipt }),
+        },
+        () => deviceLease(settings, targetDevice, persist),
+      );
+    };
+    return owner.pointer.id === draft.id
+      ? finish()
+      : withOperation(settings, { pointers: [owner.pointer.id] }, finish);
+  });
 };

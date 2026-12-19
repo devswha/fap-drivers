@@ -157,7 +157,13 @@ export const tailFile = (
       wake?.();
     }
   };
-  const drained = pump().then(unfollow);
+  const drained = (async () => {
+    try {
+      await pump();
+    } finally {
+      await unfollow();
+    }
+  })();
   async function* lines(): AsyncGenerator<string> {
     for (;;) {
       const line = queue.shift();

@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
 import { BACKLOG_CAP } from "../src/core/fleet-stream.ts";
-import { resolveSettings } from "../src/core/env.ts";
 import { Refusal } from "../src/core/result.ts";
 import { savePointer } from "../src/device/pointers.ts";
-import { serve } from "../src/serve.ts";
+import { serve } from "../src/faces/http.ts";
 import { join } from "node:path";
 import { ok, quietAll, testEnv } from "./support/client.ts";
 import { fakeClock } from "./support/clock.ts";
@@ -30,7 +29,7 @@ afterEach(async () => {
 const env = () => ({ ...testEnv(rig), OMO_HARNESS_MACHINE: HERE });
 
 const started = (options: Parameters<typeof serve>[1] = {}) => {
-  const server = serve(resolveSettings({ env: env(), home: rig.base }), { port: 0, ...options });
+  const server = serve(connect({ env: env(), home: rig.base }), { port: 0, ...options });
   servers.push(server);
   return (path: string, init?: RequestInit) =>
     fetch(`http://127.0.0.1:${server.port}${path}`, init);
@@ -83,7 +82,7 @@ test("only GET is served, and an unknown node is not found", async () => {
 });
 
 test("a host off the loopback is refused without a token", () => {
-  const offLoopback = () => serve(resolveSettings({ env: env() }), { host: "0.0.0.0", port: 0 });
+  const offLoopback = () => serve(connect({ env: env() }), { host: "0.0.0.0", port: 0 });
 
   expect(offLoopback).toThrow(Refusal);
 });
@@ -100,7 +99,7 @@ test("with a token every request needs it as a bearer token", async () => {
 });
 
 test("a local page may read the API and a stopped server listens no more", async () => {
-  const server = serve(resolveSettings({ env: env(), home: rig.base }), { port: 0 });
+  const server = serve(connect({ env: env(), home: rig.base }), { port: 0 });
   const url = `http://127.0.0.1:${server.port}/v1/health`;
 
   const local = await fetch(url, { headers: { Origin: "http://localhost:5173" } });
@@ -149,8 +148,7 @@ test("a tools thread is served with null for what no thread tools told", async (
 });
 
 test("a blank token is no token: a host off the loopback is still refused", () => {
-  const blank = () =>
-    serve(resolveSettings({ env: env() }), { host: "0.0.0.0", port: 0, token: "  " });
+  const blank = () => serve(connect({ env: env() }), { host: "0.0.0.0", port: 0, token: "  " });
 
   expect(blank).toThrow(Refusal);
 });
@@ -165,11 +163,11 @@ test("a node read on its own keeps the children it has on other machines", async
       .device("far-box")
       .thread_create({ harness: "echo" }),
   ).thread.thread;
-  const settings = resolveSettings({
+  const client = connect({
     env: { ...reach.env, OMO_HARNESS_MACHINE: HERE, FAKE_REMOTE_MACHINE: "far-box" },
     home: rig.base,
   });
-  const server = serve(settings, { port: 0 });
+  const server = serve(client, { port: 0 });
   servers.push(server);
 
   const response = await fetch(`http://127.0.0.1:${server.port}/v1/nodes/${HERE}/${parent}`);
@@ -180,7 +178,7 @@ test("a node read on its own keeps the children it has on other machines", async
 
 test("an event stream read slowly gets one resync, not the backlog", async () => {
   const time = fakeClock();
-  const server = serve(resolveSettings({ env: env(), home: rig.base }), {
+  const server = serve(connect({ env: env(), home: rig.base }), {
     port: 0,
     stream: { clock: time.clock, local_interval_ms: 1_000 },
   });

@@ -20,6 +20,13 @@ const readOptional = async (path: string): Promise<string | undefined> => {
  */
 export const contextFile = (threadDir: string): string => join(threadDir, "context.txt");
 
+/** The json_schema the thread was created with, parsed from its file; undefined without one. */
+export const threadSchema = async (record: ThreadRecord): Promise<unknown> => {
+  const schema =
+    record.json_schema_path === undefined ? undefined : await readOptional(record.json_schema_path);
+  return schema === undefined ? undefined : JSON.parse(schema);
+};
+
 // Read fresh at every open, so a runner started long after the thread was created hands the
 // harness the same context text the first runner did, beside the session ref it has now.
 export const threadContext = async (
@@ -27,12 +34,10 @@ export const threadContext = async (
   record: ThreadRecord,
   setup: { readonly binary: string; readonly env: Env },
 ): Promise<ThreadContext> => {
-  const schema =
-    record.json_schema_path === undefined ? undefined : await readOptional(record.json_schema_path);
+  const json_schema = await threadSchema(record);
   const context = await readOptional(contextFile(threadDir));
   const session = await readSession(threadDir);
   if (session !== undefined) checkSession(session);
-  const json_schema: unknown = schema === undefined ? undefined : JSON.parse(schema);
   const fields = {
     thread: record.thread,
     binary: setup.binary,

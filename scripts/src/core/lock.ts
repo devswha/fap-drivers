@@ -1,27 +1,22 @@
+import { claimSeat } from "./seat.ts";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { storedCheck, type EnvCheck } from "./env-check.ts";
-import {
-  asNumber,
-  asText,
-  createExclusive,
-  hasCode,
-  isRecord,
-  now,
-  readJson,
-  writeJson,
-} from "./files.ts";
+import { asNumber, asText, createExclusive, hasCode, now, readJson, writeJson } from "./files.ts";
+import { identify, processLiveness, type Liveness } from "./process-identity.ts";
+export {
+  identify,
+  isAlive,
+  isSameProcess,
+  processStart,
+  ZOMBIE,
+  type Identity,
+  type Liveness,
+} from "./process-identity.ts";
 import { TurnId } from "./ids.ts";
 
-// One runner works a thread's turns in order. The lock is the file runner.<n>.json with the
-// highest n. Only its owner writes it, and it is released by writing `released_at`, never by
-// deleting it, so a taker only ever creates the next generation and cannot clobber a live lock.
-// A launcher claims a generation and starts the runner, which then writes its own pid and start
-// time into that generation. The launcher may exit at once (a one-shot CLI call does), so until
-// the runner has written its pid the lock counts as live for a short grace period.
-// A launcher's generation past that grace is arbitrated by its seat file, created exclusively:
-// the runner creating it is admitted, a taker creating it has superseded the generation, and
-// neither can then take the other's place.
+// Only the newest generation can run. Owners release rather than unlink their lock;
+// a delayed terminal and a taker arbitrate an unclaimed generation through its seat.
 export type RunnerLock = {
   readonly at: string;
   readonly pid?: number;
@@ -37,7 +32,13 @@ export type RunnerLock = {
   readonly env?: EnvCheck;
 };
 
-export type HeldLock = RunnerLock & { readonly generation: number };
+type Seated = {
+  readonly seat?: RunnerLock;
+  readonly spawned_pid?: number;
+  /** The launcher has recorded its spawn, with the runner's pid when it had one. */
+  readonly spawn_recorded?: true;
+};
+export type HeldLock = RunnerLock & Seated & { readonly generation: number };
 
 export type Claim =
   | { readonly kind: "won"; readonly generation: number }
@@ -45,13 +46,6 @@ export type Claim =
 
 // The process table, the clock and the folder listing, injectable so liveness and the listing
 // race are tested without real processes, real waiting or real timing luck.
-export type Liveness = {
-  readonly alive: (pid: number) => boolean;
-  readonly startedAt: (pid: number) => Promise<string | undefined>;
-  readonly now: () => number;
-  /** The generation numbers in the thread folder, ascending. */
-  readonly generations?: (threadDir: string) => Promise<number[]>;
-};
 
 const LAUNCH_GRACE_MS = 30_000;
 // A taker may have listed a generation just before the winner of the next one prunes it. Only
@@ -66,77 +60,12 @@ export const lockPath = (threadDir: string, generation: number): string =>
 const seatPath = (threadDir: string, generation: number): string =>
   join(threadDir, `runner.${generation}.seat.json`);
 
-export const isAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (hasCode(error, "ESRCH")) return false;
-    if (hasCode(error, "EPERM")) return true;
-    throw error;
-  }
-};
+export const spawnPath = (threadDir: string, generation: number): string =>
+  join(threadDir, `runner.${generation}.spawn.json`);
 
-/** What processStart answers for a process that has exited and waits only to be reaped. */
-export const ZOMBIE = "zombie";
-
-// A killed process stays in the table, signalable and with its start time, until its parent
-// reaps it. It runs nothing and holds nothing, so it reads as an exited one.
-const askPs = async (pid: number): Promise<string | undefined> => {
-  const child = Bun.spawn(["ps", "-o", "stat=,lstart=", "-p", String(pid)], {
-    env: { PATH: process.env["PATH"] ?? "/bin:/usr/bin", LC_ALL: "C" },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  const [stat = "", ...start] = text.trim().split(/\s+/);
-  if (code !== 0 || stat === "") return undefined;
-  if (stat.startsWith("Z")) return ZOMBIE;
-  return start.length === 0 ? undefined : start.join(" ");
-};
-
-// The start time `ps` prints for a pid, or undefined when it cannot be read. A `ps` that cannot
-// be started (none on PATH, not executable, no process or descriptor to spare: every failure of
-// the system call, which is what carries a code) is the same answer as one that exits nonzero.
-// Neither says the process is gone, so the lookup never throws and its caller decides.
-export const processStart = async (pid: number): Promise<string | undefined> => {
-  try {
-    return await askPs(pid);
-  } catch (error) {
-    if (isRecord(error) && typeof error["code"] === "string") return undefined;
-    throw error;
-  }
-};
-
-/** Whether `pid` still is the process that started at `started_at`. */
-export type Identity = "same" | "gone" | "unknown";
-
-// A start time that cannot be read, or was never recorded, says nothing about a pid that lives:
-// the process is `gone` only when the pid is dead or provably started at another time. A lookup
-// that fails because the process ended under it is told apart by asking again whether it lives.
-// The rule for a pid that lives and cannot be identified is to fail closed: it keeps what its
-// record says it holds. A contender loses its claim to that lock, a close answers `turn_running`
-// for a turn it has open, and its harness is left alone, all without an error.
-export const identify = async (
-  pid: number,
-  started_at: string | undefined,
-  liveness: Liveness = systemLiveness,
-): Promise<Identity> => {
-  if (!liveness.alive(pid)) return "gone";
-  const started = await liveness.startedAt(pid);
-  if (started === ZOMBIE) return "gone";
-  if (started === undefined) return liveness.alive(pid) ? "unknown" : "gone";
-  if (started_at === undefined) return "unknown";
-  return started === started_at ? "same" : "gone";
-};
-
-/** True only on positive evidence: the pid lives and started when the record says it did. */
-export const isSameProcess = async (
-  pid: number,
-  started_at: string | undefined,
-  liveness: Liveness = systemLiveness,
-): Promise<boolean> => (await identify(pid, started_at, liveness)) === "same";
+/** The launcher owns this file; writing the runner's lock after spawn could undo its release. */
+export const recordSpawn = (threadDir: string, generation: number, pid?: number): Promise<void> =>
+  writeJson(spawnPath(threadDir, generation), pid === undefined ? {} : { pid });
 
 export const generationsIn = async (threadDir: string): Promise<number[]> => {
   let names: string[];
@@ -154,9 +83,7 @@ export const generationsIn = async (threadDir: string): Promise<number[]> => {
 };
 
 export const systemLiveness: Liveness = {
-  alive: isAlive,
-  startedAt: processStart,
-  now: Date.now,
+  ...processLiveness,
   generations: generationsIn,
 };
 
@@ -217,7 +144,14 @@ export const readLock = async (
     const generation = (await list(threadDir)).at(-1);
     if (generation === undefined) return undefined;
     const held = await readGeneration(threadDir, generation);
-    if (held !== undefined) return held;
+    if (held === undefined) continue;
+    if (held.pid !== undefined || held.released_at !== undefined) return held;
+    const seat = await readHeld(seatPath(threadDir, generation), generation);
+    if (seat !== undefined) return { ...held, seat };
+    const spawned = await readJson(spawnPath(threadDir, generation));
+    if (spawned === undefined) return held;
+    const spawned_pid = asNumber(spawned["pid"]);
+    return { ...held, spawn_recorded: true, ...(spawned_pid === undefined ? {} : { spawned_pid }) };
   }
 };
 
@@ -225,12 +159,24 @@ export const readLock = async (
 // told may be working a turn, so it keeps the lock; a holder that never wrote its pid keeps it
 // for the launch grace.
 export const isLive = async (
-  lock: RunnerLock | undefined,
+  lock: (RunnerLock & Seated) | undefined,
   liveness: Liveness = systemLiveness,
 ): Promise<boolean> => {
   if (lock === undefined || lock.released_at !== undefined) return false;
-  if (lock.pid === undefined) return liveness.now() - Date.parse(lock.at) < LAUNCH_GRACE_MS;
-  return (await identify(lock.pid, lock.started_at, liveness)) !== "gone";
+  if (lock.seat?.released_at !== undefined) return false;
+  if (lock.pid !== undefined)
+    return (await identify(lock.pid, lock.started_at, liveness)) !== "gone";
+  if (lock.seat?.pid !== undefined)
+    return (await identify(lock.seat.pid, lock.seat.started_at, liveness)) !== "gone";
+  if (lock.spawned_pid !== undefined) {
+    return (await identify(lock.spawned_pid, undefined, liveness)) !== "gone";
+  }
+  // A launcher that has not recorded its spawn may be between the spawn and the record: while it
+  // lives no one takes its generation over, so the record never lands after another runner's end.
+  if (lock.spawn_recorded !== true && lock.launcher !== undefined) {
+    return (await identify(lock.launcher, undefined, liveness)) !== "gone";
+  }
+  return liveness.now() - Date.parse(lock.at) < LAUNCH_GRACE_MS;
 };
 
 // The exclusive create is the whole arbitration: two takers that read the same stale generation
@@ -247,6 +193,7 @@ export const takeGeneration = async (
   const stale = older.flatMap((number) => [
     lockPath(threadDir, number),
     seatPath(threadDir, number),
+    spawnPath(threadDir, number),
   ]);
   await Promise.all(stale.map((path) => rm(path, { force: true })));
   return { kind: "won", generation };
@@ -261,7 +208,7 @@ const supersede = async (
   liveness: Liveness,
 ): Promise<boolean> => {
   if (held.pid !== undefined || held.released_at !== undefined) return true;
-  if (await createExclusive(seatPath(threadDir, held.generation), { at: now() })) return true;
+  if (claimSeat(threadDir, held.generation, { at: now() })) return true;
   const seat = await readHeld(seatPath(threadDir, held.generation), held.generation);
   return !(await isLive(seat, liveness));
 };
@@ -288,7 +235,9 @@ export const admitRunner = async (
   generation: number,
   lock: RunnerLock,
 ): Promise<boolean> => {
-  if (!(await createExclusive(seatPath(threadDir, generation), lock))) return false;
+  // A runner started late for a generation already superseded touches nothing in the thread.
+  if ((await generationsIn(threadDir)).at(-1) !== generation) return false;
+  if (!claimSeat(threadDir, generation, lock)) return false;
   const current = await readLock(threadDir);
   return current?.generation === generation && current.released_at === undefined;
 };

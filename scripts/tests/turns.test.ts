@@ -9,7 +9,7 @@ import {
   admitRunner,
   claimLock,
   lockPath,
-  processStart,
+  recordSpawn,
   releaseLock,
   takeGeneration,
   updateLock,
@@ -17,10 +17,12 @@ import {
 } from "../src/core/lock.ts";
 import { openSteer } from "../src/core/steers.ts";
 import { claimTurn, finishTurn, openTurn, readResult, readTurns } from "../src/core/turns.ts";
-import { hidePs } from "./support/ps-gate.ts";
+import { hidePs, startByPs } from "./support/ps-gate.ts";
+import { makeZombie } from "./support/zombie.ts";
 
 const RUNNER = 4242;
-const STARTED = "Mon Nov 23 09:00:00 2026";
+// Starts in the form the core records (boot id, ticks since boot): two of them can be compared.
+const STARTED = "boot:00000000-0000-4000-8000-000000000001:1000";
 const LAUNCHED = Date.parse("2026-11-23T00:00:00.000Z");
 
 let dir: string;
@@ -131,7 +133,7 @@ test("a released lock is claimed as the next generation", async () => {
 
 test("a reused pid with another start time does not hold the lock", async () => {
   await updateLock(dir, 1, runnerLock);
-  processes.set(RUNNER, "Tue Nov 24 10:00:00 2026");
+  processes.set(RUNNER, "boot:00000000-0000-4000-8000-000000000001:2000");
 
   expect(await claimLock(dir, { at: "x", launcher: 1 }, liveness)).toEqual({
     kind: "won",
@@ -142,31 +144,17 @@ test("a reused pid with another start time does not hold the lock", async () => 
 // A killed runner stays a zombie until its parent reaps it; a send right after the kill met it
 // alive with its own start time and started no runner, so the cut turn never ended.
 test("a killed runner that is not yet reaped does not hold the lock", async () => {
-  // `exec sleep` never reaps the background child, so after the kill it stays a zombie.
-  const parent = Bun.spawn(["sh", "-c", "sleep 600 & echo $!; exec sleep 600"], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  const zombie = await makeZombie(dir);
   try {
-    const reader = parent.stdout.getReader();
-    const pid = Number(new TextDecoder().decode((await reader.read()).value).trim());
-    reader.releaseLock();
-    const started_at = await processStart(pid);
+    const { pid, started_at } = zombie;
     if (started_at === undefined) throw new Error("no start time for the live runner");
     await updateLock(dir, 1, { at: "x", pid, started_at, turn_id: TurnId("t0001") });
-    process.kill(pid, "SIGKILL");
-    const stat = async () => {
-      const ps = Bun.spawn(["ps", "-o", "stat=", "-p", String(pid)], { stdout: "pipe" });
-      return (await new Response(ps.stdout).text()).trim();
-    };
-    while (!(await stat()).startsWith("Z")) await Bun.sleep(10);
 
     expect(await claimLock(dir, { at: "x", launcher: 1 })).toEqual({ kind: "won", generation: 2 });
   } finally {
-    parent.kill("SIGKILL");
+    zombie.dispose();
   }
-});
+}, 30_000);
 
 test("a contender that cannot read the start time of a runner serving a turn loses its claim", async () => {
   const { turn_id } = await openTurn(dir, turn("a"));
@@ -182,7 +170,7 @@ test("a contender that cannot read the start time of a runner serving a turn los
 });
 
 test("a contender that cannot start the process table utility loses its claim to a live runner", async () => {
-  const started_at = await processStart(process.pid);
+  const started_at = await startByPs(dir, process.pid);
   await writeJson(lockPath(dir, 1), { at: runnerLock.at, pid: process.pid, started_at });
   const restore = hidePs(dir);
 
@@ -192,8 +180,21 @@ test("a contender that cannot start the process table utility loses its claim to
   expect(lockNames()).toEqual(["runner.1.json"]);
 });
 
-test("a launcher's lock holds for the launch grace and no longer", async () => {
+test("an unrecorded launch holds while its launcher lives, past the grace, and no longer", async () => {
+  processes.set(7, "launcher");
   await updateLock(dir, 1, { at: new Date(LAUNCHED).toISOString(), launcher: 7 });
+  clock = LAUNCHED + 3_600_000;
+  const living = await claimLock(dir, { at: "x", launcher: 8 }, liveness);
+
+  processes.delete(7);
+  const gone = await claimLock(dir, { at: "x", launcher: 8 }, liveness);
+
+  expect([living.kind, gone.kind]).toEqual(["lost", "won"]);
+});
+
+test("a launch recorded without a pid holds for the launch grace and no longer", async () => {
+  await updateLock(dir, 1, { at: new Date(LAUNCHED).toISOString(), launcher: 7 });
+  await recordSpawn(dir, 1);
   clock = LAUNCHED + 29_999;
   const inside = await claimLock(dir, { at: "x", launcher: 8 }, liveness);
 

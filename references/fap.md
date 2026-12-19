@@ -26,7 +26,7 @@ Every call answers `{ kind: "ok", ... }` or `{ kind: "error", error: { code, mes
 | `devices()`, `device(name)` | The machines; `device(name)` returns the same calls, run on that machine |
 | `threadPort()` | The thread port omo's relay helpers (`sendToThreads`, `readThreads`) take |
 
-A thread is named by its id, a unique id prefix, its name, or `<device>/<thread>` for one on another machine.
+A thread is named by its id, a unique id prefix, its name, or `<device>/<whole-id>` for one on another machine. Only a bare selector accepts a unique prefix or name; a qualified address requires the entire thread UUID on that device.
 
 ## 2. Calling FAP
 

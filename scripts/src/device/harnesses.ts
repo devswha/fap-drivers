@@ -1,8 +1,8 @@
+import type { Machine } from "./machines.ts";
 import { loadRegistry } from "../core/drivers.ts";
 import type { Settings } from "../core/env.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal, type ErrorBody } from "../core/result.ts";
-import { known as onlyKeys } from "../core/wire.ts";
 import { isCapabilities, type Capabilities } from "../driver/capabilities.ts";
 import type { Account } from "../driver/contract.ts";
 import type { LoadedDriver, Rejected } from "../driver/registry.ts";
@@ -17,7 +17,8 @@ import {
   type Versions,
 } from "./harness-surfaces.ts";
 import { LOCAL } from "./reach.ts";
-import { callOn, unavailable } from "./remote.ts";
+import { answered, linkTo } from "../link/link.ts";
+import { unavailable } from "./remote.ts";
 import { onlineOnRelay, relayRoster } from "./roster.ts";
 
 export const ROUTES = ["local", "reach", "relay"] as const;
@@ -29,17 +30,6 @@ export type { SurfaceRow } from "./harness-surfaces.ts";
 export type HarnessesParams = {
   /** Adds each row's sign-in state, read from its first available surface without a turn. */
   readonly account?: boolean;
-};
-
-/** The wire form of harnesses' parameters, as the CLI and another machine's skill receive them. */
-export const harnessesParams = (json: Json): HarnessesParams => {
-  onlyKeys(json, ["account"]);
-  const account = json["account"];
-  if (account === undefined) return {};
-  if (typeof account !== "boolean") {
-    throw new Refusal("invalid_arguments", "account must be true or false.");
-  }
-  return { account };
 };
 
 export type HarnessRow = {
@@ -200,7 +190,7 @@ const reached = async (
   params: HarnessesParams,
 ): Promise<Reached | ErrorBody> => {
   try {
-    const answer = await callOn(settings, device, "harnesses", params);
+    const answer = answered(await linkTo(settings, device).call("harnesses", params));
     return { rows: reachedRows(device, answer), rejected: rejectedOf(answer["rejected"]) };
   } catch (error) {
     if (error instanceof Refusal) return error.body;
@@ -215,20 +205,40 @@ const reached = async (
  */
 export const listHarnesses = async (
   settings: Settings,
-  device: string,
+  target: Machine,
   params: HarnessesParams = {},
 ): Promise<Harnesses> => {
+  const device = target.name;
   const { drivers, rejected } = await loadRegistry(settings);
   const relayed = drivers.filter(isRelay);
   const relay: RelayState =
-    relayed.length === 0 ? { online: false } : await relayState(settings, device);
+    relayed.length === 0
+      ? { online: false }
+      : target.relayRead
+        ? { online: target.relayOnline }
+        : await relayState(settings, device);
   const relay_error = relay.error === undefined ? {} : { relay_error: relay.error };
   const own = (loaded: readonly LoadedDriver[]): Promise<HarnessRow[]> =>
     Promise.all(loaded.map((each) => ownRow(settings, each, relay, params)));
   if (device === LOCAL) {
     return { device, harnesses: await own(drivers), rejected, ...relay_error };
   }
-  const [there, relays] = await Promise.all([reached(settings, device, params), own(relayed)]);
+  if (target.reach === undefined)
+    return {
+      device,
+      harnesses: await own(relayed),
+      rejected: [],
+      reach_error: {
+        code: "device_unavailable",
+        message: "This machine is known only to the relay.",
+        details: { reason: "relay_only" },
+      },
+      ...relay_error,
+    };
+  const [there, relays] = await Promise.all([
+    reached(settings, target.reach, params),
+    own(relayed),
+  ]);
   if ("code" in there) {
     return { device, harnesses: relays, rejected: [], reach_error: there, ...relay_error };
   }

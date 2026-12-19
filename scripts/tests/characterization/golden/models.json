@@ -1,0 +1,33 @@
+{
+  "accepted": {
+    "kind": "ok",
+    "harness": "listed",
+    "models": [
+      {
+        "id": "m1"
+      },
+      {
+        "id": "m2"
+      }
+    ],
+    "default": "m1"
+  },
+  "unknown parameter: details.accepted": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "Unknown parameter: surprise.",
+      "details": {
+        "unknown": ["surprise"],
+        "accepted": ["harness", "refresh"]
+      }
+    }
+  },
+  "invalid value": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "refresh must be true or false."
+    }
+  }
+}

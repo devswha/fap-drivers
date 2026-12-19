@@ -7,6 +7,7 @@ import { isSameProcess, readLock } from "../src/core/lock.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
+import { endProcess } from "./support/rig-runners.ts";
 
 // Every turn of a device thread runs with the values its own sender handed over in
 // connect({ env }), as its child gets them, or ends refused by name: a steer that became a turn,
@@ -61,7 +62,7 @@ test("a steer promoted to a turn keeps its sender's values when another sender's
   if (lock?.pid === undefined || !(await isSameProcess(lock.pid, lock.started_at))) {
     throw new Error("the runner of this test's thread is not identified");
   }
-  process.kill(lock.pid, "SIGKILL");
+  expect(endProcess(lock.pid)).toBe(true);
   rig.release();
   ok(await far({ [NAME]: "synthetic-green-value" }).thread_send({ thread, message: "restart" }));
   await quietAll(reach.there);

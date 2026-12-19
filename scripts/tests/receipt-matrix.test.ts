@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { makeReach } from "./support/reach.ts";
+import { sealPointersLine, unsealPointers } from "./support/pointer-seal.ts";
 import { makeRig } from "./support/rig.ts";
 import { clientFor, ok, quiet, WAIT_MS } from "./support/client.ts";
 import { waitForFile } from "../src/core/files.ts";
@@ -32,7 +33,7 @@ for (const op of [
             .client({
               PATH: reach.program(
                 "hc",
-                `${readonly ? `chmod 0555 "${remotes}"` : ":"}\nprintf '%s' '${JSON.stringify(body)}'`,
+                `${readonly ? sealPointersLine(remotes) : ":"}\nprintf '%s' '${JSON.stringify(body)}'`,
               ),
             })
             .device("peer");
@@ -131,7 +132,7 @@ for (const op of [
               expect(result.error.details).toHaveProperty("warning");
           }
         } finally {
-          if (existsSync(remotes)) chmodSync(remotes, 0o755);
+          if (existsSync(remotes)) unsealPointers(remotes);
           rig.dispose();
         }
       });
@@ -182,7 +183,7 @@ for (const op of ["create", "fork"] as const) {
       const rig = makeRig();
       const reach = makeReach(rig, "hc");
       const remote = (body: string) =>
-        reach.client({ PATH: reach.program("hc", body) }).device("peer");
+        reach.client({ PATH: reach.scripted("hc", body) }).device("peer");
       const input = {
         harness: "fixture",
         name: "one",
@@ -205,8 +206,8 @@ for (const op of ["create", "fork"] as const) {
             details: { stored: null },
           },
         };
-        const replay =
-          await remote(`${cache === "unwritable" ? `chmod 0555 "${remotes}/keys"` : ":"}
+        const replay = await remote(`[ "$1" != machine ] || { echo '{"machines":[]}'; exit 0; }
+${cache === "unwritable" ? `chmod 0555 "${remotes}/keys"` : ":"}
 printf '%s' '${JSON.stringify(refused)}'`).thread_create(input);
         for (const result of [replay, lost]) {
           if (result.kind !== "error") throw new Error("expected uncertain create");

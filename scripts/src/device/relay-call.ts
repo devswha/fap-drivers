@@ -1,0 +1,135 @@
+import { refuseHandedToTools } from "../core/handed.ts";
+import { refusalFromTool } from "./tools-answer.ts";
+import type { Settings } from "../core/env.ts";
+import { asText, isRecord, type Json } from "../core/files.ts";
+import { Refusal } from "../core/result.ts";
+import { isThreadId } from "../core/ids.ts";
+import { invokeTool, requireTools, threadIdOf, type ThreadTools } from "./tools-port.ts";
+import type { ToolsPointer } from "./pointers.ts";
+import { capture } from "./reach.ts";
+
+export type ToolsRoute = {
+  readonly kind: "omo-threads";
+  readonly device: string;
+  readonly thread: string;
+  readonly pointer?: ToolsPointer;
+  readonly byId: boolean;
+};
+
+const unbound = (turn: boolean) =>
+  new Refusal(
+    "unsupported",
+    turn
+      ? "This port cannot bind the requested turn."
+      : "This port cannot bind the requested thread ID.",
+    {
+      details: { reason: turn ? "session_only" : "identity_unbound" },
+      next_action: "Use a callById port that binds the receiver at dispatch.",
+    },
+  );
+
+export const relayCall = async (
+  settings: Settings,
+  route: ToolsRoute,
+  op: keyof ThreadTools,
+  args: Readonly<Record<string, unknown>>,
+): Promise<Json> => {
+  const target = `${route.device}/${route.thread}`;
+  const tools = settings.tools;
+  const exact = route.byId;
+  if (op !== "thread_read") refuseHandedToTools(settings);
+  if (route.pointer && !tools) requireTools(tools);
+  if (exact && tools?.callById) {
+    const answer = await invokeTool(tools, "callById", {
+      ...args,
+      device: route.device,
+      thread: route.thread,
+      op,
+    });
+    const row = isRecord(answer["thread"]) ? answer["thread"] : answer;
+    if (
+      [row["resolution"], answer["resolution"]].some(
+        (value) => value === "name" || value === "alias" || value === "prefix",
+      )
+    )
+      throw new Refusal(
+        op === "thread_read" ? "not_found" : "device_unavailable",
+        "The receiver resolved the request by a selector, not by ID.",
+      );
+    if (
+      op === "thread_interrupt" &&
+      args["turn_id"] !== undefined &&
+      answer["interrupted"] === true &&
+      answer["turn_id"] !== args["turn_id"]
+    )
+      throw new Refusal("device_unavailable", "The receiver did not confirm the requested turn.");
+    const id = threadIdOf(answer);
+    if (op === "thread_read" && id === undefined)
+      throw new Refusal("not_found", "The read did not identify the answering thread.");
+    if (
+      (answer["device"] !== undefined && answer["device"] !== route.device) ||
+      (row["device"] !== undefined && row["device"] !== route.device) ||
+      (id !== undefined && id !== route.thread && id !== target)
+    )
+      throw new Refusal(
+        "device_unavailable",
+        "The bound receiver answered with another thread ID.",
+      );
+    return { ...answer, address: target };
+  }
+  if (!exact && tools?.callById && op !== "thread_read") {
+    const named = await relayCall(settings, route, "thread_read", {
+      thread: route.thread,
+      all_scope: args["all_scope"] === true,
+    });
+    const address = asText(named["address"]);
+    if (!address) throw unbound(false);
+    return relayCall(
+      settings,
+      { ...route, thread: address.slice(address.indexOf("/") + 1), byId: true },
+      op,
+      args,
+    );
+  }
+  if (op !== "thread_read")
+    throw unbound(op === "thread_interrupt" && args["turn_id"] !== undefined);
+  if (exact) throw unbound(false);
+  let answer: Json;
+  if (tools) answer = await invokeTool(tools, op, { ...args, thread: target });
+  else {
+    if (args["wait_ms"] !== undefined)
+      throw new Refusal("unsupported", "The relay CLI cannot wait for this read.");
+    const out = await capture(settings, [
+      settings.bins["omo"] ?? "omo",
+      "thread",
+      "read",
+      target,
+      ...(typeof args["max_bytes"] === "number" ? ["--max-bytes", String(args["max_bytes"])] : []),
+      ...(typeof args["cursor"] === "string" ? ["--cursor", args["cursor"]] : []),
+      ...(args["all_scope"] === true ? ["--all-scope"] : []),
+      "--json",
+    ]);
+    let payload: unknown;
+    try {
+      payload = JSON.parse(out.stdout);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new Refusal("device_unavailable", "The relay did not answer the read.");
+    }
+    if (isRecord(payload) && payload["kind"] === "error") throw refusalFromTool(op, payload);
+    if (out.exit_code !== 0)
+      throw new Refusal("device_unavailable", "The relay did not answer the read.");
+    if (!isRecord(payload) || payload["kind"] !== "ok")
+      throw new Refusal("not_found", "No matching relay session.");
+    answer = payload;
+  }
+  const actual = threadIdOf(answer);
+  const row = isRecord(answer["thread"]) ? answer["thread"] : answer;
+  const address = actual?.includes("/")
+    ? actual
+    : `${asText(row["device"]) ?? asText(answer["device"]) ?? ""}/${actual ?? ""}`;
+  const suffix = address.slice(address.indexOf("/") + 1);
+  if (!isThreadId(suffix) || address !== `${route.device}/${suffix}`)
+    throw new Refusal("not_found", "The relay did not identify the requested session.");
+  return { ...answer, address };
+};

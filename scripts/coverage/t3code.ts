@@ -1,0 +1,148 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { Capabilities } from "../src/driver/capabilities.ts";
+import { kit } from "../src/driver/kit.ts";
+import { driver as agyAcpDriver } from "../src/drivers/agy-acp.ts";
+import { driver as agyDriver } from "../src/drivers/agy.ts";
+import { driver as claudeDriver } from "../src/drivers/claude.ts";
+import { driver as codexDriver } from "../src/drivers/codex.ts";
+import { driver as omoCompatibleDriver } from "../src/drivers/omo-compatible.ts";
+import { driver as omoDriver } from "../src/drivers/omo.ts";
+import { driver as ompDriver } from "../src/drivers/omp.ts";
+import { rows, slices, source, type Row, type Works } from "./t3code-rows.ts";
+
+const scripts = resolve(import.meta.dir, "..");
+const root = resolve(scripts, "..");
+const output = join(root, "references", "coverage-t3code.md");
+
+/** (harness, surface) pairs to the capabilities their driver declarations commit to. */
+const declarations = new Map<string, Capabilities>();
+for (const factory of [
+  agyDriver,
+  agyAcpDriver,
+  claudeDriver,
+  codexDriver,
+  omoDriver,
+  omoCompatibleDriver,
+  ompDriver,
+]) {
+  const driver = factory(kit);
+  const surfaces = driver.surfaces ?? [{ id: "default", capabilities: driver.capabilities }];
+  for (const surface of surfaces)
+    declarations.set(
+      driver.surfaces ? `${driver.id}/${surface.id}` : driver.id,
+      surface.capabilities,
+    );
+}
+
+const supports = (
+  capabilities: Capabilities,
+  need: "steer" | "fork" | "reasoning" | "live",
+): boolean =>
+  need === "steer"
+    ? capabilities.steer
+    : need === "fork"
+      ? capabilities.fork
+      : need === "live"
+        ? capabilities.live_reconfigure === true
+        : capabilities.reasoning.length > 0;
+
+const CITED = /\b(?:references|scripts|src|tests)\/[A-Za-z0-9_./-]+/g;
+
+const resolveCited = (path: string): string =>
+  path.startsWith("tests/") ? resolve(scripts, path) : resolve(root, path);
+
+type InputRow = Omit<Row, "verdict"> & Partial<Pick<Row, "verdict">>;
+
+const checkWorks = (id: string, verdict: Works): string => {
+  for (const pair of verdict.surfaces) {
+    const declared = declarations.get(pair);
+    if (declared === undefined) throw new Error(`${id}: ${pair} is not a declared harness surface`);
+    if (verdict.needs !== undefined && !supports(declared, verdict.needs))
+      throw new Error(`${id}: ${pair} does not declare ${verdict.needs}`);
+  }
+  for (const pair of verdict.live ?? []) {
+    const declared = declarations.get(pair);
+    if (declared === undefined || !supports(declared, "live"))
+      throw new Error(`${id}: ${pair} does not apply changes to a live conversation`);
+  }
+  const { op, proof, proofMark } = verdict;
+  if (!/^tests\/(?:[\w-]+\/)*[\w-]+\.test\.ts$/.test(proof))
+    throw new Error(`${id}: expected a test under scripts/tests, got ${proof}`);
+  if (!existsSync(resolve(scripts, proof))) throw new Error(`${id}: cannot read ${proof}`);
+  const text = readFileSync(resolve(scripts, proof), "utf8");
+  if (!text.includes(`.${op}(`)) throw new Error(`${id}: ${proof} does not call ${op}`);
+  if (proofMark !== undefined && !text.includes(proofMark))
+    throw new Error(`${id}: ${proof} does not show ${proofMark}`);
+  const live = verdict.live === undefined ? "" : `; applies live on ${verdict.live.join(", ")}`;
+  return `\`${op}\` on ${verdict.surfaces.join(", ")}${live}; [proof](../scripts/${proof})`;
+};
+
+const detailOf = (id: string, verdict: Row["verdict"]): string => {
+  const detail =
+    verdict.kind === "works"
+      ? checkWorks(id, verdict)
+      : verdict.kind === "partial"
+        ? verdict.detail
+        : verdict.kind === "spec"
+          ? `issue #38 — ${verdict.topic}`
+          : verdict.kind === "planned"
+            ? `slice ${verdict.slice}${verdict.note === undefined ? "" : `: ${verdict.note}`}`
+            : verdict.reason;
+  for (const match of detail.matchAll(CITED)) {
+    const cited = match[0];
+    if (!existsSync(resolveCited(cited)))
+      throw new Error(`${id}: cited path does not exist: ${cited}`);
+  }
+  return detail;
+};
+
+export function render(table: readonly InputRow[] = rows): string {
+  const counts = { works: 0, partial: 0, spec: 0, planned: 0, outside: 0 };
+  const lines = table.map(({ id, names, meaning, verdict }) => {
+    if (verdict === undefined || !Object.hasOwn(counts, verdict.kind))
+      throw new Error(`${id}: unclassified`);
+    counts[verdict.kind]++;
+    return `| ${id} | ${names} | ${meaning} | ${verdict.kind} | ${detailOf(id, verdict)} |`;
+  });
+  const totals = Object.entries(counts)
+    .map(([key, n]) => `${key} ${n}`)
+    .join(", ");
+  return [
+    `t3code coverage: ${table.length} rows, ${totals}, unclassified 0`,
+    "",
+    `Source: \`${source.repo}\` at \`${source.revision}\`, \`${source.adapter}\` and the \`t3_*\` tools.`,
+    "Spec rows wait on the event-vocabulary tracking issue #38. Planned rows cite the slices in the legend below.",
+    "",
+    "| ID | t3code names | Meaning | Verdict | Evidence or dependency |",
+    "| --- | --- | --- | --- | --- |",
+    ...lines,
+    "",
+    "## Legend",
+    "",
+    ...slices.map((slice) => `- ${slice.id}: ${slice.line}.`),
+    "",
+  ].join("\n");
+}
+
+export function check(): string {
+  const text = render();
+  if (text !== readFileSync(output, "utf8"))
+    throw new Error("coverage-t3code.md differs; run with --write");
+  return text;
+}
+
+if (import.meta.main) {
+  try {
+    const args = process.argv.slice(2);
+    if (args.length > 1 || (args.length && !["--write", "--check"].includes(args[0] ?? "")))
+      throw new Error("usage: bun coverage/t3code.ts [--check | --write]");
+    const writing = args[0] === "--write";
+    const text = writing ? render() : check();
+    if (writing) writeFileSync(output, text);
+    console.log(text.split("\n", 1)[0]);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  }
+}

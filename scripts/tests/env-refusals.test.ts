@@ -159,10 +159,10 @@ test("names a driver scrubs from its child, or a certificate path the child drop
 });
 // A skill from before the envelope: its call reads stdin as the parameters themselves.
 const OLDER_CLI = [
-  `import { createParams } from ${JSON.stringify(join(import.meta.dir, "..", "src/core/create-params.ts"))};`,
+  `import { ops } from ${JSON.stringify(join(import.meta.dir, "..", "src/ops/index.ts"))};`,
   `import { settle } from ${JSON.stringify(join(import.meta.dir, "..", "src/core/result.ts"))};`,
   "const json = JSON.parse((await Bun.stdin.text()) || '{}');",
-  "const result = await settle(async () => ({ params: createParams(json) }));",
+  "const result = await settle(async () => ({ params: ops.thread_create.parse(json) }));",
   "console.log(JSON.stringify(result));",
 ].join("\n");
 

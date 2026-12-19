@@ -5,13 +5,13 @@ import type { Harness } from "../sdk.ts";
 import { now, waitForFile, writeJson } from "../src/core/files.ts";
 import { fingerprint, remember } from "../src/core/idempotency.ts";
 import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { lockPath, processStart } from "../src/core/lock.ts";
+import { lockPath } from "../src/core/lock.ts";
 import { runThread } from "../src/core/runner.ts";
 import { openSteer } from "../src/core/steers.ts";
 import { claimTurn, readResult, readTurns, turnFiles } from "../src/core/turns.ts";
-import { sendParams } from "../src/core/wire.ts";
+import { ops } from "../src/ops/index.ts";
 import { clientFor, ok, quiet, quietAll, WAIT_MS } from "./support/client.ts";
-import { armPsGate, type PsGate } from "./support/ps-gate.ts";
+import { armPsGate, startByPs, type PsGate } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 const T1 = TurnId("t0001");
@@ -30,9 +30,12 @@ beforeEach(() => {
   client = clientFor(rig);
 });
 
+// A test that failed while a turn was held leaves it held: released first, so the wait for quiet
+// ends and dispose (which also restores the environment for the next file) is always reached.
 afterEach(async () => {
   gate?.close();
   gate = undefined;
+  rig.release();
   await quietAll(client);
   rig.dispose();
 });
@@ -43,7 +46,7 @@ afterEach(async () => {
 const heldSteer = async (dir: string) => {
   await rig.queue(dir, "a");
   await claimTurn(dir, T1);
-  const lock = { at: now(), pid: process.pid, started_at: await processStart(process.pid) };
+  const lock = { at: now(), pid: process.pid, started_at: await startByPs(rig.base, process.pid) };
   await writeJson(lockPath(dir, 1), lock);
   const held = armPsGate(rig.base, process.pid);
   gate = held;
@@ -202,7 +205,7 @@ test("a steer send repeated under its key answers failed from the slot while no 
     delivery: "steer",
     idempotency_key: "k1",
   } as const;
-  const call = { op: "thread_send", key: "k1", params: sendParams(params) };
+  const call = { op: "thread_send", key: "k1", params: ops.thread_send.parse(params) };
   await remember(client.settings.stateDir, call, {
     thread: ThreadId(params.thread),
     turn_id: slot,
@@ -226,7 +229,7 @@ test("a steer send repeated under its key answers the reason its receipt kept wh
     delivery: "steer",
     idempotency_key: "k2",
   } as const;
-  const call = { op: "thread_send", key: "k2", params: sendParams(params) };
+  const call = { op: "thread_send", key: "k2", params: ops.thread_send.parse(params) };
   await remember(client.settings.stateDir, call, {
     thread: ThreadId(params.thread),
     turn_id: slot,
@@ -246,7 +249,7 @@ test("a keyed steer whose sender died before indexing it is found again, not inj
     delivery: "steer",
     idempotency_key: "k3",
   } as const;
-  const call = { op: "thread_send", key: "k3", params: sendParams(params) };
+  const call = { op: "thread_send", key: "k3", params: ops.thread_send.parse(params) };
   // The dead sender published its steer with its key, and never wrote the index entry.
   const { slot } = await openSteer(dir, {
     target: T1,

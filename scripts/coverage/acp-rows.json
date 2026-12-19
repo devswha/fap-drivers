@@ -1,0 +1,1457 @@
+[
+  {
+    "id": "v1:AgentCapabilities:_meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:auth",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:auth._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:auth.logout",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:auth.logout._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:auth.status",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:auth.status._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:loadSession",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:mcpCapabilities",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:mcpCapabilities._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:mcpCapabilities.acp",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:mcpCapabilities.http",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:mcpCapabilities.sse",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:promptCapabilities",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:promptCapabilities._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:promptCapabilities.audio",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:promptCapabilities.embeddedContext",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:promptCapabilities.image",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:providers",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:providers._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.additionalDirectories",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.additionalDirectories._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.archive",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.archive._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.close",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.close._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.delete",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.delete._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.fork",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.fork._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.list",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.list._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.options",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.options._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.resume",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.resume._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.status",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.status._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.systemPrompt",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.systemPrompt._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.systemPrompt.mode",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.systemPrompt.mode._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.systemPrompt.mode.override",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.systemPrompt.mode.override._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.title",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:AgentCapabilities:sessionCapabilities.title._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:_meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:auth",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:auth._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:auth.terminal",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:elicitation",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:elicitation._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:elicitation.form",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:elicitation.form._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:elicitation.url",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:elicitation.url._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:fs",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:fs._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:fs.readTextFile",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:fs.writeTextFile",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:plan",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:plan._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.compaction",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.configOptions",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.configOptions._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.configOptions.boolean",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.configOptions.boolean._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.cursors",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.notices",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions.audio",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions.audio._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions.embeddedContext",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions.embeddedContext._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions.image",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:session.promptSuggestions.image._meta",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:ClientCapabilities:subagents",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:subagents._meta",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ClientCapabilities:terminal",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ContentBlock:audio",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ContentBlock:image",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ContentBlock:resource",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ContentBlock:resource_link",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:ContentBlock:text",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:agent_message_chunk",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:agent_thought_chunk",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:available_commands_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:compaction_summary_chunk",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:compaction_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:config_option_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:current_mode_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:cursor_update",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:SessionUpdate:notice",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:plan",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:plan_removed",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:plan_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:prompt_suggestions_update",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:SessionUpdate:session_info_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:session_message",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:session_message_chunk",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:subagent_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:tool_call",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:tool_call_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:usage_update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:SessionUpdate:user_message_chunk",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:auth/status",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:authenticate",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:initialize",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:logout",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:mcp/message",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:providers/disable",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:providers/list",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:providers/set",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:session/archive",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:session/cancel",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/close",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/delete",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/fork",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:session/list",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/load",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/new",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/options",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:session/prompt",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/resume",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/set_config_option",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/set_mode",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:agent:session/set_title",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:session/status",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:agent:session/unarchive",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:client:auth/status_update",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:client:elicitation/complete",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:elicitation/create",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:fs/read_text_file",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:fs/write_text_file",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:mcp/message",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:client:session/request_permission",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:session/update",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:terminal/create",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:terminal/kill",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:terminal/output",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:terminal/release",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:client:terminal/wait_for_exit",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:protocol:$/cancel_request",
+    "version": "v1",
+    "stable": true
+  },
+  {
+    "id": "v1:proxy:proxy/initialize",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v1:proxy:proxy/successor",
+    "version": "v1",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:_meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:auth",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:auth._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:auth.status",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:auth.status._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:providers",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:providers._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.additionalDirectories",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.additionalDirectories._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.archive",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.archive._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.delete",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.delete._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.fork",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.fork._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp.acp",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp.acp._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp.http",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp.http._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp.stdio",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.mcp.stdio._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.options",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.options._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.audio",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.audio._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.embeddedContext",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.embeddedContext._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.image",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.image._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.skill",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.skill._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.skill.inline",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.prompt.skill.inline._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.status",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.status._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.systemPrompt",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.systemPrompt._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.systemPrompt.mode",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.systemPrompt.mode._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.systemPrompt.mode.override",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.systemPrompt.mode.override._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:AgentCapabilities:session.title",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:AgentCapabilities:session.title._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:_meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:auth",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:auth._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:auth.terminal",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:auth.terminal._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:elicitation",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:elicitation._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:elicitation.form",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:elicitation.form._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:elicitation.url",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:elicitation.url._meta",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ClientCapabilities:session",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.commands",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.commands._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.commands.skill",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.commands.skill._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions.audio",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions.audio._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions.embeddedContext",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions.embeddedContext._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions.image",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ClientCapabilities:session.promptSuggestions.image._meta",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ContentBlock:audio",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ContentBlock:image",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ContentBlock:other",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ContentBlock:resource",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ContentBlock:resource_link",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:ContentBlock:skill",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:ContentBlock:text",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:agent_message",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:agent_message_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:agent_thought",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:agent_thought_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:available_commands_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:compaction_summary_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:compaction_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:config_option_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:cursor_update",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:SessionUpdate:notice",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:other",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:plan_removed",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:plan_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:prompt_suggestions_update",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:SessionUpdate:replay_complete",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:session_info_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:session_message",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:session_message_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:state_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:subagent_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:terminal_output_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:terminal_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:tool_call_content_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:tool_call_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:usage_update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:user_message",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:SessionUpdate:user_message_chunk",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:auth/login",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:auth/logout",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:auth/status",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:initialize",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:mcp/message",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:providers/disable",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:providers/list",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:providers/set",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:session/archive",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:session/cancel",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/close",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/delete",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/fork",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:session/list",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/new",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/options",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:session/prompt",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/resume",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/set_config_option",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:session/set_title",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:session/status",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:session/unarchive",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:agent:terminal/cancel",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:agent:tool_call/cancel",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:client:auth/status_update",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:client:elicitation/complete",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:client:elicitation/create",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:client:mcp/message",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:client:session/request_permission",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:client:session/update",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:protocol:$/cancel_request",
+    "version": "v2",
+    "stable": true
+  },
+  {
+    "id": "v2:proxy:proxy/initialize",
+    "version": "v2",
+    "stable": false
+  },
+  {
+    "id": "v2:proxy:proxy/successor",
+    "version": "v2",
+    "stable": false
+  }
+]

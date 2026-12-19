@@ -88,11 +88,17 @@ export const createExclusive = async (path: string, value: unknown): Promise<boo
   }
 };
 
-// The folder of `path` must exist: the watch is on the folder, because the file is renamed in.
 export const waitForFile = (path: string, ms: number): Promise<boolean> => {
   if (existsSync(path)) return Promise.resolve(true);
+  const parent = dirname(path);
+  if (!existsSync(parent)) {
+    const deadline = Date.now() + ms;
+    return waitForFile(parent, ms).then((found) =>
+      found ? waitForFile(path, Math.max(0, deadline - Date.now())) : false,
+    );
+  }
   return new Promise<boolean>((resolve, reject) => {
-    const watcher = watch(dirname(path));
+    const watcher = watch(parent);
     const timer = setTimeout(() => {
       finish(existsSync(path));
     }, ms);

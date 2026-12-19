@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sendEnv, signalGroup, spawnChild, type Kill } from "../src/core/child.ts";
 import { hasCode } from "../src/core/files.ts";
+import { isAlive } from "../src/core/process-identity.ts";
+import { safeSignal } from "./support/safe-signal.ts";
 
 let base: string;
 
@@ -26,7 +28,7 @@ afterEach(() => {
 // Signal 0 reaches a group only while a process is still in it.
 const hasMember = (group: number): boolean => {
   try {
-    process.kill(group, 0);
+    safeSignal(-group, 0, "group");
     return true;
   } catch (error) {
     if (hasCode(error, "ESRCH")) return false;
@@ -38,7 +40,7 @@ test("a harness that exits alone is signalled once while its group still has a m
   const memberAtSignal: boolean[] = [];
   const kill: Kill = (target, signal) => {
     memberAtSignal.push(hasMember(target));
-    process.kill(target, signal);
+    safeSignal(Math.abs(target), signal, target < 0 ? "group" : "process");
   };
   const child = spawnChild(
     {
@@ -65,7 +67,7 @@ test("a group that refuses the last signal after its harness exited still lets t
     if (target < 0 && signal === "SIGKILL") {
       throw Object.assign(new Error("kill() failed: EPERM"), { code: "EPERM" });
     }
-    process.kill(target, signal);
+    safeSignal(Math.abs(target), signal, target < 0 ? "group" : "process");
   };
   const child = spawnChild(
     {
@@ -89,7 +91,7 @@ test("a group that refuses a signal while its harness still runs is an error", a
     if (refuse && target < 0) {
       throw Object.assign(new Error("kill() failed: EPERM"), { code: "EPERM" });
     }
-    process.kill(target, signal);
+    safeSignal(Math.abs(target), signal, target < 0 ? "group" : "process");
   };
   const child = spawnChild(
     {
@@ -164,6 +166,30 @@ const run = async (argv: readonly string[]): Promise<string[]> => {
   await child.drained;
   return printed;
 };
+
+test("a failed stderr copy reports failure only after the child can no longer write", async () => {
+  const stderr = join(base, "err");
+  const child = spawnChild(
+    {
+      argv: ["sh", "-c", "read -r start; echo error >&2; read -r finish; echo late"],
+      cwd: base,
+      env: { PATH: process.env["PATH"] ?? "" },
+      scope: "turn",
+      stdin: { kind: "pipe" },
+    },
+    { stdout: join(base, "raw"), stderr, onLine: () => undefined },
+  );
+  try {
+    rmSync(stderr);
+    mkdirSync(stderr);
+    child.stdin?.write("start\n");
+    const [exit] = await Promise.allSettled([child.exited, child.drained]);
+    expect(exit.status === "rejected" && hasCode(exit.reason, "EISDIR")).toBe(true);
+    expect(isAlive(child.pid)).toBe(false);
+  } finally {
+    signalGroup(child.pid, "SIGKILL");
+  }
+});
 
 // A version manager's shim (mise, asdf) or a test gate stands where `bun` is on PATH and cannot
 // run in the empty environment the launcher gets. The runner is a process of its own whose PATH

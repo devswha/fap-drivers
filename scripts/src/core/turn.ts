@@ -251,10 +251,19 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
     ...(job.record.reasoning === undefined ? {} : { reasoning: job.record.reasoning }),
   };
   let stopPublished = false;
-  const outcome = await attempt(step, input, io);
-  lifetime.turn = undefined;
-  await interrupt.disarm();
-  await inbox?.close();
+  let outcome: Ended;
+  try {
+    outcome = await attempt(step, input, io);
+  } finally {
+    // The interrupt's and the inbox's watches and the inbox's bell end with the turn, however the
+    // step ended.
+    lifetime.turn = undefined;
+    try {
+      await interrupt.disarm();
+    } finally {
+      await inbox?.close();
+    }
+  }
   narrator.flush();
   if (outcome.session_ref !== undefined) saveRef(outcome.session_ref);
   await sessions;

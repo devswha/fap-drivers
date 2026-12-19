@@ -5,14 +5,14 @@ import { PRESETS } from "../driver/capabilities.ts";
 import { CONTRACT_VERSION } from "../driver/contract.ts";
 import { asNumber, asText, asTexts, hasCode, readJson, type Json } from "./files.ts";
 import { isThreadId, isTurnId, ThreadId, TurnId } from "./ids.ts";
-import type { Liveness } from "./lock.ts";
+import { identify, type Liveness } from "./lock.ts";
 import { threadPath, type ThreadRecord } from "./store.ts";
 import { FINAL } from "./turns.ts";
 
 // Reads one thread of an omo-agy state folder and decides whether it may move. Nothing here
 // writes, so a dry run and a real run judge a thread the same way.
 
-export type AgyLiveness = Pick<Liveness, "alive" | "now">;
+export type AgyLiveness = Pick<Liveness, "alive" | "now" | "startedAt">;
 
 export type SourceTurn = {
   readonly id: TurnId;
@@ -143,7 +143,7 @@ export const checkSettled = async (
   const live =
     pid === undefined
       ? at !== undefined && liveness.now() - Date.parse(at) < LAUNCH_GRACE_MS
-      : liveness.alive(pid);
+      : (await identify(pid, undefined, { ...liveness, startedAt: liveness.startedAt })) !== "gone";
   if (lock !== undefined && live) {
     throw new Unmovable(`its omo-agy runner is still working (pid ${pid ?? "not yet written"})`);
   }

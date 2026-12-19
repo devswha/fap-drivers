@@ -1,7 +1,7 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lutimes, mkdir, open, readdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { identify, isAlive, processStart } from "../core/lock.ts";
-import { watchPaths } from "../core/tail.ts";
+import { withExistingLock, withPointerLock } from "./pointer-lock.ts";
 import {
   asText,
   CorruptStateError,
@@ -27,6 +27,8 @@ type PointerFields = {
   readonly id: string;
   /** The thread's id on the device, set once the device has answered the create. */
   readonly thread?: string;
+  /** Stable tools receiver; device retains the original spelling for its create claim. */
+  readonly receiver?: string;
   readonly device: string;
   readonly harness: string;
   readonly name: string;
@@ -66,7 +68,22 @@ const PREFIX_MIN = 8;
 
 export const remotesDir = (stateDir: string): string => join(stateDir, "remotes");
 
+/** The scope a caller owns a pointer in while it changes it (writers.ts); not a folder it writes. */
+export const pointerDir = (stateDir: string, id: string): string => join(remotesDir(stateDir), id);
+
+// A pointer's public name, `remotes/<id>.json`, is created once, as a link to its record inside
+// its own folder. A change replaces that record, never the name, so a name removed while a change
+// is in flight stays removed. A name written before the link (a plain file) still reads; once
+// changed, its record in the folder is the one read.
 const fileOf = (stateDir: string, id: string): string => join(remotesDir(stateDir), `${id}.json`);
+const recordOf = (stateDir: string, id: string): string => join(pointerDir(stateDir, id), "record");
+
+const readStored = async (stateDir: string, id: string): Promise<Pointer | undefined> => {
+  const path = fileOf(stateDir, id);
+  const anchor = await readJson(path);
+  if (anchor === undefined) return undefined;
+  return parsePointer(id, (await readJson(recordOf(stateDir, id))) ?? anchor, path);
+};
 
 const parsePointer = (id: string, json: Json, path: string): Pointer => {
   const device = asText(json["device"]);
@@ -105,6 +122,7 @@ const parsePointer = (id: string, json: Json, path: string): Pointer => {
     state,
     last_seen,
     ...(thread === undefined ? {} : { thread }),
+    ...(typeof json["receiver"] === "string" && { receiver: json["receiver"] }),
     ...(alias === undefined ? {} : { alias }),
     ...(origin === undefined ? {} : { origin }),
     ...(model === undefined ? {} : { model }),
@@ -127,83 +145,54 @@ export const loadPointers = async (stateDir: string): Promise<Pointer[]> => {
     throw error;
   }
   const ids = names.filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5));
-  const found = await Promise.all(
-    ids.map(async (id) => {
-      const path = fileOf(stateDir, id);
-      const json = await readJson(path);
-      return json === undefined ? undefined : parsePointer(id, json, path);
-    }),
-  );
+  const found = await Promise.all(ids.map((id) => readStored(stateDir, id)));
   return found.filter((pointer) => pointer !== undefined).sort((a, b) => a.id.localeCompare(b.id));
 };
 
 export const savePointer = async (stateDir: string, pointer: Pointer): Promise<void> => {
   const { id, ...fields } = pointer;
-  await mkdir(remotesDir(stateDir), { recursive: true });
-  await writeJson(fileOf(stateDir, id), fields);
-};
-
-export const readPointer = async (stateDir: string, id: string): Promise<Pointer | undefined> => {
-  const path = fileOf(stateDir, id);
-  const json = await readJson(path);
-  return json === undefined ? undefined : parsePointer(id, json, path);
-};
-
-// Every change of a pointer record, and its removal, holds this lock: an answer that started
-// before a close can then never write the record back once the close removed it. A lock whose
-// holder died is taken over.
-// The locks live in a folder of their own: a watch on the pointer folder (`watch --all`) sees a
-// pointer change, never a lock taken or given back.
-// This process's start time, looked up once: every lock it takes names it.
-let started: Promise<string | undefined> | undefined;
-const ownStart = (): Promise<string | undefined> => (started ??= processStart(process.pid));
-
-export const takePointerLock = async (stateDir: string, id: string) => {
-  const locks = join(remotesDir(stateDir), "locks");
-  const lock = join(locks, id);
-  await mkdir(locks, { recursive: true });
-  const changes = watchPaths([locks], 50);
+  await mkdir(pointerDir(stateDir, id), { recursive: true });
+  await writeJson(recordOf(stateDir, id), fields);
   try {
-    for (;;) {
+    await symlink(join(id, "record"), fileOf(stateDir, id));
+  } catch (error) {
+    if (!hasCode(error, "EEXIST")) throw error;
+  }
+};
+
+export const readPointer = (stateDir: string, id: string): Promise<Pointer | undefined> =>
+  readStored(stateDir, id);
+
+// Replaces an existing pointer's record while its name is held open: a name already removed
+// gives ENOENT and nothing is written. The name's own times are touched afterwards, so a watch on
+// the pointers' folder sees the change; touching never creates it.
+const rewritePointer = async (stateDir: string, pointer: Pointer): Promise<void> => {
+  const { id, ...fields } = pointer;
+  try {
+    const anchor = await open(fileOf(stateDir, id), constants.O_RDONLY);
+    try {
       try {
-        await mkdir(lock);
-        break;
+        await mkdir(pointerDir(stateDir, id));
       } catch (error) {
         if (!hasCode(error, "EEXIST")) throw error;
       }
-      // The holder is named by pid and start time, so a pid used again by another process never
-      // keeps a lock its first owner left behind; a lock from before start times names a pid only.
-      const [pid = "", started_at] = (
-        await readFile(join(lock, "pid"), "utf8").catch(() => "")
-      ).split("\n");
-      const holder = Number(pid);
-      const gone =
-        holder > 0 &&
-        (started_at === undefined || started_at === ""
-          ? !isAlive(holder)
-          : (await identify(holder, started_at)) === "gone");
-      if (gone) await rm(lock, { recursive: true, force: true });
-      else await changes.next();
+      await writeJson(recordOf(stateDir, id), fields);
+      const at = new Date();
+      await lutimes(fileOf(stateDir, id), at, at);
+    } finally {
+      await anchor.close();
     }
-  } finally {
-    changes.close();
-  }
-  await writeFile(join(lock, "pid"), [String(process.pid), (await ownStart()) ?? ""].join("\n"));
-  return () => rm(lock, { recursive: true, force: true });
-};
-
-export const withPointerLock = async <T>(stateDir: string, id: string, run: () => Promise<T>) => {
-  const release = await takePointerLock(stateDir, id);
-  try {
-    return await run();
-  } finally {
-    await release();
+  } catch (error) {
+    if (!hasCode(error, "ENOENT")) throw error;
   }
 };
 
 /** Removes a pointer's record; its key stays claimed unless `release` (pointer-claims.ts). */
 export const removePointer = (stateDir: string, pointer: Pointer): Promise<void> =>
-  withPointerLock(stateDir, pointer.id, () => rm(fileOf(stateDir, pointer.id), { force: true }));
+  withPointerLock(stateDir, pointer.id, async () => {
+    await rm(fileOf(stateDir, pointer.id), { force: true });
+    await rm(pointerDir(stateDir, pointer.id), { recursive: true, force: true });
+  });
 
 /**
  * Records what an answer said about a pointer's thread, onto the record as it is now. A pointer
@@ -215,10 +204,10 @@ export const refreshPointer = (
   seen: Partial<Omit<PointerFields, "id">>,
   initialName?: string,
 ): Promise<void> =>
-  withPointerLock(stateDir, pointer.id, async () => {
+  withExistingLock(stateDir, pointer.id, async () => {
     const current = await readPointer(stateDir, pointer.id);
     if (current !== undefined)
-      await savePointer(stateDir, {
+      await rewritePointer(stateDir, {
         ...current,
         ...seen,
         ...(current.thread === undefined && initialName !== undefined ? { name: initialName } : {}),
@@ -237,7 +226,12 @@ const one = (matches: readonly Pointer[], target: string): Pointer | undefined =
 /** The pointer `target` names: its local id, device thread id, alias, name or an id prefix. */
 export const findPointer = (pointers: readonly Pointer[], target: string): Pointer | undefined => {
   const live = pointers.filter((pointer) => pointer.state !== "gone");
-  const exact = pointers.find((pointer) => pointer.id === target || pointer.thread === target);
+  const exact =
+    pointers.find((pointer) => pointer.id === target) ??
+    one(
+      pointers.filter((pointer) => pointer.thread === target),
+      target,
+    );
   if (exact !== undefined) return exact;
   const prefixed = (pointer: Pointer): boolean =>
     pointer.id.startsWith(target) || pointer.thread?.startsWith(target) === true;
@@ -255,19 +249,8 @@ export const findPointer = (pointers: readonly Pointer[], target: string): Point
 };
 
 /** The pointer for a `<device>/<thread>` address, when this machine created that thread. */
-export const pointerAt = (
-  pointers: readonly Pointer[],
-  device: string,
-  thread: string,
-): Pointer | undefined => {
-  const onDevice = pointers.filter((pointer) => pointer.device === device);
-  return (
-    onDevice.find((pointer) => pointer.thread === thread) ??
-    (thread.length >= PREFIX_MIN
-      ? one(
-          onDevice.filter((pointer) => pointer.thread?.startsWith(thread) === true),
-          thread,
-        )
-      : undefined)
+export const pointerAt = (pointers: readonly Pointer[], id: string): Pointer | undefined =>
+  one(
+    pointers.filter((pointer) => pointer.thread === id),
+    id,
   );
-};

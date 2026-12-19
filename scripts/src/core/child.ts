@@ -1,4 +1,4 @@
-import { closeSync, statSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { ChildExit, ChildHandle, SpawnCommand, Stdin } from "../driver/contract.ts";
 import { ANCHOR_FD, ENV_FD } from "./exec-harness.ts";
@@ -11,7 +11,7 @@ import { assertNever } from "./result.ts";
 import { tailFile } from "./tail.ts";
 
 export type ChildFiles = {
-  /** The child writes its own stdout here. */
+  /** Only the owning runner writes these logs, never a child it may outlive. */
   readonly stdout: string;
   readonly stderr: string;
   /** Called with each stdout line the moment the core reads it. */
@@ -117,7 +117,8 @@ export const spawnChild = (
   if (statSync(command.cwd, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new Error(`${command.cwd} is not a folder`);
   }
-  // Created before the spawn, so the tail can watch the file from its first byte.
+  // A dead runner closes the read ends. Even before a pid is recorded the child has
+  // no descriptor that can change the thread.
   // The runner itself runs under bun, so its own executable starts exec-harness.ts. The `bun` on
   // PATH may be a shim (mise, asdf, a test gate) that cannot run in the empty environment this
   // process gets.
@@ -126,6 +127,7 @@ export const spawnChild = (
   if (names.length > 0 || launch.some((arg) => arg.includes(HIDDEN)))
     throw new Error(`argv_handed: unsafe command line (${names.join(", ")})`);
   appendTextSync(files.stdout, "");
+  appendTextSync(files.stderr, "");
   const hide = Object.values(files.handed ?? {});
   const hiding = hide.some((value) => value !== "");
   // With values to hide, stdout comes over a private pipe and its frames are masked before they
@@ -137,13 +139,7 @@ export const spawnChild = (
       return Bun.spawn(launch, {
         cwd: import.meta.dir,
         env: {},
-        stdio: [
-          stdinOf(command.stdin),
-          out?.writer ?? Bun.file(files.stdout),
-          hiding ? "pipe" : Bun.file(files.stderr),
-          "pipe",
-          "pipe",
-        ],
+        stdio: [stdinOf(command.stdin), out?.writer ?? "pipe", "pipe", "pipe", "pipe"],
         detached: true,
       });
     } finally {
@@ -156,6 +152,7 @@ export const spawnChild = (
   const sent =
     typeof envPipe === "number"
       ? sendEnv(envPipe, command.env, (error) => {
+          // The harness cannot start without its environment: say why, and end what was started.
           diagnostic = `could not hand the harness its environment: ${error.message}\n`;
           send(kill, -child.pid, "SIGKILL");
         })
@@ -166,11 +163,6 @@ export const spawnChild = (
     await sent;
     if (diagnostic !== "") yield diagnostic;
   }
-  const logged = hiding
-    ? redactInto(diagnostics(), files.stderr, lineRedactor(hide))
-    : sent.then(() => {
-        if (diagnostic !== "") appendTextSync(files.stderr, diagnostic);
-      });
   // A byte the pipe takes shows that a process still holds its other end, which only the anchor
   // does once the harness runs. A pipe whose other end is gone refuses it either way.
   const anchored = (): boolean => {
@@ -210,15 +202,42 @@ export const spawnChild = (
     const signal = child.signalCode;
     return signal === null ? { code, signal: null } : { code: null, signal: String(signal) };
   });
-  // With handed values the driver consumes only masked lines; otherwise tail the child's file.
-  const tail =
-    out === undefined
-      ? tailFile(files.stdout, exited, files.onLine)
-      : maskedTail(out.reader, files.stdout, files.onLine, hide);
+  const copy = async (pipe: AsyncIterable<Uint8Array | string>, path: string) => {
+    for await (const bytes of pipe) appendFileSync(path, bytes);
+  };
+  // A failed sink must end the producer, but is not evidence that the other pipe
+  // is empty or that the process exited. Publish the error only after all three.
+  const guarded = (p: Promise<void>) =>
+    p.catch((error: unknown) => {
+      // A pipe can fail after exit, when the anchor descriptor is already closed.
+      if (groups.get(child.pid) === group) group.signal("SIGKILL");
+      throw error;
+    });
+  // With handed values the driver consumes only masked lines, and only masked text is kept;
+  // otherwise the runner copies what the child wrote and tails its copy.
+  const masked =
+    out === undefined ? undefined : maskedTail(out.reader, files.stdout, files.onLine, hide);
+  const output = child.stdout;
+  const copied =
+    masked?.drained ??
+    (output instanceof ReadableStream ? copy(output, files.stdout) : Promise.resolve());
+  const logged = hiding
+    ? redactInto(diagnostics(), files.stderr, lineRedactor(hide))
+    : copy(diagnostics(), files.stderr);
+  const done = Promise.allSettled([
+    exited,
+    guarded(copied),
+    guarded(logged),
+    guarded(sent),
+  ] as const).then((results) => {
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+    return exited;
+  });
+  const tail = masked ?? tailFile(files.stdout, done, files.onLine);
   const sink = command.stdin.kind === "pipe" ? child.stdin : undefined;
   return {
     pid: child.pid,
-    exited,
+    exited: done,
     stdin:
       sink === undefined || typeof sink === "number"
         ? undefined

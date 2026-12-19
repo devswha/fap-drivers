@@ -1,3 +1,4 @@
+import { ownerAddress } from "./target.ts";
 import { requireCapability, type Level } from "../driver/capabilities.ts";
 import type { Driver, Model, Reconfigure } from "../driver/contract.ts";
 import { checkModel, findDriver, hookContext, modelSurface, threadDriver } from "./drivers.ts";
@@ -6,10 +7,18 @@ import { handedHost, harnessBinary, hostOf, type Settings } from "./env.ts";
 import { asText, now } from "./files.ts";
 import { checkPublication } from "./publication.ts";
 import { cached, cachedRefusal, receiptFrom, Refusal } from "./result.ts";
-import { addressedCall, claimKey, releaseKey, remember, rememberRefusal } from "./idempotency.ts";
+import {
+  addressedCall,
+  claimKey,
+  releaseKey,
+  remember,
+  recordedKey,
+  rememberRefusal,
+} from "./idempotency.ts";
+import { targeted, withOperation } from "./operation.ts";
 import { firstView } from "./view-codec.ts";
 import { loadRecords, readSession, saveRecord, threadPath, type ThreadRecord } from "./store.ts";
-import { checkNames, locate, requireOpen } from "./target.ts";
+import { checkNames, locate, requireOpen, type Located } from "./target.ts";
 import { threadView, type ThreadStatus, type ThreadView } from "./views.ts";
 
 type Address = {
@@ -73,52 +82,68 @@ const update = async (
   return updated;
 };
 
-const applyRename = async (settings: Settings, params: RenameParams) => {
-  const { name, alias } = params;
-  if (name === undefined && alias === undefined) {
-    throw new Refusal("invalid_arguments", "Pass name, alias or both.");
-  }
-  const { record, others } = await locate(settings, params.thread, params.all_scope);
-  const naming = {
-    ...(name === undefined ? {} : { name }),
-    ...(alias === undefined ? {} : { alias }),
-  };
-  checkNames(others, naming);
-  return update(settings, { ...requireOpen(record), ...naming });
-};
-
+// A keyed update is one operation (operation.ts) over its key and its thread, from its claim to its
+// key's entry, written before the operation lets go: idle is never answered while that entry still
+// says pending, and a refusal withdraws the key inside it. A key already used names its thread by
+// id, so a replay answers for it whatever the address names by now.
 const keyedUpdate = async (
   settings: Settings,
   op: string,
   params: Address,
-  apply: () => Promise<Updated>,
+  work: (located: Located) => Promise<Updated>,
 ) => {
   const call = addressedCall(op, params);
-  if (call === undefined) return apply();
-  const claim = await claimKey(settings.stateDir, call);
-  if (claim.kind === "made") {
-    await locate(settings, claim.made.thread, params.all_scope);
-    if (!claim.made.first)
-      throw new Refusal("idempotency_conflict", "The original update receipt is missing.");
-    return receiptFrom(undefined, asText(claim.made.first["warning"]), {
-      first: { thread: firstView(claim.made.first) },
-    });
-  }
-  try {
-    const first = await apply();
-    return cached(first, () =>
-      remember(settings.stateDir, call, { thread: first.thread.thread, first }),
-    );
-  } catch (error) {
-    if (error instanceof Refusal && error.body.details?.["reason"] === "delivery_unknown")
-      throw await cachedRefusal(error, () => rememberRefusal(settings.stateDir, call, error));
-    await releaseKey(settings.stateDir, call);
-    throw error;
-  }
+  const owner = async () =>
+    call === undefined ? undefined : (await recordedKey(settings.stateDir, call))?.thread;
+  const thread = {
+    address: params.thread,
+    owner,
+    ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
+  };
+  return withOperation(settings, { keys: [call], thread }, async (located) => {
+    if (call === undefined) return work(targeted(located));
+    const claim = await claimKey(settings.stateDir, call);
+    if (claim.kind === "made") {
+      // The caller's scope applies to the key's original thread too, however it became known.
+      await locate(
+        settings,
+        ownerAddress(params.thread, claim.made.thread, settings),
+        params.all_scope,
+      );
+      if (!claim.made.first)
+        throw new Refusal("idempotency_conflict", "The original update receipt is missing.");
+      return receiptFrom(undefined, asText(claim.made.first["warning"]), {
+        first: { thread: firstView(claim.made.first) },
+      });
+    }
+    try {
+      const first = await work(targeted(located));
+      return await cached(first, () =>
+        remember(settings.stateDir, call, { thread: first.thread.thread, first }),
+      );
+    } catch (error) {
+      if (error instanceof Refusal && error.body.details?.["reason"] === "delivery_unknown")
+        throw await cachedRefusal(error, () => rememberRefusal(settings.stateDir, call, error));
+      await releaseKey(settings.stateDir, call);
+      throw error;
+    }
+  });
 };
 
-export const renameThread = (settings: Settings, params: RenameParams) =>
-  keyedUpdate(settings, "thread_rename", params, () => applyRename(settings, params));
+export const renameThread = async (settings: Settings, params: RenameParams) => {
+  const { name, alias } = params;
+  if (name === undefined && alias === undefined) {
+    throw new Refusal("invalid_arguments", "Pass name, alias or both.");
+  }
+  return keyedUpdate(settings, "thread_rename", params, ({ record, others }) => {
+    const naming = {
+      ...(name === undefined ? {} : { name }),
+      ...(alias === undefined ? {} : { alias }),
+    };
+    checkNames(others, naming);
+    return update(settings, { ...requireOpen(record), ...naming });
+  });
+};
 
 // A live session hears about the change before it is stored; a refusal leaves both as they were.
 // A live_reconfigure surface is only told through the record: its runner applies the stored
@@ -147,37 +172,41 @@ const reconfigure = async (
   });
 };
 
-const applyModel = async (settings: Settings, params: SetModelParams) => {
-  const { record } = await locate(settings, params.thread, params.all_scope);
-  const open = requireOpen(record);
-  const driver = await threadDriver(open);
-  const named = params.provider === undefined ? params.model : `${params.provider}/${params.model}`;
-  const model = await checkModel(settings, driver, named);
-  return update(settings, { ...open, model }, () =>
-    reconfigure(settings, open, driver, { kind: "model", model }),
-  );
-};
-
 export const setModel = (settings: Settings, params: SetModelParams) =>
-  keyedUpdate(settings, "thread_set_model", params, () => applyModel(settings, params));
+  keyedUpdate(settings, "thread_set_model", params, async ({ record }) => {
+    const open = requireOpen(record);
+    const driver = await threadDriver(open);
+    const named =
+      params.provider === undefined ? params.model : `${params.provider}/${params.model}`;
+    const model = await checkModel(settings, driver, named);
+    return update(settings, { ...open, model }, () =>
+      reconfigure(settings, open, driver, { kind: "model", model }),
+    );
+  });
 
 export const setReasoning = async (settings: Settings, params: SetReasoningParams) => {
-  const { record } = await locate(settings, params.thread, params.all_scope);
-  const open = requireOpen(record);
-  if (params.scope === "turn") {
-    throw new Refusal("unsupported", "A reasoning level applies to the whole session.", {
-      next_action: 'Pass scope "session" or leave scope out.',
-      details: { reason: "turn_scope_unsupported" },
-    });
-  }
-  const driver = await threadDriver(open);
-  requireCapability(driver, { kind: "reasoning", level: params.level });
-  return update(settings, { ...open, reasoning: params.level }, () =>
-    reconfigure(settings, open, driver, {
-      kind: "reasoning",
-      level: params.level,
-    }),
-  );
+  const thread = {
+    address: params.thread,
+    ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
+  };
+  return withOperation(settings, { thread }, async (located) => {
+    const { record } = targeted(located);
+    const open = requireOpen(record);
+    if (params.scope === "turn") {
+      throw new Refusal("unsupported", "A reasoning level applies to the whole session.", {
+        next_action: 'Pass scope "session" or leave scope out.',
+        details: { reason: "turn_scope_unsupported" },
+      });
+    }
+    const driver = await threadDriver(open);
+    requireCapability(driver, { kind: "reasoning", level: params.level });
+    return update(settings, { ...open, reasoning: params.level }, () =>
+      reconfigure(settings, open, driver, {
+        kind: "reasoning",
+        level: params.level,
+      }),
+    );
+  });
 };
 
 // Nothing is cached, so every call already reads the harness's current list; `refresh` is

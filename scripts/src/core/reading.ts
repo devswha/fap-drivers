@@ -1,7 +1,8 @@
+import { machineId, nodeId } from "./origin.ts";
 import type { Settings } from "./env.ts";
 import { Refusal } from "./result.ts";
 import { threadPath } from "./store.ts";
-import { waitForTurns } from "./stop.ts";
+import { waitForTurns } from "./turn-wait.ts";
 import { locate } from "./target.ts";
 import { DEFAULT_BYTES, MAX_BYTES, pageItems, readItems, type Item } from "./transcript.ts";
 import { readTurns } from "./turns.ts";
@@ -21,6 +22,7 @@ export type ReadParams = {
 };
 
 export type ReadResult = {
+  readonly address: string;
   readonly thread: ThreadView;
   readonly items: readonly Item[];
   readonly truncated: boolean;
@@ -41,7 +43,7 @@ export const readThread = async (settings: Settings, params: ReadParams): Promis
   const wait_ms = within(params.wait_ms, "wait_ms", MAX_WAIT_MS);
   const { record } = await locate(settings, params.thread, params.all_scope);
   const dir = threadPath(settings.stateDir, record.thread);
-  const wait = wait_ms === undefined ? undefined : await waitForTurns(dir, wait_ms);
+  const wait = wait_ms === undefined ? undefined : await waitForTurns(settings, dir, wait_ms);
   const { states } = await readTurns(dir);
   const page = pageItems(await readItems(dir, states), {
     max_bytes,
@@ -49,6 +51,7 @@ export const readThread = async (settings: Settings, params: ReadParams): Promis
   });
   const last = states.at(-1);
   return {
+    address: nodeId(machineId(settings.env), record.thread),
     thread: await threadView(settings.stateDir, record),
     ...page,
     ...(last === undefined ? {} : { turn: turnView(dir, last) }),

@@ -36,6 +36,12 @@ export type Reach = {
   readonly starts: () => readonly ReachLine[];
   /** Writes a stand-in program (a shell body) and returns a PATH that finds it before all else. */
   readonly program: (name: string, body: string) => string;
+  /**
+   * A stand-in reach whose calls run `body`, except the hello a caller asks before a device's
+   * first call: the far home's own skill answers it, as the shared stand-in does (fake-reach.sh
+   * `is_hello`), so the probe never reads an answer scripted for the call that follows.
+   */
+  readonly scripted: (name: Transport, body: string) => string;
 };
 
 const parseLine = (line: string): ReachLine | undefined => {
@@ -75,6 +81,13 @@ export const makeReach = (rig: Rig, transport: Transport): Reach => {
   rig.set("FAKE_REMOTE_HOME", far);
   rig.set("FAKE_REACH_LOG", log);
   const state = join(far, ".local", "state", "omo-harness");
+  const program = (name: string, body: string) => {
+    const dir = join(rig.base, `${name}-bin`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(dir, name), 0o755);
+    return `${dir}:${env.PATH}`;
+  };
   return {
     far,
     env,
@@ -94,13 +107,12 @@ export const makeReach = (rig: Rig, transport: Transport): Reach => {
         env: { ...env, HOME: far, OMO_HARNESS_STATE: state, OMO_HARNESS_WORKSPACE: far, ...extra },
         home: far,
       }),
-    program: (name, body) => {
-      const dir = join(rig.base, `${name}-bin`);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
-      chmodSync(join(dir, name), 0o755);
-      return `${dir}:${env.PATH}`;
-    },
+    program,
+    scripted: (name, body) =>
+      program(
+        name,
+        `case "$*" in *" sh 'hello'" | *" sh hello") exec '${join(bin, name)}' "$@" ;; esac\n${body}`,
+      ),
     starts: () =>
       existsSync(log)
         ? readFileSync(log, "utf8")

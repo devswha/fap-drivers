@@ -1,0 +1,43 @@
+{
+  "accepted": {
+    "kind": "ok",
+    "address": "fixture/<id>",
+    "thread": "<id>",
+    "turn_id": "t0001",
+    "delivery": "new_turn",
+    "result_path": "<home>/state/threads/<id>/turns/t0001/result.json",
+    "events_path": "<home>/state/threads/<id>/events.ndjson",
+    "watch_command": "OMO_HARNESS_STATE='<home>/state' bun '<scripts>/cli.ts' watch <id> --from t0001"
+  },
+  "unknown parameter: details.accepted": {
+    "kind": "error",
+    "error": {
+      "code": "invalid_arguments",
+      "message": "Unknown parameter: surprise.",
+      "details": {
+        "unknown": ["surprise"],
+        "accepted": [
+          "thread",
+          "all_scope",
+          "message",
+          "delivery",
+          "expected_turn_id",
+          "summary",
+          "idempotency_key"
+        ]
+      }
+    }
+  },
+  "missing thread": {
+    "kind": "error",
+    "error": {
+      "code": "not_found",
+      "message": "No visible thread matches \"absent\".",
+      "next_action": "Call thread_list and pass a row's thread value.",
+      "details": {
+        "reason": "no_thread",
+        "visible": []
+      }
+    }
+  }
+}

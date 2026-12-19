@@ -4,7 +4,7 @@ import { waitForFile } from "../core/files.ts";
 import { TurnId } from "../core/ids.ts";
 import { readSession } from "../core/store.ts";
 import { turnFiles } from "../core/turns.ts";
-import { WAIT_MS } from "./bench.ts";
+import { WAIT_MS } from "./waits.ts";
 import {
   expectOk,
   judge,

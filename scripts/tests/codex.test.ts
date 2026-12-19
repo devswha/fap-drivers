@@ -111,7 +111,12 @@ test("a schema thread passes --output-schema with its file on first and resumed 
     await client.thread_create({
       harness: "codex",
       prompt: "a",
-      json_schema: { type: "object", properties: { block: { type: "number" } } },
+      json_schema: {
+        type: "object",
+        properties: { block: { type: "number" } },
+        required: ["block"],
+        additionalProperties: false,
+      },
     }),
   ).thread;
   await quiet(client, thread);

@@ -9,7 +9,7 @@
     "format": "bun fmt --no-script",
     "format:check": "bun fmt --no-script --check",
     "test": "bun test --timeout 30000",
-    "verify": "bun check --no-script && oxlint --type-aware --deny-warnings && bun fmt --no-script --check && bun test --timeout 30000"
+    "verify": "bun check --no-script && oxlint --type-aware --deny-warnings && bun fmt --no-script --check && bun test --timeout 30000 && bun tools/check-vendor.ts"
   },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.332",

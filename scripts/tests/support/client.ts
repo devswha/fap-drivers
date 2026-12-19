@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness, type Result } from "../../sdk.ts";
+import { KIT_ENV } from "../../src/conformance/protocol.ts";
 import type { Rig } from "./rig.ts";
 
 const ECHO_DRIVER = join(import.meta.dir, "echo-driver.ts");
@@ -86,8 +87,15 @@ export const testEnv = (rig: Rig): Record<string, string> => ({
   HC_TERMINAL_ID: "",
 });
 
-/** A client over the rig's state folder; build it after setting the fake's switches. */
-export const clientFor = (rig: Rig): Harness => connect({ env: testEnv(rig), home: rig.base });
+export const clientFor = (rig: Rig): Harness => {
+  // A released hold, set in this process's environment (dispose restores it): the client's own
+  // setting, never a value it hands over, which connect would refuse as too short to hide.
+  if (process.env[KIT_ENV.mode] === undefined) {
+    rig.hold();
+    rig.release();
+  }
+  return connect({ env: testEnv(rig), home: rig.base });
+};
 
 export const ok = <T>(result: Result<T>): T => {
   if (result.kind === "ok") return result;

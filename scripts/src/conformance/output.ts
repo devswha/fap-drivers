@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { waitForFile } from "../core/files.ts";
 import { TurnId } from "../core/ids.ts";
 import { readResult, readTurns, turnFiles } from "../core/turns.ts";
-import { gone, until, WAIT_MS } from "./bench.ts";
+import { gone, until, WAIT_MS } from "./waits.ts";
 import {
   judge,
   notClaimed,
@@ -21,6 +21,7 @@ const SCHEMA = {
   type: "object",
   properties: { block: { type: "number" } },
   required: ["block"],
+  additionalProperties: false,
 } as const;
 
 const T1 = TurnId("t0001");

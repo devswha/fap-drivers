@@ -1,0 +1,127 @@
+import { PROTOCOL, outdatedSkill } from "./protocol.ts";
+import type { Settings } from "../core/env.ts";
+import { parseLine } from "../core/events.ts";
+import type { FollowOptions } from "../core/follow.ts";
+import { shown, type ThreadEvent } from "../core/progress.ts";
+import { ERROR_CODES, Refusal } from "../core/result.ts";
+import { parseEvent } from "../core/transcript.ts";
+import { asNumber } from "../core/files.ts";
+import { quote, runOn, streamFrom, transportOf } from "./reach.ts";
+import { REMOTE_CLI, TOOL_PATH, unavailable } from "./remote.ts";
+import type { Route } from "./route.ts";
+
+// Where the device's events stand: every event after this `seq` is still to come.
+type Cursor = { readonly kind: "cursor"; readonly seq: number };
+type Delivered = ThreadEvent | Cursor;
+
+/** One delivered value of a host's event stream as the caller reads it, whatever route carried it. */
+export const deliveredOf = (line: string): Delivered | undefined => {
+  const json = parseLine(line);
+  if (json?.["kind"] === "idle") return { kind: "idle" };
+  const seq = asNumber(json?.["seq"]);
+  if (json?.["kind"] === "cursor" && seq !== undefined) return { kind: "cursor", seq };
+  const stored = parseEvent(line);
+  return stored === undefined ? undefined : shown(stored);
+};
+
+/** How a route names its thread to the device: in every scope or not, by whole ID or by name. */
+export const selectionOf = (route: Route) => ({
+  all_scope:
+    route.allScope === true || (route.allScope === undefined && route.pointer !== undefined),
+  byId: route.byId === true || route.pointer !== undefined,
+});
+
+const selector = (route: Route) => {
+  const { all_scope, byId } = selectionOf(route);
+  return `--protocol ${PROTOCOL} ${all_scope ? "--all-scope" : ""} --selector ${byId ? "exact" : "bare"}`;
+};
+
+const flagsOf = (options: FollowOptions): string[] => [
+  ...(options.replay === true ? ["--replay"] : []),
+  ...(options.until_idle === true ? ["--until-idle"] : []),
+  ...(options.from_seq === undefined ? [] : ["--from-seq", String(options.from_seq)]),
+  ...(options.from_turn === undefined ? [] : ["--from-turn", quote(options.from_turn)]),
+];
+
+// The device's CLI says why it stopped on stderr as `<code>: <message>`; that refusal is the
+// one handed on, and anything else is a device that did not answer.
+const failure = (device: string, stderr: string, stdout: string): Refusal => {
+  if (/^usage:|^unsupported: .*\bprotocol\b/m.test(stderr)) return outdatedSkill(device);
+  const match = /^([a-z_]+): (.*)$/m.exec(stderr);
+  const code = ERROR_CODES.find((known) => known === match?.[1]);
+  if (code !== undefined) return new Refusal(code, match?.[2] ?? code, { details: { device } });
+  return unavailable(device, `${stdout}${stderr}`);
+};
+
+// herdr-core prints what a command wrote only once it has exited, so over it a subscription is a
+// chain of short reads (`cli.ts poll`): each ends at its first new events, or with none after
+// POLL_WAIT_MS, and the next starts after the last `seq` the device read. The first read answers
+// at once, so the subscription knows where it stands before any event arrives.
+const POLL_WAIT_MS = 60_000;
+const POLL_TIMEOUT_S = 120;
+
+async function* polled(
+  settings: Settings,
+  route: Route,
+  options: FollowOptions,
+  signal?: AbortSignal,
+): AsyncGenerator<Delivered> {
+  const stopped = (): boolean => signal?.aborted === true;
+  let next = options;
+  let wait = 0;
+  while (!stopped()) {
+    const flags = [...flagsOf(next), "--wait-ms", String(wait)].join(" ");
+    wait = POLL_WAIT_MS;
+    const output = await runOn(settings, {
+      device: route.device,
+      script: `${TOOL_PATH}; exec bun ${REMOTE_CLI} stream poll ${quote(route.thread)} ${selector(route)} ${flags}`,
+      timeout_s: POLL_TIMEOUT_S,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (stopped()) return;
+    if (output.exit_code !== 0) throw failure(route.device, output.stderr, output.stdout);
+    let seq: number | undefined;
+    for (const text of output.stdout.split("\n")) {
+      const delivered = deliveredOf(text);
+      if (delivered === undefined) continue;
+      if (delivered.kind === "cursor") seq = delivered.seq;
+      yield delivered;
+      if (delivered.kind === "idle") return;
+    }
+    if (seq === undefined) throw unavailable(route.device, `${output.stdout}${output.stderr}`);
+    next = { ...(options.until_idle === true ? { until_idle: true } : {}), from_seq: seq + 1 };
+  }
+}
+
+// A device thread's events and, before them, the `seq` they start after.
+export async function* subscribed(
+  settings: Settings,
+  route: Route,
+  options: FollowOptions,
+  signal?: AbortSignal,
+): AsyncGenerator<Delivered> {
+  if (transportOf(settings) === "hc") {
+    yield* polled(settings, route, options, signal);
+    return;
+  }
+  const flags = [...flagsOf(options), "--cursor"].join(" ");
+  const line = `${TOOL_PATH}; exec bun ${REMOTE_CLI} stream events ${quote(route.thread)} ${selector(route)} ${flags}`;
+  const stream = streamFrom(settings, route.device, line);
+  const stop = (): void => {
+    void stream.stop();
+  };
+  signal?.addEventListener("abort", stop);
+  try {
+    for await (const text of stream.lines) {
+      const delivered = deliveredOf(text);
+      if (delivered !== undefined) yield delivered;
+    }
+    const output = await stream.exited;
+    if (output.exit_code !== 0 && signal?.aborted !== true) {
+      throw failure(route.device, output.stderr, output.stdout);
+    }
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    await stream.stop();
+  }
+}

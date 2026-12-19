@@ -1,118 +1,30 @@
+import { reachOf, resolveMachine } from "./machines.ts";
+import { callerQuiet } from "./caller-writers.ts";
 import { mkdir } from "node:fs/promises";
 import type { Settings } from "../core/env.ts";
-import { parseLine } from "../core/events.ts";
+import { linkTo } from "../link/link.ts";
+import { selectionOf } from "./subscription.ts";
+import { ledgerPath } from "../core/writer-ledger.ts";
 import type { FollowOptions, WatchLine } from "../core/follow.ts";
-import { shown, type ThreadEvent } from "../core/progress.ts";
-import { ERROR_CODES, Refusal } from "../core/result.ts";
+import type { ThreadEvent } from "../core/progress.ts";
+import { Refusal } from "../core/result.ts";
 import { RESCAN_MS, watchPaths } from "../core/tail.ts";
-import { parseEvent } from "../core/transcript.ts";
-import { isReachPointer, loadPointers, remotesDir, type Pointer } from "./pointers.ts";
-import { asNumber, isSystemError } from "../core/files.ts";
-import { quote, runOn, streamFrom, transportOf } from "./reach.ts";
-import { REMOTE_CLI, TOOL_PATH, unavailable } from "./remote.ts";
+import { isReachPointer, loadPointers, pointerDir, remotesDir, type Pointer } from "./pointers.ts";
+import { isSystemError } from "../core/files.ts";
 import type { Route } from "./route.ts";
 
-// Where the device's events stand: every event after this `seq` is still to come.
-type Cursor = { readonly kind: "cursor"; readonly seq: number };
-type Delivered = ThreadEvent | Cursor;
-
-const deliveredOf = (line: string): Delivered | undefined => {
-  const json = parseLine(line);
-  if (json?.["kind"] === "idle") return { kind: "idle" };
-  const seq = asNumber(json?.["seq"]);
-  if (json?.["kind"] === "cursor" && seq !== undefined) return { kind: "cursor", seq };
-  const stored = parseEvent(line);
-  return stored === undefined ? undefined : shown(stored);
-};
-
-const flagsOf = (options: FollowOptions): string[] => [
-  ...(options.replay === true ? ["--replay"] : []),
-  ...(options.until_idle === true ? ["--until-idle"] : []),
-  ...(options.from_seq === undefined ? [] : ["--from-seq", String(options.from_seq)]),
-  ...(options.from_turn === undefined ? [] : ["--from-turn", quote(options.from_turn)]),
-];
-
-// The device's CLI says why it stopped on stderr as `<code>: <message>`; that refusal is the
-// one handed on, and anything else is a device that did not answer.
-const failure = (device: string, stderr: string, stdout: string): Refusal => {
-  const match = /^([a-z_]+): (.*)$/m.exec(stderr);
-  const code = ERROR_CODES.find((known) => known === match?.[1]);
-  if (code !== undefined) return new Refusal(code, match?.[2] ?? code, { details: { device } });
-  return unavailable(device, `${stdout}${stderr}`);
-};
-
-// herdr-core prints what a command wrote only once it has exited, so over it a subscription is a
-// chain of short reads (`cli.ts poll`): each ends at its first new events, or with none after
-// POLL_WAIT_MS, and the next starts after the last `seq` the device read. The first read answers
-// at once, so the subscription knows where it stands before any event arrives.
-const POLL_WAIT_MS = 60_000;
-const POLL_TIMEOUT_S = 120;
-
-async function* polled(
+const subscribeOn = (
   settings: Settings,
   route: Route,
   options: FollowOptions,
   signal?: AbortSignal,
-): AsyncGenerator<Delivered> {
-  const stopped = (): boolean => signal?.aborted === true;
-  let next = options;
-  let wait = 0;
-  while (!stopped()) {
-    const flags = [...flagsOf(next), "--wait-ms", String(wait)].join(" ");
-    wait = POLL_WAIT_MS;
-    const output = await runOn(settings, {
-      device: route.device,
-      script: `${TOOL_PATH}; exec bun ${REMOTE_CLI} poll ${quote(route.thread)} ${flags}`,
-      timeout_s: POLL_TIMEOUT_S,
-      ...(signal === undefined ? {} : { signal }),
-    });
-    if (stopped()) return;
-    if (output.exit_code !== 0) throw failure(route.device, output.stderr, output.stdout);
-    let seq: number | undefined;
-    for (const text of output.stdout.split("\n")) {
-      const delivered = deliveredOf(text);
-      if (delivered === undefined) continue;
-      if (delivered.kind === "cursor") seq = delivered.seq;
-      yield delivered;
-      if (delivered.kind === "idle") return;
-    }
-    if (seq === undefined) throw unavailable(route.device, `${output.stdout}${output.stderr}`);
-    next = { ...(options.until_idle === true ? { until_idle: true } : {}), from_seq: seq + 1 };
-  }
-}
-
-// A device thread's events and, before them, the `seq` they start after.
-async function* subscribed(
-  settings: Settings,
-  route: Route,
-  options: FollowOptions,
-  signal?: AbortSignal,
-): AsyncGenerator<Delivered> {
-  if (transportOf(settings) === "hc") {
-    yield* polled(settings, route, options, signal);
-    return;
-  }
-  const flags = [...flagsOf(options), "--cursor"].join(" ");
-  const line = `${TOOL_PATH}; exec bun ${REMOTE_CLI} events ${quote(route.thread)} ${flags}`;
-  const stream = streamFrom(settings, route.device, line);
-  const stop = (): void => {
-    void stream.stop();
-  };
-  signal?.addEventListener("abort", stop);
-  try {
-    for await (const text of stream.lines) {
-      const delivered = deliveredOf(text);
-      if (delivered !== undefined) yield delivered;
-    }
-    const output = await stream.exited;
-    if (output.exit_code !== 0 && signal?.aborted !== true) {
-      throw failure(route.device, output.stderr, output.stdout);
-    }
-  } finally {
-    signal?.removeEventListener("abort", stop);
-    await stream.stop();
-  }
-}
+) =>
+  linkTo(settings, route.device).subscribe({
+    ...options,
+    thread: route.thread,
+    ...selectionOf(route),
+    ...(signal && { signal }),
+  });
 
 /**
  * A device thread's events, read from `cli.ts events` running on that device through the reach.
@@ -124,8 +36,25 @@ export async function* deviceEvents(
   options: FollowOptions,
   signal?: AbortSignal,
 ): AsyncGenerator<ThreadEvent> {
-  for await (const delivered of subscribed(settings, route, options, signal)) {
-    if (delivered.kind !== "cursor") yield delivered;
+  let next = options;
+  for (;;) {
+    const before =
+      options.until_idle === true ? await callerQuiet(settings.stateDir, signal) : undefined;
+    let retry = false;
+    for await (const delivered of subscribeOn(settings, route, next, signal)) {
+      if (delivered.kind === "cursor" || "seq" in delivered)
+        next = { ...options, from_seq: delivered.seq + 1 };
+      if (
+        delivered.kind === "idle" &&
+        before !== undefined &&
+        before !== (await callerQuiet(settings.stateDir, signal))
+      ) {
+        retry = true;
+        break;
+      }
+      if (delivered.kind !== "cursor") yield delivered;
+    }
+    if (!retry || signal?.aborted) return;
   }
 }
 
@@ -141,6 +70,17 @@ const rescanMs = (settings: Settings): number => {
 
 type Subscription = { readonly abort: AbortController; readonly ended: Promise<void> };
 
+// A subscription cut before its start arrived is redialled from where the thread stands then,
+// which can pass over turns that began and ended in between (link/subscribe.ts), so the watch
+// says so instead of going on as if nothing was missed.
+const startLost = (error: unknown): error is Refusal =>
+  error instanceof Refusal && error.body.details?.["reason"] === "cursor_unknown";
+
+const noticeOf = (error: Error): string =>
+  startLost(error)
+    ? `subscription dropped before its start was known, events in between may be missing; redialled on the next change: ${error.message}`
+    : `subscription dropped, redialled on the next change: ${error.message}`;
+
 /**
  * Every open device pointer followed for as long as it stays open: a subscription starts for a
  * pointer created later, starts again (from the `seq` it had reached, which the device tells it
@@ -154,7 +94,10 @@ export async function* pointerLines(
 ): AsyncGenerator<WatchLine> {
   const dir = remotesDir(settings.stateDir);
   await mkdir(dir, { recursive: true });
-  const changes = watchPaths([dir], rescanMs(settings));
+  const changes = watchPaths(
+    [dir, settings.stateDir, ledgerPath(pointerDir(settings.stateDir, "watch"))],
+    rescanMs(settings),
+  );
   const close = (): void => {
     changes.close();
   };
@@ -175,7 +118,9 @@ export async function* pointerLines(
   ) => {
     const name = `${pointer.device}/${pointer.name}`;
     try {
-      for await (const event of subscribed(settings, route, options, abort.signal)) {
+      const owner = await resolveMachine(settings, route.device, abort.signal);
+      const current = { ...route, device: reachOf(owner), byId: true };
+      for await (const event of subscribeOn(settings, current, options, abort.signal)) {
         if ("seq" in event) lastSeq.set(pointer.id, event.seq);
         if (event.kind === "cursor") continue;
         lines.push({ name, event });
@@ -185,12 +130,9 @@ export async function* pointerLines(
       // A refusal is the reach saying it stopped, and a system error is this machine failing to
       // start or keep the reach for now: either drops only this subscription, redialled like a
       // dropped reach. Anything else is a defect here and ends the watch instead of vanishing.
-      if (isSystemError(error)) {
+      if (isSystemError(error) || startLost(error)) {
         held.add(pointer.id);
-        lines.push({
-          name,
-          notice: `subscription dropped, redialled on the next change: ${error.message}`,
-        });
+        lines.push({ name, notice: noticeOf(error) });
         changes.poke();
       } else if (!(error instanceof Refusal)) {
         defect ??= error;
