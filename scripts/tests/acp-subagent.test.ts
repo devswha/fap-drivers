@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { isRecord, waitForFile } from "../src/core/disk/files.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
-import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { ok, quietAll, refusal, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // fap#11 end to end on the ACP wire: an agent's turn starts a child, the child says something,
@@ -245,4 +245,61 @@ for (const version of [1, 2] as const) {
       expect(ok(await client.thread_read({ thread: uThread })).turn?.status).not.toBe("canceled");
     }, 60_000);
   }
+}
+
+for (const version of [1, 2] as const) {
+  test(`an idle child cannot be cancelled through a still-running ACP v${version} parent`, async () => {
+    const drivers = join(rig.base, "drivers");
+    mkdirSync(drivers, { recursive: true });
+    writeFileSync(
+      join(drivers, "spawning.json"),
+      JSON.stringify({
+        fap: 1,
+        id: "spawning",
+        label: "Spawns children",
+        wire: "acp",
+        command: [FAKE_ACP],
+        acp: { versions: [version] },
+      }),
+    );
+    rig.hold();
+    rig.set(
+      "FAKE_ACP",
+      JSON.stringify({
+        caps: version === 2 ? {} : { loadSession: true },
+        script: [
+          parent({
+            sessionUpdate: "subagent_update",
+            sessionId: CHILD,
+            state: { state: "running" },
+            capabilities: { cancel: {} },
+          }),
+          parent({ sessionUpdate: "subagent_update", sessionId: CHILD, state: { state: "idle" } }),
+        ],
+      }),
+    );
+    client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
+    try {
+      const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+        .thread;
+      expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+      let id: string | undefined;
+      for await (const ev of client.events({ thread, replay: true, vocabulary: 2 })) {
+        if (
+          isRecord(ev) &&
+          ev["kind"] === "subagent" &&
+          ev["state"] === "idle" &&
+          typeof ev["thread"] === "string"
+        ) {
+          id = ev["thread"];
+          break;
+        }
+      }
+      if (!id) throw new Error("missing idle child");
+      const result = await client.entity_cancel({ thread, entity: "subagent", entity_id: id });
+      expect(refusal(result)).toEqual({ code: "not_found", reason: "entity_inactive" });
+    } finally {
+      rig.release();
+    }
+  }, 60_000);
 }

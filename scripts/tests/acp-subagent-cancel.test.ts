@@ -12,30 +12,38 @@ const update = (body: Frame): Frame => ({
   params: { sessionId: "parent", update: body },
 });
 
-const cancelling = async (frames: readonly Frame[]) => {
+const fixture = (frames: readonly Frame[]) => {
   const sent: Frame[] = [];
   const canceller = entityCanceller({
     ask: () => Promise.reject(new Error("no request expected")),
     notify: (frame) => sent.push(frame),
   });
   for (const frame of frames) canceller.observe(frame);
-  let settled: Settlement | undefined;
-  const control: Control = {
-    id: "c",
-    kind: "cancel_entity",
-    entity: "subagent",
-    entity_id: "child",
-    settle: (settlement) => {
-      settled = settlement;
-      return Promise.resolve(true);
-    },
+  const cancel = async () => {
+    let settled: Settlement | undefined;
+    const control: Control = {
+      id: "c",
+      kind: "cancel_entity",
+      entity: "subagent",
+      entity_id: "child",
+      settle: (settlement) => {
+        settled = settlement;
+        return Promise.resolve(true);
+      },
+    };
+    await canceller.serve(
+      (async function* () {
+        yield control;
+      })(),
+    );
+    return settled;
   };
-  await canceller.serve(
-    (async function* () {
-      yield control;
-    })(),
-  );
-  return { settled, sent };
+  return { cancel, sent, canceller };
+};
+
+const cancelling = async (frames: readonly Frame[]) => {
+  const { cancel, sent } = fixture(frames);
+  return { settled: await cancel(), sent };
 };
 
 const announced = (capabilities?: Frame) =>
@@ -127,3 +135,36 @@ test("cancelActiveChildren cancels active cancellable subagents only", () => {
   canceller.cancelActiveChildren();
   expect(sent).toHaveLength(1);
 });
+
+const childState = (state: string): Frame => ({
+  method: "session/update",
+  params: { sessionId: "child", update: { sessionUpdate: "state_update", state } },
+});
+const inactive = { ok: false, code: "not_found", reason: "entity_inactive" };
+
+for (const state of ["idle", "completed", "failed", "cancelled"]) {
+  test(`a retained cancel offer does not reactivate a child in state ${state}`, async () => {
+    for (const ending of [
+      update({ sessionUpdate: "subagent_update", sessionId: "child", state: { state } }),
+      childState(state),
+    ]) {
+      const { cancel, sent, canceller } = fixture([announced({ cancel: {} }), ending, announced()]);
+      expect(await cancel()).toMatchObject(inactive);
+      expect(sent).toHaveLength(0);
+      canceller.observe(childState("running"));
+      expect(await cancel()).toMatchObject({ ok: true });
+      expect(sent.map((frame) => frame["params"])).toEqual([{ sessionId: "child" }]);
+    }
+  });
+}
+
+for (const parentFirst of [true, false]) {
+  test(`child and parent controls share one cancellation (parent first: ${parentFirst})`, async () => {
+    const { cancel, sent, canceller } = fixture([announced({ cancel: {} })]);
+    if (parentFirst) canceller.cancelActiveChildren();
+    else expect(await cancel()).toMatchObject({ ok: true });
+    canceller.cancelActiveChildren();
+    expect(await cancel()).toMatchObject(inactive);
+    expect(sent).toHaveLength(1);
+  });
+}
