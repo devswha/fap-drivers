@@ -16,6 +16,13 @@ for (const interactive of [false, true]) {
       [checkIn, { ended: true, reason: "exit", status: "done", signal: 9 }],
       "error",
     ],
+    [
+      "output before completion",
+      [{ ended: true, reason: "output", status: "idle" }, done],
+      "success",
+    ],
+    ["unrecognized end reason", [{ ended: true, reason: "unknown", status: "idle" }], "error"],
+    ["malformed second wait", [checkIn, { status: "done" }], "error"],
     ["missing status", [{ ended: true, reason: "status" }], "error"],
     ["still working", [{ ended: true, reason: "status", status: "working" }], "error"],
     [

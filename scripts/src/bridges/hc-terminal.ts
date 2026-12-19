@@ -203,9 +203,17 @@ const waitedOf = (code: number, out: string): Waited => {
           : "program lost";
     return { ended: true, status: "exit", failed: `terminal agent exited (${detail})` };
   }
-  if (reason === "message" || reason === "timeout" || reason === "not_started")
+  if (
+    reason === "message" ||
+    reason === "timeout" ||
+    reason === "not_started" ||
+    reason === "output"
+  )
     return { ended: false, status: "waiting" };
-  return { ended: wait["ended"] === true, status: asText(wait["status"]) ?? "unverified" };
+  // Older status replies can omit the reason but not the completion flag.
+  if (typeof wait["ended"] !== "boolean" || (reason !== undefined && reason !== "status"))
+    return { ended: true, status: "unverified", failed: "unrecognized terminal wait result" };
+  return { ended: wait["ended"], status: asText(wait["status"]) ?? "unverified" };
 };
 
 const dialog = (dispatch: Dispatch) =>

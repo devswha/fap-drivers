@@ -5,6 +5,7 @@ let checkIns = 0;
 let sends = 1;
 let aborted = false;
 let lost = false;
+let malformed = false;
 let ready = false;
 let outcome = "none";
 export function wake() {
@@ -25,17 +26,20 @@ export function staleIdle() {
   lost = true;
   phase = "received";
 }
+export function unknownReason() {
+  if (phase !== "waiting") return;
+  ready = true;
+  malformed = true;
+  phase = "received";
+}
 export function unconfirmed() {
   if (phase === "waiting") phase = "received";
 }
 export function settle() {
   if (phase !== "received") return;
-  outcome = aborted ? "interrupted" : ready && !lost ? "success" : "error";
+  outcome = aborted ? "interrupted" : ready && !malformed && !lost ? "success" : "error";
   phase = "settled";
 }
-export const confirmed = () =>
-  outcome !== "success" || (ready && !lost && !aborted);
-export const interruptWins = () =>
-  phase !== "settled" || aborted === (outcome === "interrupted");
-export const noReplay = () =>
-  sends === 1 && (phase !== "waiting" || outcome === "none");
+export const confirmed = () => outcome !== "success" || (ready && !lost && !malformed && !aborted);
+export const interruptWins = () => phase !== "settled" || aborted === (outcome === "interrupted");
+export const noReplay = () => sends === 1 && (phase !== "waiting" || outcome === "none");
