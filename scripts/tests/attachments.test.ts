@@ -19,7 +19,7 @@ import {
   TURN,
   open,
   opening,
-  reply,
+  reply as appReply,
   completed,
   ioWith,
   methodsSent,
@@ -206,7 +206,7 @@ for (const probe of ["allowed", "refused", "silent"] as const) {
       if (opening(frame, out)) return;
       if (frame["method"] === "mcpServerStatus/list") asked.resolve(frame);
       if (frame["method"] === "turn/start") {
-        out(reply(frame, { turn: { id: TURN, status: "inProgress", items: [] } }));
+        out(appReply(frame, { turn: { id: TURN, status: "inProgress", items: [] } }));
         out(completed("completed"));
       }
     });

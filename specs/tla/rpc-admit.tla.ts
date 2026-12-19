@@ -5,6 +5,7 @@ let sent = false;
 export function interrupt() {
   if (phase !== "probing" && phase !== "allowed") return;
   cutBeforeSend = true;
+  phase = "interrupted";
 }
 export function allow() {
   if (phase === "probing") phase = "allowed";
