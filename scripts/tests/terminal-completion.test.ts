@@ -18,6 +18,15 @@ for (const interactive of [false, true]) {
     ],
     ["missing status", [{ ended: true, reason: "status" }], "error"],
     ["still working", [{ ended: true, reason: "status", status: "working" }], "error"],
+    [
+      "wake before startup",
+      [
+        { ended: true, reason: "not_started", status: "idle" },
+        { ended: true, reason: "message", status: "working" },
+        done,
+      ],
+      "success",
+    ],
     ["check-in followed by completion", [checkIn, done], "success"],
   ] as const) {
     test(`terminal completion: ${name} (interactive=${interactive})`, async () => {

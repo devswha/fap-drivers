@@ -49,6 +49,16 @@
       ]
     },
     {
+      "id": "terminal-completion",
+      "spec": "specs/tla/terminal-completion.tla.ts",
+      "watch": [
+        "scripts/src/bridges/hc-terminal.ts",
+        "scripts/src/bridges/terminal-start.ts",
+        "scripts/src/core/fleet/hc-client.ts",
+        "scripts/tests/terminal-completion.test.ts"
+      ]
+    },
+    {
       "id": "terminal-dispatch",
       "spec": "specs/tla/terminal-dispatch.tla.ts",
       "watch": [

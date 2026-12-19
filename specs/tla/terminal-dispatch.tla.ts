@@ -39,6 +39,10 @@ export function abort() {
 export function stopped() {
   stopping = false;
 }
+let checkedIn = false;
+export function waitAgain() {
+  if (phase === "running") checkedIn = true;
+}
 export function answered() {
   if (phase === "running") phase = "draining";
 }
@@ -50,6 +54,7 @@ export function finish() {
 export function retry() {
   if (phase !== "ended" || next) return;
   next = true;
+  checkedIn = false;
   sent = false;
   aborted = false;
   stops = 0;
@@ -57,5 +62,8 @@ export function retry() {
 }
 export const dispatchBoundary = () => !crossed;
 export const authorized = () => stops <= 1 && (stops === 0 || sent);
-export const isolated = () => phase !== "ended" || (!stopping && header !== delivered);
-export const noPartialTurn = () => phase !== "framing" || (!sent && !aborted && stops === 0);
+export const isolated = () =>
+  phase !== "ended" || (!stopping && header !== delivered);
+export const noPartialTurn = () =>
+  phase !== "framing" || (!sent && !aborted && stops === 0);
+export const waitedAfterSend = () => !checkedIn || sent;
