@@ -1,4 +1,4 @@
-import type { Result } from "./core/result.ts";
+import type { Result } from "./core/primitives/result.ts";
 
 // The shape omo's relay helpers take threads through (`list`, `read`, `send`), answered from this
 // SDK's calls. Typed structurally here so the omo runtime is never imported.

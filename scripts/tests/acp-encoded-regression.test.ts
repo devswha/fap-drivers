@@ -2,13 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bytesRedactor, HIDDEN, lineRedactor } from "../src/core/redact.ts";
-import type { VocabularyBody } from "../src/core/vocabulary.ts";
+import { bytesRedactor, HIDDEN, lineRedactor } from "../src/core/redaction/redact.ts";
+import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
 import { acpEncoded } from "../src/wire/acp/encoded.ts";
 import { openTerminals } from "../src/wire/acp/terminal.ts";
-import { acpEncoded15c2174 } from "./support/encoded-15c2174.ts";
+import { acpEncoded1151312 } from "./support/encoded-1151312.ts";
 
-// A masking change may never mask less than #222 did (15c2174), and ordinary output must be
+// A masking change may never mask less than sisyphuslabs/omo-harness-skill#222 did (1151312), and ordinary output must be
 // stored byte for byte whatever its cuts.
 
 const SECRET = "tok>>>???>>>???-sk-live-51NzQe8RtYw3Ui";
@@ -115,7 +115,7 @@ const random = (size: number): Buffer =>
     }),
   );
 
-test("nothing #222 (15c2174) masked is stored unmasked now, over every style, text form and field", () => {
+test("nothing sisyphuslabs/omo-harness-skill#222 (1151312) masked is stored unmasked now, over every style, text form and field", () => {
   const regressed: string[] = [];
   for (const value of [SECRET, TOKEN]) {
     const cases: string[] = [];
@@ -128,7 +128,7 @@ test("nothing #222 (15c2174) masked is stored unmasked now, over every style, te
       for (const data of cases) {
         const line = update(body(data));
         if (
-          !leaks(stored(acpEncoded15c2174, line, value), value) &&
+          !leaks(stored(acpEncoded1151312, line, value), value) &&
           leaks(
             stored((h) => acpEncoded(h).line, line, value),
             value,

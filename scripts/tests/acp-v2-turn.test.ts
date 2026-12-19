@@ -1,19 +1,21 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { connect } from "../sdk.ts";
 import { KIT_ENV, parseFacts } from "../src/conformance/protocol.ts";
-import { signalProcess } from "../src/core/child.ts";
-import { isRecord, waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { isAlive, readLock } from "../src/core/lock.ts";
-import { turnFiles } from "../src/core/turns.ts";
+import { until } from "../src/conformance/waits.ts";
+import { signalProcess } from "../src/core/process/group-ending.ts";
+import { isRecord, waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { isAlive, readLock } from "../src/core/process/lock.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { exitedPid } from "./support/exit-witness.ts";
 import { makeRig } from "./support/rig.ts";
-import type { Frame } from "../src/driver/specs.ts";
-import { acpDriver, grantedCapabilities } from "../src/driver/acp.ts";
-import { requireCapability, type Capabilities } from "../src/driver/capabilities.ts";
-import { kit } from "../src/driver/kit.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
+import { acpDriver, grantedCapabilities } from "../src/driver-kit/acp.ts";
+import { requireCapability, type Capabilities } from "../src/driver-kit/capabilities.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { recoverTurn } from "../src/wire/acp/recover.ts";
 import type { Session } from "../src/wire/acp/session.ts";
 import { acpWire, turnKey } from "../src/wire/acp/spec.ts";
@@ -235,7 +237,7 @@ test("ohs#199: v2 recovery ends a live orphan uniformly and logs a warning notic
     localRig.set(KIT_ENV.record, join(localRig.base, "facts.ndjson"));
     localRig.set("FAKE_ACP", JSON.stringify({ versions: [2], caps: { session: { status: {} } } }));
     const client = connect({
-      env: { ...testEnv(localRig), OMO_HARNESS_DRIVERS: drivers },
+      env: { ...testEnv(localRig), FAP_DRIVERS_PATH: drivers },
       home: localRig.base,
     });
     try {
@@ -245,14 +247,11 @@ test("ohs#199: v2 recovery ends a live orphan uniformly and logs a warning notic
       const thread = created.thread.thread;
       const threadDir = join(localRig.base, "state", "threads", thread);
       const raw = turnFiles(threadDir, TurnId("t0001")).raw;
-      const deadline = Date.now() + WAIT_MS;
-      while (Date.now() < deadline) {
-        if (existsSync(raw) && readFileSync(raw, "utf8").includes("acp: hello recovery")) break;
-        await Bun.sleep(20);
-      }
-      expect(existsSync(raw) && readFileSync(raw, "utf8").includes("acp: hello recovery")).toBe(
-        true,
-      );
+      const answered = () =>
+        Promise.resolve(
+          existsSync(raw) && readFileSync(raw, "utf8").includes("acp: hello recovery"),
+        );
+      expect(await until(answered, [dirname(raw)], WAIT_MS)).toBe(true);
       expect(await waitForFile(`${hold}.reply-held`, WAIT_MS)).toBe(true);
 
       const lock = await readLock(threadDir);
@@ -261,16 +260,12 @@ test("ohs#199: v2 recovery ends a live orphan uniformly and logs a warning notic
       const runnerPid = lock?.pid ?? 0;
       const agentPid = lock?.child_pid ?? 0;
       signalProcess(runnerPid, "SIGKILL");
-      const killDeadline = Date.now() + WAIT_MS;
-      while (Date.now() < killDeadline && isAlive(runnerPid)) await Bun.sleep(20);
-      expect(isAlive(runnerPid)).toBe(false);
+      await exitedPid(runnerPid);
 
       const result1Path = turnFiles(threadDir, TurnId("t0001")).result;
       if (waitForExitFirst) {
         writeFileSync(hold, "");
-        const exitDeadline = Date.now() + WAIT_MS;
-        while (Date.now() < exitDeadline && isAlive(agentPid)) await Bun.sleep(20);
-        expect(isAlive(agentPid)).toBe(false);
+        await exitedPid(agentPid);
       } else {
         // Keep the first orphan alive through thread_send takeover; release hold only after t0001 recovers.
         expect(isAlive(agentPid)).toBe(true);
@@ -283,9 +278,7 @@ test("ohs#199: v2 recovery ends a live orphan uniformly and logs a warning notic
       }
       const after = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
       expect(after.turn?.status).toBe("success");
-      const deadlineGone = Date.now() + WAIT_MS;
-      while (Date.now() < deadlineGone && isAlive(agentPid)) await Bun.sleep(20);
-      expect(isAlive(agentPid)).toBe(false);
+      await exitedPid(agentPid);
 
       const result = await Bun.file(result1Path).json();
       const events: Record<string, unknown>[] = [];

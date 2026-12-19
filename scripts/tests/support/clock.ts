@@ -1,4 +1,4 @@
-import type { FleetClock } from "../../src/core/fleet-stream.ts";
+import type { FleetClock } from "../../src/core/fleet/fleet-stream.ts";
 
 type Sleeper = { readonly at: number; readonly wake: () => void };
 

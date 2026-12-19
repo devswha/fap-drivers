@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { isRecord } from "../../../src/core/files.ts";
-import type { Result } from "../../../src/core/result.ts";
+import { isRecord } from "../../../src/core/disk/files.ts";
+import type { Result } from "../../../src/core/primitives/result.ts";
 import { answerCall } from "../../../src/link/answer.ts";
 import { callerFrame, encode, ERROR_REPLY, hostFrame } from "../../../src/link/frames.ts";
 import { serveLink, type Answer } from "../../../src/link/serve.ts";

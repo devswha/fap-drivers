@@ -1,4 +1,4 @@
-import type { Capabilities, Preset } from "../driver/capabilities.ts";
+import type { Capabilities, Preset } from "../driver-kit/capabilities.ts";
 import type {
   Driver,
   DriverKit,
@@ -8,12 +8,12 @@ import type {
   SessionRef,
   ThreadContext,
   TurnOutcome,
-} from "../driver/contract.ts";
-import type { Frame, Step } from "../driver/specs.ts";
-import { childEnv } from "../core/env.ts";
-import { asNumber, asText, isRecord } from "../core/files.ts";
-import { assertNever, Refusal } from "../core/result.ts";
-import { parseUsage } from "../core/turns.ts";
+} from "../driver-kit/contract.ts";
+import type { Frame, Step } from "../driver-kit/specs.ts";
+import { childEnv } from "../core/env-secrets/env.ts";
+import { asNumber, asText, isRecord } from "../core/disk/files.ts";
+import { assertNever, Refusal } from "../core/primitives/result.ts";
+import { parseUsage } from "../core/thread-store/turns.ts";
 
 // Antigravity's CLI in headless print mode. `--input-format stream-json` reads the message as one
 // NDJSON frame on stdin and runs one turn for it; with end of input after that frame, agy prints
@@ -129,6 +129,14 @@ const statusOf = (status: string | undefined): TurnOutcome["status"] => {
   return "error";
 };
 
+export const REGION_BLOCKED =
+  /User location is not supported|FAILED_PRECONDITION.*location|region[^.\n]*(?:not supported|blocked|restricted|unavailable)|country[^.\n]*(?:not supported|blocked|restricted|unavailable)/i;
+
+export const isRegionBlocked = (text: string): boolean => REGION_BLOCKED.test(text);
+
+export const REGION_BLOCKED_HINT =
+  "Upstream API access is blocked from this machine's IP location. Run from a supported region host or route egress through a supported region.";
+
 const outcome = (
   state: Agy,
   exit_code: number | null,
@@ -144,11 +152,13 @@ const outcome = (
   const usage = parseUsage(result?.["usage"]);
   const duration_seconds = asNumber(result?.["duration_seconds"]);
   const structured_output = result?.["structured_output"];
+  const regionBlocked = status === "error" && error !== undefined && isRegionBlocked(error);
   return {
     status,
     response: asText(result?.["response"]) ?? "",
     ...(harness_status === undefined ? {} : { harness_status }),
     ...(error === undefined ? {} : { error }),
+    ...(regionBlocked ? { error_kind: "region_blocked", next_action: REGION_BLOCKED_HINT } : {}),
     ...(usage === undefined ? {} : { usage }),
     ...(duration_seconds === undefined ? {} : { duration_seconds }),
     ...(structured_output === undefined ? {} : { structured_output }),
@@ -178,9 +188,20 @@ export const models = async (host: Host, binary: string): Promise<readonly Model
   ]);
   const listed = parseModels(stdout);
   if (exit_code === 0 && listed.length > 0) return listed;
+  const output = `${stdout}${stderr}`.trim().slice(-600);
+  if (isRegionBlocked(output)) {
+    throw new Refusal(
+      "harness_unavailable",
+      "`agy models` failed: user location is not supported for Antigravity API use.",
+      {
+        next_action: REGION_BLOCKED_HINT,
+        details: { exit_code, region_blocked: true, output },
+      },
+    );
+  }
   throw new Refusal("harness_unavailable", "`agy models` did not return a model list.", {
     next_action: "Run `agy models` in a terminal; sign in with an interactive `agy` if it asks.",
-    details: { exit_code, output: `${stdout}${stderr}`.trim().slice(-600) },
+    details: { exit_code, output },
   });
 };
 

@@ -1,12 +1,12 @@
-import type { Created } from "./core/create.ts";
-import type { Settings, ToolsSettings } from "./core/env.ts";
-import type { ListParams } from "./core/manage.ts";
-import type { Json } from "./core/files.ts";
+import type { Created } from "./core/create/create.ts";
+import type { Settings, ToolsSettings } from "./core/env-secrets/env.ts";
+import type { ListParams } from "./core/calls/manage.ts";
+import type { Json } from "./core/disk/files.ts";
 import { ops } from "./ops/index.ts";
 import { watchAll } from "./link/follow.ts";
 import { linkTo, type Subscribe } from "./link/link.ts";
 import type { FleetParams } from "./device/fleet.ts";
-import { fleetEvents, type FleetStreamParams } from "./core/fleet-stream.ts";
+import { fleetEvents, type FleetStreamParams } from "./core/fleet/fleet-stream.ts";
 import { deviceCalls, type DeviceCalls, type DeviceClient, type Made } from "./device/client.ts";
 import type { DeviceThread } from "./device/create-on-device.ts";
 import type { ToolsCreated } from "./device/tools-port.ts";

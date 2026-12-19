@@ -1,9 +1,9 @@
-import { getConfig, setConfig } from "../core/config-calls.ts";
+import { getConfig, setConfig } from "../core/calls/config-calls.ts";
 import { refuseConfig } from "../device/tools-route.ts";
 import { operation } from "./define.ts";
 import { inputs } from "./fields.ts";
 
-// The agent's own config options of a thread (core/config-calls.ts), here or on its machine.
+// The agent's own config options of a thread (core/calls/config-calls.ts), here or on its machine.
 // Setting a value twice leaves what setting it once does, so a lost answer is asked again.
 const shared = { retry: "read", mutation: null, carries: "neither", internal: false } as const;
 

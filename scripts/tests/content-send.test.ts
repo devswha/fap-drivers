@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ContentBlock } from "../src/core/content.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { promote } from "../src/core/inbox.ts";
-import { openSteer, readSteer } from "../src/core/steers.ts";
-import { readTurns } from "../src/core/turns.ts";
+import type { ContentBlock } from "../src/core/content/content.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { promote } from "../src/core/turn-runner/inbox.ts";
+import { openSteer, readSteer } from "../src/core/thread-store/steers.ts";
+import { readTurns } from "../src/core/thread-store/turns.ts";
 import { clientFor, ok, quiet, quietAll } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -130,7 +130,7 @@ test("an image reaches a harness that takes images, from create and from send", 
     ok(await client.thread_send({ thread, content: [image] }));
     await quiet(client, thread);
 
-    const skills = "Activate these skills first and follow them: a-skill.";
+    const skills = `Activate these skills first and follow them: a-skill (${join(skill, "SKILL.md")}).`;
     expect(stdins().map((text) => JSON.parse(text))).toEqual([
       {
         message: `${skills}\n\nfirst`,

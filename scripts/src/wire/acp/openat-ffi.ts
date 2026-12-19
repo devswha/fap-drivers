@@ -2,7 +2,7 @@ import { dlopen, FFIType, ptr, read } from "bun:ffi";
 import { constants as fsConstants, readlinkSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 
-// POSIX *at syscall bindings and kernel fd path resolution (#195).
+// POSIX *at syscall bindings and kernel fd path resolution (sisyphuslabs/omo-harness-skill#195).
 // On Darwin arm64 (Apple Silicon), variadic C functions (openat, fcntl) read `...` arguments from
 // the stack rather than registers x3-x7, so we bind 5 padding u64 register slots on darwin/arm64.
 

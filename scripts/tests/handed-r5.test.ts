@@ -9,11 +9,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { redactInto } from "../src/core/masked-tail.ts";
-import { HIDDEN, textRedactor } from "../src/core/redact.ts";
-import { threadPath } from "../src/core/store.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { redactInto } from "../src/core/process/masked-tail.ts";
+import { HIDDEN, textRedactor } from "../src/core/redaction/redact.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

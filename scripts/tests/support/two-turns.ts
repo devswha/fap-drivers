@@ -2,11 +2,11 @@ import { expect } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { connect, type Harness } from "../../sdk.ts";
-import { waitForFile } from "../../src/core/files.ts";
-import { ThreadId, TurnId } from "../../src/core/ids.ts";
-import { threadPath } from "../../src/core/store.ts";
-import { readResult } from "../../src/core/turns.ts";
-import { eventReader } from "../../src/core/transcript.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
+import { ThreadId, TurnId } from "../../src/core/primitives/ids.ts";
+import { threadPath } from "../../src/core/thread-store/store.ts";
+import { readResult } from "../../src/core/thread-store/turns.ts";
+import { eventReader } from "../../src/core/events/transcript.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./client.ts";
 import type { Rig } from "./rig.ts";
 import { stages } from "./stages.ts";
@@ -48,7 +48,7 @@ export const twoTurns = async (
   prompt: string,
   second = prompt,
 ) => {
-  const drivers = testEnv(rig)["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = testEnv(rig)["FAP_DRIVERS_PATH"] ?? "";
   const echo = JSON.stringify(join(import.meta.dir, "echo-driver.ts"));
   writeFileSync(join(drivers, "echo-rpc.ts"), `export { driverRpc as driver } from ${echo};\n`);
   const harness = mode === "print" ? "echo" : "echo-rpc";

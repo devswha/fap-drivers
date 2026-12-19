@@ -1,16 +1,16 @@
-import { endGroup, systemProcesses, type Processes } from "../core/child.ts";
-import { childEnv, type Settings } from "../core/env.ts";
-import { checkReachName } from "../core/target.ts";
-import { Refusal } from "../core/result.ts";
+import { stopGroup, systemProcesses, type Processes } from "../core/process/group-ending.ts";
+import { childEnv, type Settings } from "../core/env-secrets/env.ts";
+import { hcCliExecOutput, hcMachineExec, type HcOutput } from "../core/fleet/hc-client.ts";
+import { existingHcSocket } from "../core/fleet/hc-socket.ts";
+import { checkReachName } from "../core/thread-store/target.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { hostSetting } from "../core/primitives/host-names.ts";
+import { retryHcExec } from "./hc-exec-retry.ts";
 
 export const TRANSPORTS = ["hc", "ssh"] as const;
 export type Transport = (typeof TRANSPORTS)[number];
 
-export type Output = {
-  readonly exit_code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-};
+export type Output = HcOutput;
 
 export type RemoteCommand = {
   readonly device: string;
@@ -45,8 +45,11 @@ const locate = (settings: Settings, program: string): string | null => {
 // The transport this caller can run a command on another machine with: the one it names, else
 // herdr-core when hc is installed, else ssh when ssh is.
 const availableTransport = (settings: Settings): Transport | undefined => {
-  const forced = TRANSPORTS.find((name) => name === settings.env["OMO_HARNESS_TRANSPORT"]);
+  const forced = TRANSPORTS.find(
+    (name) => name === hostSetting(settings.env, "FAP_DRIVERS_TRANSPORT"),
+  );
   if (forced !== undefined) return forced;
+  if (existingHcSocket(settings.env, settings.home) !== undefined) return "hc";
   if (locate(settings, "hc") !== null) return "hc";
   if (locate(settings, "ssh") !== null) return "ssh";
   return undefined;
@@ -79,7 +82,17 @@ const argvOf = (transport: Transport, command: RemoteCommand): string[] => {
   switch (transport) {
     case "hc": {
       const input = stdin === undefined ? [] : ["-i"];
-      const head = ["hc", "exec", "--on", device, "--timeout", String(timeout_s), ...input, "--"];
+      const head = [
+        "hc",
+        "exec",
+        "--on",
+        device,
+        "--timeout",
+        String(timeout_s),
+        "--json",
+        ...input,
+        "--",
+      ];
       return [...head, "sh", "-c", script, "sh", ...args];
     }
     case "ssh": {
@@ -121,8 +134,29 @@ export const capture = async (
   return { exit_code, stdout, stderr };
 };
 
-export const runOn = (settings: Settings, command: RemoteCommand): Promise<Output> =>
-  capture(settings, argvOf(transportOf(settings), command), command.stdin, command.signal);
+export const runOn = (settings: Settings, command: RemoteCommand): Promise<Output> => {
+  const transport = transportOf(settings);
+  if (transport === "hc") {
+    const socket = existingHcSocket(settings.env, settings.home);
+    return retryHcExec(command, async (attempt) => {
+      if (socket === undefined)
+        return hcCliExecOutput(
+          await capture(settings, argvOf("hc", attempt), attempt.stdin, attempt.signal),
+        );
+      return hcMachineExec(
+        socket,
+        {
+          on: attempt.device,
+          argv: ["sh", "-c", attempt.script, "sh", ...(attempt.args ?? [])],
+          timeout: attempt.timeout_s,
+          ...(attempt.stdin === undefined ? {} : { input: attempt.stdin }),
+        },
+        attempt.signal,
+      );
+    });
+  }
+  return capture(settings, argvOf(transport, command), command.stdin, command.signal);
+};
 
 /** The device name meaning this machine itself. */
 export const LOCAL = "local";
@@ -200,13 +234,8 @@ export const streamFrom = (
   return {
     lines: recorded(),
     exited,
-    stop: async () => {
-      // A reach that exited on its own (a link that dropped, a far end that finished) may not be
-      // reaped yet when its output ends; endGroup says what that means for the signal.
-      if (child.exitCode === null && child.signalCode === null) {
-        await endGroup(child.pid, "SIGTERM", processes);
-      }
-      await child.exited;
-    },
+    // A reach that exited on its own (a link that dropped, a far end that finished) may not be
+    // reaped yet when its output ends; it is waited for, never signalled (stopGroup).
+    stop: () => stopGroup(child, "SIGTERM", processes),
   };
 };

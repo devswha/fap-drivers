@@ -2,12 +2,17 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { kit } from "../src/driver/kit.ts";
-import { legacySurface, ownSurface, surfacesOf, surfacesProblem } from "../src/driver/surfaces.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import {
+  legacySurface,
+  ownSurface,
+  surfacesOf,
+  surfacesProblem,
+} from "../src/driver-kit/surfaces.ts";
 import { driver as agy } from "../src/drivers/agy.ts";
 import { driver as claude } from "../src/drivers/claude.ts";
 import { driver as codex } from "../src/drivers/codex.ts";
-import type { Host, ThreadContext, TurnIo } from "../src/driver/contract.ts";
+import type { Host, ThreadContext, TurnIo } from "../src/driver-kit/contract.ts";
 import { surfaceRig, errorOf } from "./support/surface-rig.ts";
 
 const { rig, envWith } = surfaceRig();

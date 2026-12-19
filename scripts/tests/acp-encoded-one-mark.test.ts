@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { bytesRedactor, HIDDEN } from "../src/core/redact.ts";
+import { bytesRedactor, HIDDEN } from "../src/core/redaction/redact.ts";
 import { acpEncoded } from "../src/wire/acp/encoded.ts";
 
 // One handed value is one mark in a terminal's stored output, however a flush cuts it: the
 // flush writes the mark for the value's start, and the rest that completes it in the next chunk
-// is covered by that mark (#244). Over every cut of the output and every flush point of either
+// is covered by that mark (sisyphuslabs/omo-harness-skill#244). Over every cut of the output and every flush point of either
 // protocol version.
 
 const SETS: readonly (readonly string[])[] = [

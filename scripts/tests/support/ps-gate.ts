@@ -1,12 +1,12 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { processStart } from "../../src/core/process-identity.ts";
+import { processStart } from "../../src/core/process/process-identity.ts";
 
 // The core reads a process's start time with `ps`, from the PATH of the process asking. A gate is
 // a `ps` that answers like the real one but, once armed, holds the first call about one pid
 // until the test opens it, so a test can change the world between two steps of one core call.
 // Where the kernel's process table answers instead (Linux), these helpers name a folder without
-// one (OMO_HARNESS_PROC), so the core asks `ps` as it does on a machine without procfs.
+// one (FAP_DRIVERS_PROC), so the core asks `ps` as it does on a machine without procfs.
 export type PsGate = {
   /** Appears when the held call has its answer and waits. */
   readonly observed: string;
@@ -18,7 +18,7 @@ export type PsGate = {
 export const noProcfs = (base: string): Record<string, string> => {
   const dir = join(base, "no-procfs");
   mkdirSync(dir, { recursive: true });
-  return { OMO_HARNESS_PROC: dir };
+  return { FAP_DRIVERS_PROC: dir };
 };
 
 const setEnv = (entries: Record<string, string>): (() => void) => {

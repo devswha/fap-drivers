@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { chmodSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { now, waitForFile, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { claimLock } from "../src/core/lock.ts";
-import { threadPath } from "../src/core/store.ts";
-import { claimTurn, finishTurn, turnFiles } from "../src/core/turns.ts";
+import { now, waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { claimLock } from "../src/core/process/lock.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { claimTurn, finishTurn, turnFiles } from "../src/core/thread-store/turns.ts";
 import { ok, quiet, WAIT_MS } from "./support/client.ts";
 import { omoClient, standInCall, standInOmo } from "./support/omo-stand-in.ts";
 import { makeRig } from "./support/rig.ts";

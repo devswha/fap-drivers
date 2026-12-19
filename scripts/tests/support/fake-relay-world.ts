@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   BAD_JSON_ANSWER,
@@ -11,7 +11,7 @@ import {
   recordLaunch,
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
-import type { Env } from "../../src/driver/contract.ts";
+import type { Env } from "../../src/driver-kit/contract.ts";
 import {
   fixture,
   listOf,
@@ -27,7 +27,7 @@ import {
   waitFor,
   type Reply,
 } from "./fake-relay-wire.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 import { sessionStore, type Session } from "./fake-relay-sessions.ts";
 
 // The account relay as the omo fakes see it: the sessions of its devices, one file each beside
@@ -128,7 +128,18 @@ export const relayWorld = (env: Env, inProcess = false) => {
     return new Promise<void>(() => undefined);
   };
 
-  const deliver = (thread: string, session: Session, text: string, steer: boolean): Json => {
+  const writeAtomic = (path: string, content: string): void => {
+    const draft = `${path}.${process.pid}.tmp`;
+    writeFileSync(draft, content);
+    renameSync(draft, path);
+  };
+
+  const deliver = (
+    thread: string,
+    session: Session,
+    text: string,
+    steer: boolean,
+  ): { readonly json: Json; readonly held: boolean } => {
     const held = !steer && modes.has("hold") && hold !== undefined && !existsSync(hold);
     const lag = steer ? 0 : Number(env["FAKE_RELAY_LAG"] ?? "0");
     const answered = {
@@ -138,12 +149,11 @@ export const relayWorld = (env: Env, inProcess = false) => {
     };
     if (lag > 0) {
       save(thread, { ...session, pending: exchange(text), lag, running: 0, interrupted: false });
-      return answered;
+      return { json: answered, held: false };
     }
     const items = [...session.items, ...exchange(text)];
     save(thread, { ...session, items, running: 1, held: session.held || held, interrupted: false });
-    if (held && hold !== undefined) writeFileSync(heldFile(hold), String(process.pid));
-    return answered;
+    return { json: answered, held };
   };
 
   /** `argv` is what the launch fact records; `key` is the send's idempotency key, if any. */
@@ -182,10 +192,11 @@ export const relayWorld = (env: Env, inProcess = false) => {
     if (steer && modes.has("ignore_steer")) {
       return refusal("the session declined the steer", "not_steerable");
     }
-    const json = deliver(thread, session, text, steer);
+    const { json, held } = deliver(thread, session, text, steer);
     if (key !== undefined) {
-      writeFileSync(keysFile, JSON.stringify({ ...keys(), [key]: { thread, text, json } }));
+      writeAtomic(keysFile, JSON.stringify({ ...keys(), [key]: { thread, text, json } }));
     }
+    if (held && hold !== undefined) writeAtomic(heldFile(hold), String(process.pid));
     await cutAt("after", steer);
     return ok(json);
   };

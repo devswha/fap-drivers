@@ -1,4 +1,4 @@
-import { systemClock, type Clock } from "../../src/core/clock.ts";
+import { systemClock, type Clock } from "../../src/core/primitives/clock.ts";
 
 // The awaits of a test's flow as named stages, each timed and held to one budget. A stage that
 // runs past it fails the flow with its name and the time every stage before it took, so a flow

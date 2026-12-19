@@ -2,9 +2,9 @@ import { afterEach, beforeEach } from "bun:test";
 import { cp } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { connect, type Harness, type PipeProvider } from "../../../sdk.ts";
-import { eventsFile } from "../../../src/core/events.ts";
-import { ThreadId } from "../../../src/core/ids.ts";
-import { threadPath } from "../../../src/core/store.ts";
+import { eventsFile } from "../../../src/core/events/events.ts";
+import { ThreadId } from "../../../src/core/primitives/ids.ts";
+import { threadPath } from "../../../src/core/thread-store/store.ts";
 import { linkTo, type Link } from "../../../src/link/link.ts";
 import { closeLinks } from "../../../src/link/select.ts";
 import { serveLink, type Answer } from "../../../src/link/serve.ts";
@@ -44,15 +44,15 @@ export type KitOptions = {
   readonly provider?: (made: PipeProvider, device: string) => PipeProvider;
 };
 
-export type Piped = { readonly link: Link; readonly opened: readonly PipePair[] };
-export type Passing = {
+type Piped = { readonly link: Link; readonly opened: readonly PipePair[] };
+type Passing = {
   readonly client: Harness;
   /** Another client made with the same options: the same caller, so the same route and pipe. */
   readonly again: () => Harness;
   readonly opened: readonly PipePair[];
 };
 
-export type PipeOptions = {
+type PipeOptions = {
   /** The fault pair of each open, counted from 0. */
   readonly pair?: (open: number) => PairOptions;
   /** The far end of each pipe: this SDK's own server, unless a test answers by hand. */
@@ -115,11 +115,11 @@ export const helloBody = (ops: readonly string[] = op_list().map((op) => op.name
 const HOST_NAMES = [
   "PATH",
   "HOME",
-  "OMO_HARNESS_STATE",
-  "OMO_HARNESS_WORKSPACE",
-  "OMO_HARNESS_DRIVERS",
-  "OMO_HARNESS_SKILL_ROOTS",
-  "OMO_HARNESS_MEMORY_ROOT",
+  "FAP_DRIVERS_STATE",
+  "FAP_DRIVERS_WORKSPACE",
+  "FAP_DRIVERS_PATH",
+  "FAP_DRIVERS_SKILL_ROOTS",
+  "FAP_DRIVERS_MEMORY_ROOT",
 ];
 // What a command reached on another machine starts without (fake-reach.sh `remote`): the caller's
 // session, its thread and its reach.
@@ -127,10 +127,10 @@ const CALLER_NAMES = [
   "PI_SESSION_ID",
   "PI_SESSION_FILE",
   "PI_SESSION_CWD",
-  "OMO_HARNESS_TRANSPORT",
-  "OMO_HARNESS_VIA",
-  "OMO_HARNESS_THREAD",
-  "OMO_HARNESS_MACHINE",
+  "FAP_DRIVERS_TRANSPORT",
+  "FAP_DRIVERS_VIA",
+  "FAP_DRIVERS_THREAD",
+  "FAP_DRIVERS_MACHINE",
   "HC_TERMINAL_ID",
 ];
 
@@ -141,12 +141,12 @@ const makeKit = ({ provider: handOn }: KitOptions) => {
   const reach = makeReach(rig, "ssh");
   const clock = virtualClock();
   const far = join(rig.base, "pipe-far");
-  const farState = join(far, ".local", "state", "omo-harness");
+  const farState = join(far, ".local", "state", "fap-drivers");
   const hostEnv: Record<string, string> = {
     ...testEnv(rig),
     HOME: far,
-    OMO_HARNESS_STATE: farState,
-    OMO_HARNESS_WORKSPACE: far,
+    FAP_DRIVERS_STATE: farState,
+    FAP_DRIVERS_WORKSPACE: far,
   };
   for (const name of HOST_NAMES) process.env[name] = hostEnv[name];
   const there = connect({ env: hostEnv, home: far });

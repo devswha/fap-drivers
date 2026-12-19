@@ -1,9 +1,9 @@
-import type { ContentBlock } from "../core/content.ts";
+import type { ContentBlock } from "../core/content/content.ts";
 import type { DeviceSent, Result, Sent } from "../../sdk.ts";
-import { readLogRecordsSync } from "../core/transcript.ts";
-import type { McpServerInput } from "../core/mcp-servers.ts";
-import type { Level, Preset } from "../driver/capabilities.ts";
-import type { Driver, RequestsSetting, Surface } from "../driver/contract.ts";
+import { readLogRecordsSync } from "../core/events/transcript.ts";
+import type { McpServerInput } from "../core/env-secrets/mcp-servers.ts";
+import type { Level, Preset } from "../driver-kit/capabilities.ts";
+import type { Driver, RequestsSetting, Surface } from "../driver-kit/contract.ts";
 import type { Bench, BenchSetup } from "./bench.ts";
 import type { Fact } from "./protocol.ts";
 
@@ -107,6 +107,7 @@ export const startThread = async (
   bench: Bench,
   params: {
     readonly prompt?: string;
+    readonly name?: string;
     readonly content?: readonly ContentBlock[];
     readonly json_schema?: Readonly<Record<string, unknown>>;
     readonly permission_preset?: Preset;

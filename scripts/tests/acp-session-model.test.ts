@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Json } from "../src/core/files.ts";
-import type { ThreadContext } from "../src/driver/contract.ts";
-import { StartRefused, type Ask, type Frame } from "../src/driver/specs.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import type { ThreadContext } from "../src/driver-kit/contract.ts";
+import { StartRefused, type Ask, type Frame } from "../src/driver-kit/specs.ts";
 import { readInitialize } from "../src/wire/acp/negotiate.ts";
 import { openSession } from "../src/wire/acp/session.ts";
 

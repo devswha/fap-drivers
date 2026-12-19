@@ -9,11 +9,11 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import { contextFile } from "../src/core/context.ts";
-import { CorruptStateError, now, waitForFile, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { lockPath } from "../src/core/lock.ts";
-import { claimTurn, readResult } from "../src/core/turns.ts";
+import { contextFile } from "../src/core/drivers/context.ts";
+import { CorruptStateError, now, waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { lockPath } from "../src/core/process/lock.ts";
+import { claimTurn, readResult } from "../src/core/thread-store/turns.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { armPsGate, hidePs, startByPs } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";

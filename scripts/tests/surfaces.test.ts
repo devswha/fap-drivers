@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { driverFolder } from "../conformance.ts";
 import { connect } from "../sdk.ts";
 import { clientOf } from "../src/connect.ts";
-import { resolveSettings } from "../src/core/env.ts";
-import { isRecord } from "../src/core/files.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { surfaceRig, ECHO_T, errorOf } from "./support/surface-rig.ts";
 
@@ -41,7 +41,7 @@ test("models() reads the first usable surface that lists, though its names stay 
 test("a client handed an env is refused a thread pinned to a shared server, and nothing starts", async () => {
   const env = {
     ...envWith(),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverShared", join(rig().base, "shared-drivers")),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverShared", join(rig().base, "shared-drivers")),
   };
   const own = clientOf({ ...resolveSettings({ env, home: rig().base }), env_given: false });
   const given = connect({ env, home: rig().base });
@@ -65,14 +65,14 @@ test("a client handed an env is refused a thread pinned to a shared server, and 
 
 test("a surface that is not usable is skipped for the next one", async () => {
   const made = ok(
-    await client({ OMO_HARNESS_ECHO_T_LIVE_OFF: "1" }).thread_create({ harness: "echo-t" }),
+    await client({ FAP_DRIVERS_ECHO_T_LIVE_OFF: "1" }).thread_create({ harness: "echo-t" }),
   );
 
   expect(made.thread.surface).toBe("print");
 });
 
 test("a client handed an env never gets a shared-server surface", async () => {
-  const harness = client({ OMO_HARNESS_ECHO_T_SHARED: "1" });
+  const harness = client({ FAP_DRIVERS_ECHO_T_SHARED: "1" });
   const made = ok(await harness.thread_create({ harness: "echo-t" }));
   const row = ok(await harness.harnesses()).harnesses.find((each) => each.id === "echo-t");
 
@@ -98,7 +98,7 @@ test("an unknown forced surface is refused with every surface's reason", async (
 });
 
 test("a forced surface that cannot run is refused, never replaced", async () => {
-  const harness = client({ OMO_HARNESS_ECHO_T_LIVE_OFF: "1" });
+  const harness = client({ FAP_DRIVERS_ECHO_T_LIVE_OFF: "1" });
   const refused = await harness.thread_create({ harness: "echo-t", surface: "live" });
   const listed = ok(await harness.thread_list({ all_scope: true }));
 
@@ -164,7 +164,7 @@ test("a driver without surfaces keeps its promptless create and its refusal at s
 test("when no surface can run, a promptless create records the driver's own surface", async () => {
   const env = {
     ...envWith(),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverUnlocated", join(rig().base, "unlocated")),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverUnlocated", join(rig().base, "unlocated")),
   };
   const made = ok(await connect({ env, home: rig().base }).thread_create({ harness: "echo-t" }));
 
@@ -173,7 +173,7 @@ test("when no surface can run, a promptless create records the driver's own surf
 
 test("a client given env never asks a shared surface for models or the sign-in", async () => {
   const log = join(rig().base, "asked.log");
-  const harness = client({ OMO_HARNESS_ECHO_T_SHARED: "1", OMO_HARNESS_ECHO_T_ASKED: log });
+  const harness = client({ FAP_DRIVERS_ECHO_T_SHARED: "1", FAP_DRIVERS_ECHO_T_ASKED: log });
 
   const models = await harness.models({ harness: "echo-t" });
   const row = ok(await harness.harnesses({ account: true })).harnesses.find(
@@ -195,7 +195,7 @@ test("a client given env never asks a shared surface for models or the sign-in",
 
 test("a forced surface is the only one probed", async () => {
   const log = join(rig().base, "probed.log");
-  const env = { ...envWith(), OMO_HARNESS_ECHO_T_PROBED: log };
+  const env = { ...envWith(), FAP_DRIVERS_ECHO_T_PROBED: log };
   const made = ok(
     await connect({ env, home: rig().base }).thread_create({ harness: "echo-t", surface: "print" }),
   );
@@ -207,7 +207,7 @@ test("a forced surface is the only one probed", async () => {
 test("a prompted create never falls back to a surface that refused it", async () => {
   const env = {
     ...envWith(),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverUnlocated", join(rig().base, "unlocated-p")),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverUnlocated", join(rig().base, "unlocated-p")),
   };
   const refused = await connect({ env, home: rig().base }).thread_create({
     harness: "echo-t",
@@ -219,8 +219,8 @@ test("a prompted create never falls back to a surface that refused it", async ()
 
 test("a driver that declares one surface keeps that surface's refusal for a prompted create", async () => {
   const env = {
-    ...envWith({ OMO_HARNESS_ECHO_T_LIVE_OFF: "1" }),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverSolo", join(rig().base, "solo")),
+    ...envWith({ FAP_DRIVERS_ECHO_T_LIVE_OFF: "1" }),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverSolo", join(rig().base, "solo")),
   };
   const refused = await connect({ env, home: rig().base }).thread_create({
     harness: "echo-t",
@@ -236,8 +236,8 @@ test("a driver that declares one surface keeps that surface's refusal for a prom
 test("an env-given client never records, nor runs a hook of, a shared surface as its fallback", async () => {
   const log = join(rig().base, "shared-default.log");
   const env = {
-    ...envWith({ OMO_HARNESS_ECHO_T_ASKED: log }),
-    OMO_HARNESS_DRIVERS: driverFolder(
+    ...envWith({ FAP_DRIVERS_ECHO_T_ASKED: log }),
+    FAP_DRIVERS_PATH: driverFolder(
       ECHO_T,
       "driverSharedDefault",
       join(rig().base, "shared-default"),

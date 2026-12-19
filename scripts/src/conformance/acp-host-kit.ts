@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Json } from "../core/files.ts";
-import type { Preset } from "../driver/capabilities.ts";
+import type { Json } from "../core/disk/files.ts";
+import type { Preset } from "../driver-kit/capabilities.ts";
 import type { Bench } from "./bench.ts";
 import { probe, required, startThread, type Kit } from "./clause.ts";
 

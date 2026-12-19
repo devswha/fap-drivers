@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { ThreadId } from "../../../src/core/ids.ts";
-import { Refusal, type Result } from "../../../src/core/result.ts";
-import { threadPath } from "../../../src/core/store.ts";
+import { ThreadId } from "../../../src/core/primitives/ids.ts";
+import { Refusal, type Result } from "../../../src/core/primitives/result.ts";
+import { threadPath } from "../../../src/core/thread-store/store.ts";
 import { answerCall } from "../../../src/link/answer.ts";
 import { serveLink, type Answer } from "../../../src/link/serve.ts";
 import { callerFrames, callOf, hostFrames, type PipePair } from "../fault-pipe.ts";

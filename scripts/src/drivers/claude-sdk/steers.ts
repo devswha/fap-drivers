@@ -1,6 +1,6 @@
-import type { SteerOffer, TurnIo } from "../../driver/contract.ts";
-import type { Frame } from "../../driver/specs.ts";
-import { asText, asTexts } from "../../core/files.ts";
+import type { SteerOffer, TurnIo } from "../../driver-kit/contract.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
+import { asText, asTexts } from "../../core/disk/files.ts";
 import { cancelOf, type SdkQuery, type Uuid } from "./load.ts";
 
 export const LATE_STEER = "the steer ran after the turn's first answer, in the same turn";

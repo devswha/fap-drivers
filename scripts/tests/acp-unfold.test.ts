@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
-import type { VocabularyBody } from "../src/core/vocabulary.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
 import { newUnfolding, unfoldEvent } from "../src/wire/acp/unfold.ts";
 import { FOLDED, foldUpdate, newFold, PLAN_ID } from "../src/wire/acp/updates.ts";
 import { definitions, instanceOf, loadSchema, variants } from "../src/conformance/acp-schema.ts";

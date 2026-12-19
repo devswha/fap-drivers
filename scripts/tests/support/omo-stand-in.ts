@@ -2,8 +2,8 @@ import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect } from "../../sdk.ts";
 import { clientOf } from "../../src/connect.ts";
-import { resolveSettings } from "../../src/core/env.ts";
-import type { SteerClock } from "../../src/core/send.ts";
+import { resolveSettings } from "../../src/core/env-secrets/env.ts";
+import type { SteerClock } from "../../src/core/calls/send.ts";
 import { clientScope, closeClient } from "../../src/link/scope.ts";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
 import { testEnv } from "./client.ts";
@@ -87,7 +87,7 @@ export const sessionText = (): string => {
 /** A client of the rig's stand-in omo; with `steerClock`, its steers' deadlines are read from it. */
 export const omoClient = (rig: Rig, omo: string, steerClock?: SteerClock) => {
   const options = {
-    env: { ...testEnv(rig), ...omoSdk(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
+    env: { ...testEnv(rig), ...omoSdk(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" },
     home: rig.base,
     bins: { omo },
   };

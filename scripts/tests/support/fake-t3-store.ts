@@ -8,7 +8,7 @@ import {
   modesOf,
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 
 // The threads and runs of the stand-in T3 Code server (fake-t3-server.ts), answering in the shapes
 // recorded from T3 Code 0.1.13 (tests/fixtures/wire/t3code-*.ndjson), and following the kit's

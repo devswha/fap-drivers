@@ -4,8 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { isAlive } from "../src/core/lock.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { isAlive } from "../src/core/process/lock.ts";
 import { loadPointers } from "../src/device/pointers.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
@@ -53,6 +53,29 @@ test("a create on a device writes an open pointer to the device thread", async (
   expect(await pointers()).toEqual([
     expect.objectContaining({ device: "far-box", thread, name: "afar", state: "open" }),
   ]);
+});
+
+test("a forwarded first prompt reads defaults and resolves skill paths on its receiver", async () => {
+  for (const home of [rig.base, reach.far]) {
+    const folder = join(home, ".config", "fap-drivers");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, "defaults.json"),
+      home === reach.far
+        ? JSON.stringify({ skills: ["target"], preamble: "On receiver." })
+        : "invalid caller config",
+    );
+  }
+  const folder = join(reach.far, ".agents", "skills", "on-target");
+  mkdirSync(folder);
+  const path = join(folder, "SKILL.md");
+  writeFileSync(path, "---\nname: target\ndescription: target skill\n---\n");
+  const thread = await onDevice("afar", "hi", reach.client({ FAKE_HC_CLEAN_ENV: "1" }));
+  const read = ok(await client.device("far-box").thread_read({ thread, wait_ms: WAIT_MS }));
+  expect(read.thread).toMatchObject({ default_skills: ["target"], preamble: "On receiver." });
+  expect(read.turn?.response).toContain(
+    `On receiver.\n\nActivate these skills first and follow them: target (${path}).\n\nhi`,
+  );
 });
 
 test("a create's first-message receipt is addressed by the device name, as a send's is", async () => {
@@ -111,7 +134,7 @@ test("a call on a device client reads that machine's thread by the id it has the
 
 test("models on a device asks that machine for a process harness and answers locally for a relay one", async () => {
   const echo = JSON.stringify(join(import.meta.dir, "support", "echo-driver.ts"));
-  const drivers = join(reach.far, ".config", "omo-harness", "drivers");
+  const drivers = join(reach.far, ".config", "fap-drivers", "drivers");
   mkdirSync(drivers, { recursive: true });
   writeFileSync(
     join(drivers, "far-listed.ts"),
@@ -151,7 +174,7 @@ test("device('local') is here and device(name).events follows that machine's thr
 
 test("a harness only the device has is created there and is no harness here", async () => {
   const echo = JSON.stringify(join(import.meta.dir, "support", "echo-driver.ts"));
-  const drivers = join(reach.far, ".config", "omo-harness", "drivers");
+  const drivers = join(reach.far, ".config", "fap-drivers", "drivers");
   mkdirSync(drivers, { recursive: true });
   writeFileSync(
     join(drivers, "far-only.ts"),
@@ -170,7 +193,7 @@ test("a harness only the device has is created there and is no harness here", as
 
 test("the CLI's call takes the device beside the op and creates the thread there", async () => {
   const child = Bun.spawn(
-    [Bun.which("bun") ?? "bun", CLI, "call", "thread_create", "--device", "far-box"],
+    [Bun.which("bun") ?? "bun", CLI, "call", "thread_create", "-", "--device", "far-box"],
     {
       env: reach.env,
       stdin: new Blob(['{"harness":"echo","name":"by-cli","prompt":"hi"}']),
@@ -245,7 +268,7 @@ test("watch --all follows local and device threads and redials a dropped device 
     env: {
       ...reach.env,
       FAKE_REACH_DROP: join(rig.base, "dropped"),
-      OMO_HARNESS_POINTER_RESCAN_MS: "50",
+      FAP_DRIVERS_POINTER_RESCAN_MS: "50",
     },
     stdin: "ignore",
     stdout: "pipe",
@@ -270,7 +293,7 @@ test("watch --all follows local and device threads and redials a dropped device 
   }
 
   expect(second).toContain("far-box/afar turn_ended t0002 success echo: second");
-  expect(streamPids().length).toBeGreaterThanOrEqual(2);
+  expect(streamPids()).toHaveLength(2);
   expect(streamPids().filter(isAlive)).toEqual([]);
 }, 60_000);
 
@@ -280,7 +303,7 @@ test("over herdr-core, watch --all wakes on each turn of a device thread", async
   await onDevice("afar");
   await quietAll(reach.there);
   const watcher = Bun.spawn([Bun.which("bun") ?? "bun", CLI, "watch", "--all"], {
-    env: { ...reach.env, OMO_HARNESS_TRANSPORT: "hc" },
+    env: { ...reach.env, FAP_DRIVERS_TRANSPORT: "hc" },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",

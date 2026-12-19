@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bytesRedactor, HIDDEN } from "../src/core/redact.ts";
-import type { VocabularyBody } from "../src/core/vocabulary.ts";
+import { bytesRedactor, HIDDEN } from "../src/core/redaction/redact.ts";
+import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
 import { acpEncoded } from "../src/wire/acp/encoded.ts";
 import { openTerminals } from "../src/wire/acp/terminal.ts";
 

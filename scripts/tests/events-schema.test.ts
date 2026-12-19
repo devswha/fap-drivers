@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import type { EventLog } from "../src/core/events.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { narrate } from "../src/core/narrate.ts";
-import { streamSchema } from "../src/core/stream-schema.ts";
-import { VOCABULARY_KINDS, type VocabularyBody } from "../src/core/vocabulary.ts";
-import type { HarnessEvent } from "../src/driver/contract.ts";
+import type { EventLog } from "../src/core/events/events.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { narrate } from "../src/core/events/narrate.ts";
+import { streamSchema } from "../src/core/events/stream-schema.ts";
+import { VOCABULARY_KINDS, type VocabularyBody } from "../src/core/events/vocabulary.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
 import { problems } from "../vendor/surface/index.ts";
 import { USAGE } from "./support/vocabulary.ts";
 

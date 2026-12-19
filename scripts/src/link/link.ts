@@ -1,15 +1,14 @@
-import type { Access } from "../core/access.ts";
-import type { Settings } from "../core/env.ts";
-import type { Preset } from "../driver/capabilities.ts";
-import type { Json } from "../core/files.ts";
-import type { EventsParams } from "../core/follow.ts";
-import type { ThreadEvent } from "../core/progress.ts";
-import type { Vocabulary } from "../core/vocabulary.ts";
-import { Refusal, type Result } from "../core/result.ts";
+import type { Access } from "../core/env-secrets/access.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import type { Preset } from "../driver-kit/capabilities.ts";
+import type { Json } from "../core/disk/files.ts";
+import type { EventsParams } from "../core/calls/follow.ts";
+import type { ThreadEvent } from "../core/events/progress.ts";
+import type { Vocabulary } from "../core/events/vocabulary.ts";
+import { Refusal, type Result } from "../core/primitives/result.ts";
 import { LOCAL } from "../device/reach.ts";
 import { gatedLink } from "../lane/env-gate.ts";
-import type { CallLimits } from "./exec.ts";
-import type { ExecClock } from "./gate.ts";
+import type { CallLimits, ExecOptions } from "./exec.ts";
 import { localLink } from "./local.ts";
 import { selectedLink } from "./selected.ts";
 
@@ -22,7 +21,7 @@ export type Delivered = ThreadEvent | { readonly kind: "cursor"; readonly seq: n
 export type Hello = {
   readonly link: 1;
   readonly ops: readonly string[];
-  /** The highest access level of an op the host answers (core/access.ts). */
+  /** The highest access level of an op the host answers (core/env-secrets/access.ts). */
   readonly access: Access;
   /** The most permissive preset a thread the host runs may have. */
   readonly preset_ceiling: Preset;
@@ -50,12 +49,12 @@ export function linkTo(
   device: typeof LOCAL,
   options?: Parameters<typeof localLink>[1],
 ): ReturnType<typeof localLink>;
-export function linkTo(settings: Settings, device: string, options?: ExecClock): Link;
+export function linkTo(settings: Settings, device: string, options?: ExecOptions): Link;
 /** This machine's link, or the link to another machine over the route its caller takes. */
 export function linkTo(
   settings: Settings,
   device: string,
-  options?: Parameters<typeof localLink>[1] & ExecClock,
+  options?: Parameters<typeof localLink>[1] & ExecOptions,
 ): Link {
   // Every call to another machine passes connect({ check_env })'s gate (lane/env-gate.ts).
   return device === LOCAL

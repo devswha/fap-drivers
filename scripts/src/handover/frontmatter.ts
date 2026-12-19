@@ -1,4 +1,4 @@
-import { asText, isRecord, type Json } from "../core/files.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
 
 export const frontmatter = (text: string): Json | string => {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];

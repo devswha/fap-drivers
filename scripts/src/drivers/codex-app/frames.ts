@@ -1,6 +1,6 @@
-import type { HarnessEvent, Usage } from "../../driver/contract.ts";
-import type { Frame, Step } from "../../driver/specs.ts";
-import { asNumber, asText, isRecord } from "../../core/files.ts";
+import type { HarnessEvent, Usage } from "../../driver-kit/contract.ts";
+import type { Frame, Step } from "../../driver-kit/specs.ts";
+import { asNumber, asText, isRecord } from "../../core/disk/files.ts";
 import { childFrame, collabRows, rowEvents } from "./subagents.ts";
 
 // The app server's notifications folded into one turn. A shared server sends every thread's

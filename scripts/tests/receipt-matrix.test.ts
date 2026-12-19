@@ -5,8 +5,8 @@ import { makeReach } from "./support/reach.ts";
 import { sealPointersLine, unsealPointers } from "./support/pointer-seal.ts";
 import { makeRig } from "./support/rig.ts";
 import { clientFor, ok, quiet, WAIT_MS } from "./support/client.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { receiptFrom } from "../src/core/result.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { receiptFrom } from "../src/core/primitives/result.ts";
 
 import { confirmed, sent, view } from "./support/receipt-fixtures.ts";
 

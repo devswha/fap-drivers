@@ -1,4 +1,4 @@
-import type { Json } from "../../../src/core/files.ts";
+import type { Json } from "../../../src/core/disk/files.ts";
 import {
   callerFrame,
   encode,

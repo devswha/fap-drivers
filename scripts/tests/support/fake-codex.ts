@@ -12,7 +12,7 @@ import {
   recordFact,
   recordLaunch,
 } from "../../src/conformance/protocol.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 
 // A stand-in for `codex exec --json` at the process boundary. It replays the recorded wire of a
 // first turn, or of a resumed one when launched with `resume <id>`, and follows the conformance

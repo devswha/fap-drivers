@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { standInCall, standInOmo } from "./support/omo-stand-in.ts";
 import { makeRig } from "./support/rig.ts";
@@ -20,7 +20,7 @@ for (const interrupted of [true, false]) {
     // The fake relay's switch is this process's own, so the client never hands it over.
     rig.set("FAKE_RELAY_HOLD_READ", release);
     const client = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
+      env: { ...testEnv(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" },
       home: rig.base,
       bins: { omo },
     });
@@ -62,7 +62,7 @@ for (const closed of ["declined", "lost"] as const) {
         { call: "close", ran: false, answer: '{"kind":"ok","closed":false,"reason":"not_live"}' },
       );
     const client = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
+      env: { ...testEnv(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" },
       home: rig.base,
       bins: { omo },
     });

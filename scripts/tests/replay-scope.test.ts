@@ -42,7 +42,7 @@ test("a forwarded send and receiver-side retries share one turn across scope fla
 });
 
 test("a wider cached receipt does not authorize a cross-workspace retry", async () => {
-  const owner = reach.owner({ OMO_HARNESS_WORKSPACE: join(rig.base, "another-workspace") });
+  const owner = reach.owner({ FAP_DRIVERS_WORKSPACE: join(rig.base, "another-workspace") });
   const { thread } = ok(await owner.thread_create({ harness: "echo", cwd: reach.far })).thread;
   const input = { thread, message: "once", idempotency_key: "scoped-send" };
   const far = reach.client().device("peer");

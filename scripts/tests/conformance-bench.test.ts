@@ -25,7 +25,7 @@ test("a launch an in-process harness recorded names no harness process left runn
   const bench = openBench(base, "echo", {
     binary: FAKE,
     state_dir: base,
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO, "driver", join(base, "drivers")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO, "driver", join(base, "drivers")) },
   });
   const record = join(base, "facts.ndjson");
   const launch = { kind: "launch", argv: ["send"], env_keys: [KIT_ENV.record], session_env: [] };
@@ -36,4 +36,19 @@ test("a launch an in-process harness recorded names no harness process left runn
   expect(await bench.close()).toBeUndefined();
   appendFileSync(record, `${JSON.stringify({ pid: process.pid, ...launch })}\n`);
   expect(await bench.close()).toBe(`left harness processes running: ${process.pid}`);
+});
+
+test("a fact the harness is still appending is read once its line ends, never parsed cut short", async () => {
+  const bench = openBench(base, "echo", { binary: FAKE, state_dir: base });
+  const record = join(base, "facts.ndjson");
+  const line = `${JSON.stringify({ pid: process.pid, kind: "stdin", text: '{"method":"session/cancel"}' })}\n`;
+  // The writer held between two writes of one line, as a reader racing an append can see it.
+  const cut = line.indexOf("session/cancel");
+  appendFileSync(record, line);
+  appendFileSync(record, line.slice(0, cut));
+
+  expect(bench.facts()).toHaveLength(1);
+  appendFileSync(record, line.slice(cut));
+  expect(bench.facts()).toHaveLength(2);
+  expect(await bench.close()).toBeUndefined();
 });

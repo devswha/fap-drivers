@@ -56,7 +56,7 @@ export const wrapBun = (audit: Audit, preload: string) => {
             ...(opts?.env ?? process.env),
             WRITE_AUDIT: process.env["WRITE_AUDIT"],
             AUDIT_CHILD: "1",
-            OMO_HARNESS_STATE: opts?.env?.OMO_HARNESS_STATE ?? process.env["OMO_HARNESS_STATE"],
+            FAP_DRIVERS_STATE: opts?.env?.FAP_DRIVERS_STATE ?? process.env["FAP_DRIVERS_STATE"],
           };
           if (Array.isArray(command)) {
             args[0] = traced;

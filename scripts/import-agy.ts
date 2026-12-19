@@ -2,17 +2,17 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { locateBinary, resolveSettings } from "./src/core/env.ts";
-import { importAgy, type ImportOutcome } from "./src/core/import-agy.ts";
-import { assertNever, Refusal } from "./src/core/result.ts";
-import { kit } from "./src/driver/kit.ts";
+import { locateBinary, resolveSettings } from "./src/core/env-secrets/env.ts";
+import { importAgy, type ImportOutcome } from "./src/core/create/import-agy.ts";
+import { assertNever, Refusal } from "./src/core/primitives/result.ts";
+import { kit } from "./src/driver-kit/kit.ts";
 import { driver } from "./src/drivers/agy.ts";
 
-const USAGE = `Usage: bun import-agy.ts [--from <omo-agy state dir>] [--to <omo-harness state dir>] [--dry-run]
+const USAGE = `Usage: bun import-agy.ts [--from <omo-agy state dir>] [--to <fap-drivers state dir>] [--dry-run]
 
 Copies every thread of the omo-agy skill into this skill's store under the same id: its record,
 its agy conversation, and every turn's request, result and transcript. The source is never changed.
---from defaults to ~/.local/state/omo-agy, --to to $OMO_HARNESS_STATE or ~/.local/state/omo-harness.`;
+--from defaults to ~/.local/state/omo-agy, --to to $FAP_DRIVERS_STATE or ~/.local/state/fap-drivers.`;
 
 const { values } = parseArgs({
   options: {

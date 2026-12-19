@@ -1,8 +1,8 @@
 import { hostname } from "node:os";
-import type { CreateParams } from "../core/create-params.ts";
-import type { Settings } from "../core/env.ts";
-import { callerOrigin } from "../core/origin.ts";
-import type { Refusal } from "../core/result.ts";
+import type { CreateParams } from "../core/create/create-params.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { callerOrigin } from "../core/thread-store/origin.ts";
+import type { Refusal } from "../core/primitives/result.ts";
 import { recordedTransport } from "./reach.ts";
 
 import { ENV_CARRIED, HANDED_OPS } from "../ops/index.ts";

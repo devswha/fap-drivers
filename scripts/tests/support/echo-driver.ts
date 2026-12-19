@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Capabilities } from "../../src/driver/capabilities.ts";
+import type { Capabilities } from "../../src/driver-kit/capabilities.ts";
 import type {
   DriverKit,
   Driver,
@@ -8,11 +8,11 @@ import type {
   ThreadContext,
   TurnInput,
   Usage,
-} from "../../src/driver/contract.ts";
-import type { Frame, PrintSpec, RpcSpec } from "../../src/driver/specs.ts";
-import { isRecord } from "../../src/core/files.ts";
-import { requestPolicy } from "../../src/core/requests.ts";
-import { APPROVAL_KINDS, decide } from "../../src/driver/approvals.ts";
+} from "../../src/driver-kit/contract.ts";
+import type { Frame, PrintSpec, RpcSpec } from "../../src/driver-kit/specs.ts";
+import { isRecord } from "../../src/core/disk/files.ts";
+import { requestPolicy } from "../../src/core/requests/requests.ts";
+import { APPROVAL_KINDS, decide } from "../../src/driver-kit/approvals.ts";
 
 // The echo driver over fake-echo.ts, built only from the kit as an external driver file is.
 const BINARY = join(import.meta.dir, "fake-echo.ts");

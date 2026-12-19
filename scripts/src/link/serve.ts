@@ -1,7 +1,7 @@
-import { resolveSettings } from "../core/env.ts";
-import { isRecord, type Json } from "../core/files.ts";
-import { Refusal, type ErrorBody } from "../core/result.ts";
-import { requireWholeId } from "../core/target.ts";
+import { resolveSettings } from "../core/env-secrets/env.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal, type ErrorBody } from "../core/primitives/result.ts";
+import { requireWholeId } from "../core/thread-store/target.ts";
 import { PROTOCOL, versionedOp } from "../device/protocol.ts";
 import { LOCAL } from "../device/reach.ts";
 import { ENV_CARRIED } from "../ops/index.ts";

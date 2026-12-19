@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { now, waitForFile, writeJson } from "../src/core/files.ts";
-import { fingerprint } from "../src/core/idempotency.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { listSlots, reserveSlot, turnFiles } from "../src/core/slots.ts";
-import { kit } from "../src/driver/kit.ts";
+import { now, waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { fingerprint } from "../src/core/receipts/idempotency.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { listSlots, reserveSlot, turnFiles } from "../src/core/thread-store/slots.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 
 import { clientFor, ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { driver as echo } from "./support/echo-driver.ts";
@@ -98,7 +98,7 @@ test("a steer to a print harness is unsupported", async () => {
 });
 
 test("a create hands over no skill that starts harness children itself", async () => {
-  for (const name of ["alpha", "omo-harness", "omo-agy"]) {
+  for (const name of ["alpha", "fap-drivers", "omo-harness", "omo-agy"]) {
     const skill = join(rig.base, "skills", name);
     mkdirSync(skill, { recursive: true });
     writeFileSync(join(skill, "SKILL.md"), `---\nname: ${name}\ndescription: d.\n---\n`);
@@ -108,7 +108,7 @@ test("a create hands over no skill that starts harness children itself", async (
   const refused = await client.thread_create({
     harness: "echo",
     prompt: "go",
-    skills: ["omo-harness"],
+    skills: ["fap-drivers"],
   });
 
   expect(created.thread.handed_skills).toBe(1);

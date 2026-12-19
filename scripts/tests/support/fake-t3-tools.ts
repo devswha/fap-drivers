@@ -1,5 +1,5 @@
 import { holdReply, recordFact, startOf } from "../../src/conformance/protocol.ts";
-import { asNumber, asText, isRecord, type Json } from "../../src/core/files.ts";
+import { asNumber, asText, isRecord, type Json } from "../../src/core/disk/files.ts";
 import { capabilitiesFor, readOf } from "./fake-t3-views.ts";
 import {
   changeOf,

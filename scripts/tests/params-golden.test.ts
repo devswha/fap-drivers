@@ -1,6 +1,6 @@
 import { test } from "bun:test";
-import type { Json } from "../src/core/files.ts";
-import { Refusal } from "../src/core/result.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { inputs } from "../src/ops/fields.ts";
 import { ops } from "../src/ops/index.ts";
 import { parseInput } from "../src/ops/parse.ts";

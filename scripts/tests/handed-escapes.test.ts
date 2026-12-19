@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { HIDDEN } from "../src/core/redact.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { ESCAPE_SHAPES, type EscapeShape } from "./support/escape-shapes.ts";
 import {

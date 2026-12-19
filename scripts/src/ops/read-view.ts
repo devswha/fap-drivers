@@ -1,9 +1,9 @@
 import type { Schema } from "../../vendor/surface/index.ts";
-import type { Json } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
-import type { ReadResult as Transcript } from "../core/reading.ts";
-import { encodeCursor } from "../core/transcript.ts";
-import type { ThreadStatus } from "../core/views.ts";
+import type { Json } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import type { ReadResult as Transcript } from "../core/calls/reading.ts";
+import { encodeCursor } from "../core/events/transcript.ts";
+import type { ThreadStatus } from "../core/views/views.ts";
 import { CORRECTIONS, inputs } from "./fields.ts";
 import { parseInput, type Parsed } from "./parse.ts";
 

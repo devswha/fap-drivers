@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { runConformance } from "../conformance.ts";
 import { connect, type Harness } from "../sdk.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
-import { isRecord } from "../src/core/files.ts";
-import { parseEvent } from "../src/core/transcript.ts";
-import { kit } from "../src/driver/kit.ts";
-import type { Preset } from "../src/driver/capabilities.ts";
-import { answerDialog } from "../src/driver/omo-dialogs.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { parseEvent } from "../src/core/events/transcript.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import type { Preset } from "../src/driver-kit/capabilities.ts";
+import { answerDialog } from "../src/driver-kit/omo-dialogs.ts";
 import { driver } from "../src/drivers/omo-compatible.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -104,12 +104,15 @@ test("the child environment carries no PI_, SENPI_ or OMO_ name but the thread i
   ).thread;
   await quiet(client, thread);
 
-  const keys = launches().flatMap((launch) => launch.env_keys);
-  expect(keys.length).toBeGreaterThan(0);
-  const identity = ["OMO_HARNESS_THREAD", "OMO_HARNESS_MACHINE"];
-  const leaked = keys.filter((key) => /^(PI|SENPI|OMO)_/.test(key) && !identity.includes(key));
-  expect(leaked).toEqual([]);
-  expect(keys).toEqual(expect.arrayContaining(identity));
+  const identityKeysByLaunch = launches().map(({ env_keys }) =>
+    env_keys
+      .filter((key) => /^(PI|SENPI|OMO)_/.test(key) || /^FAP_DRIVERS_(THREAD|MACHINE)$/.test(key))
+      .sort(),
+  );
+  // For one release the identity is handed under the names an older skill reads too.
+  expect(identityKeysByLaunch).toEqual([
+    ["FAP_DRIVERS_MACHINE", "FAP_DRIVERS_THREAD", "OMO_HARNESS_MACHINE", "OMO_HARNESS_THREAD"],
+  ]);
 });
 
 test("a fresh thread with a parent launches with --spawned-by and the pointer heads the first message", async () => {
@@ -142,7 +145,7 @@ test("a second runner lifetime resumes by --session <file> with no --spawned-by 
 }, 60_000);
 
 test("a child that exits 78 with trust-load-mismatch ends the turn in error carrying that line", async () => {
-  const folder = testEnv(rig)["OMO_HARNESS_DRIVERS"] ?? "";
+  const folder = testEnv(rig)["FAP_DRIVERS_PATH"] ?? "";
   writeFileSync(
     join(folder, "omo-unscrubbed.ts"),
     [

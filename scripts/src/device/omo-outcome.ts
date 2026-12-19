@@ -1,5 +1,5 @@
-import { isRecord } from "../core/files.ts";
-import { receiptFrom, Refusal } from "../core/result.ts";
+import { isRecord } from "../core/disk/files.ts";
+import { receiptFrom, Refusal } from "../core/primitives/result.ts";
 
 // What an answer means for a call that changes a thread: it did not and cannot have changed
 // anything (`not_delivered`), the create opened its thread but its first prompt did not start
@@ -122,7 +122,7 @@ const HARNESS_BEFORE = [
   "env_missing",
   "no_transport",
   "program_missing",
-  // A capability the harness lacks (driver/capabilities.ts requireCapability): refused before the
+  // A capability the harness lacks (driver-kit/capabilities.ts requireCapability): refused before the
   // call is admitted, so nothing was queued, opened or set.
   "fork_unsupported",
   // A create through thread tools naming writes (tools-create.ts): nothing was asked of omo.
@@ -136,7 +136,7 @@ const HARNESS_BEFORE = [
   "entities_unsupported",
   "preset_unsupported",
   "reasoning_unsupported",
-  // A host's ceiling (core/access.ts): the caller refuses against the far host's hello before
+  // A host's ceiling (core/env-secrets/access.ts): the caller refuses against the far host's hello before
   // writing the call (link/ceiling.ts), and a host refuses at dispatch, before a thread folder
   // exists or before a turn is published, so nothing was opened, queued or set either way.
   "access_ceiling",
@@ -189,7 +189,7 @@ export const outcomeOfCode = (op: Op, code: string): Outcome => {
  * What a refusal means for `op`. omo's own code (details.tool_code, kept on every refusal of the
  * thread tools and the relay) decides. A refusal without one is this harness's: its reason says
  * whether it was raised before omo was asked; a lost or unreadable answer is unknown. A device's
- * create says what it kept (core/create-key.ts `keptBy`): the thread it stored, or nothing.
+ * create says what it kept (core/create/create-key.ts `keptBy`): the thread it stored, or nothing.
  */
 export const outcomeOf = (op: Op, error: Refusal): Outcome => {
   const said = outcomeSaid(op, error);

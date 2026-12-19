@@ -7,11 +7,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { hasCode, isRecord, type Json } from "../../core/files.ts";
-import type { Host } from "../../driver/contract.ts";
+import { hasCode, isRecord, type Json } from "../../core/disk/files.ts";
+import type { Host } from "../../driver-kit/contract.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { readInitialize, type Initialized } from "./negotiate.ts";
 import { oneshot } from "./oneshot.ts";
+import { hostSetting } from "../../core/primitives/host-names.ts";
+import { stateFolder } from "../../core/env-secrets/folders.ts";
 
 // The probe asks an ACP agent `initialize` and nothing else: no session opens and no sign-in
 // starts, so a probe stays passive. Its answer is kept per binary (path, size, mtime) and spec
@@ -19,7 +21,7 @@ import { oneshot } from "./oneshot.ts";
 // `npx`, keeps its answer for a day.
 
 const LAUNCHERS = /^(npx|bunx|pnpx|uvx|pipx|yarn|pnpm|npm|deno)$/;
-const UNSTABLE_TTL_MS = 24 * 60 * 60 * 1_000;
+export const UNSTABLE_TTL_MS = 24 * 60 * 60 * 1_000;
 
 /** The binary's identity, or undefined for one that runs a different agent over time. */
 export const stableIdentity = (binary: string): string | undefined =>
@@ -33,9 +35,7 @@ export type ProbeCommand = {
 };
 
 const stateDir = (host: Host): string =>
-  host.state_dir ??
-  host.env["OMO_HARNESS_STATE"] ??
-  join(host.home, ".local", "state", "omo-harness");
+  host.state_dir ?? hostSetting(host.env, "FAP_DRIVERS_STATE") ?? stateFolder(host.home);
 
 const identityOf = (binary: string): string | undefined => {
   try {
@@ -48,11 +48,12 @@ const identityOf = (binary: string): string | undefined => {
   }
 };
 
-const digest = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
+export const probeDigest = (text: string): string =>
+  new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
-type Kept = { readonly key: string; readonly at: number; readonly answer: Json };
+export type KeptProbe = { readonly key: string; readonly at: number; readonly answer: Json };
 
-const read = (file: string): Kept | undefined => {
+export const readKeptProbe = (file: string): KeptProbe | undefined => {
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
     if (!isRecord(parsed) || typeof parsed["key"] !== "string" || typeof parsed["at"] !== "number")
@@ -66,7 +67,7 @@ const read = (file: string): Kept | undefined => {
   }
 };
 
-const keep = (file: string, kept: Kept): void => {
+export const writeKeptProbe = (file: string, kept: KeptProbe): void => {
   mkdirSync(dirname(file), { recursive: true });
   const stage = `${file}.${process.pid}`;
   writeFileSync(stage, `${JSON.stringify(kept)}\n`);
@@ -85,14 +86,14 @@ export const probeAgent = async (
   // time, so what it runs has no stable identity: its answer is kept for a day only.
   const identity = stableIdentity(binary);
   const key = `${version}\n${identity ?? binary}\n${command.spec}`;
-  const file = join(stateDir(host), "probes", "acp", `${digest(key)}.json`);
-  const kept = refresh ? undefined : read(file);
+  const file = join(stateDir(host), "probes", "acp", `${probeDigest(key)}.json`);
+  const kept = refresh ? undefined : readKeptProbe(file);
   const fresh =
     kept !== undefined &&
     kept.key === key &&
     (identity !== undefined || Date.now() - kept.at < UNSTABLE_TTL_MS);
   if (fresh) return readInitialize(kept.answer);
   const [answer = {}] = await oneshot(command, version, host.home);
-  keep(file, { key, at: Date.now(), answer });
+  writeKeptProbe(file, { key, at: Date.now(), answer });
   return readInitialize(answer);
 };

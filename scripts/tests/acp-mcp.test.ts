@@ -10,8 +10,12 @@ import {
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
-import { isRecord } from "../src/core/files.ts";
-import { MCP_PREFIX, mintedName, type McpServerInput } from "../src/core/mcp-servers.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import {
+  MCP_PREFIX,
+  mintedName,
+  type McpServerInput,
+} from "../src/core/env-secrets/mcp-servers.ts";
 import { ok, quiet, quietAll, refusal, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -53,7 +57,7 @@ const start = (fake: object) => {
   writeFileSync(join(drivers, "mcp.json"), JSON.stringify(spec));
   rig.set("FAKE_ACP", JSON.stringify(fake));
   rig.set("HARNESS_KIT_RECORD", join(rig.base, "facts.ndjson"));
-  client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+  client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
 };
 beforeEach(() => {
   rig = makeRig();
@@ -181,7 +185,7 @@ test("the record holds handed names only, and a send re-hands them for the next 
   const spoofed = connect({
     env: {
       ...testEnv(rig),
-      OMO_HARNESS_DRIVERS: join(rig.base, "drivers"),
+      FAP_DRIVERS_PATH: join(rig.base, "drivers"),
       [mintedName("files", "GITHUB_TOKEN")]: TOKEN,
     },
     home: rig.base,
@@ -497,7 +501,7 @@ test("the floor holds for every scheme word, every piece, env values and a re-ha
   });
 });
 
-// #214's review (comment 7318899461): the two mutants no test killed.
+// sisyphuslabs/omo-harness-skill#214's review (comment 7318899461): the two mutants no test killed.
 test("an env value re-handed at send gets no scheme-word exemption, and a short one is refused by its server and name", async () => {
   start({ caps: V1_ALL });
   const thread = ok(

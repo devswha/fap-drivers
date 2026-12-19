@@ -1,19 +1,25 @@
 import { homedir, tmpdir } from "node:os";
-import { LEVELS, type Capabilities } from "../driver/capabilities.ts";
-import type { Conversation, Driver, ThreadContext, TurnInput, TurnIo } from "../driver/contract.ts";
-import { openOnCli } from "../driver/relay-cli.ts";
-import { stepped, takenOf, type Baseline } from "../driver/relay-record.ts";
+import { LEVELS, type Capabilities } from "../driver-kit/capabilities.ts";
+import type {
+  Conversation,
+  Driver,
+  ThreadContext,
+  TurnInput,
+  TurnIo,
+} from "../driver-kit/contract.ts";
+import { openOnCli } from "../driver-kit/relay-cli.ts";
+import { stepped, takenOf, type Baseline } from "../driver-kit/relay-record.ts";
 import {
   ITEM_FLOOR_SINCE,
   MESSAGES_SINCE,
   releasedSince,
   settleCut,
   SHIPPED_GATES,
-} from "../driver/relay-recover.ts";
-import { closeSession, interruptIdle, reconfigure, withRelay } from "../driver/omo-control.ts";
-import { withInterrupt } from "../driver/relay-interrupt.ts";
-import { collect, deviceOf, ERROR, scoped } from "../driver/relay-turn.ts";
-import { openRelay, placeFor, type Answer, type Relay } from "../driver/relay-sdk.ts";
+} from "../driver-kit/relay-recover.ts";
+import { closeSession, interruptIdle, reconfigure, withRelay } from "../driver-kit/omo-control.ts";
+import { withInterrupt } from "../driver-kit/relay-interrupt.ts";
+import { collect, deviceOf, ERROR, scoped } from "../driver-kit/relay-turn.ts";
+import { openRelay, placeFor, type Answer, type Relay } from "../driver-kit/relay-sdk.ts";
 import {
   baselineOf,
   bareOf,
@@ -23,9 +29,9 @@ import {
   sendStep,
   type Reach,
   type Turn,
-} from "../driver/relay-steps.ts";
-import { asText, isRecord } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+} from "../driver-kit/relay-steps.ts";
+import { asText, isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { threadIdOf } from "../device/tools-port.ts";
 
 // The harness id `omo`: an omo session on a device of the account, this machine included, driven
@@ -102,7 +108,7 @@ const conversation = (thread: ThreadContext): Conversation => {
   let relay: Promise<Relay> | undefined;
   const relayOf = (): Promise<Relay> =>
     (relay ??= openRelay(placeFor(thread.binary, thread.env, thread.env["HOME"] ?? homedir())));
-  const keyOf = (turn: TurnInput): string => `omo-harness/${thread.thread}/${turn.turn_id}`;
+  const keyOf = (turn: TurnInput): string => `fap-drivers/${thread.thread}/${turn.turn_id}`;
   const turnOf = async (
     turn: TurnInput,
     io: TurnIo,
@@ -202,7 +208,7 @@ const prepare: Driver["prepare"] = async (params, host) => {
   if (binary === undefined) {
     throw new Refusal("harness_unavailable", "The omo binary was not found on this machine.");
   }
-  // The SDK's create already read the relay roster for this device (core/create-plan.ts).
+  // The SDK's create already read the relay roster for this device (core/create/create-plan.ts).
   const observation = params.relay_device;
   if (observation) {
     if (!observation.online)

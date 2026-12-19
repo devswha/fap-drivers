@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { Refusal } from "../src/core/result.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { outcomeOf, type Op } from "../src/device/omo-outcome.ts";
 import type { ToolCall } from "../src/device/tools-port.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";

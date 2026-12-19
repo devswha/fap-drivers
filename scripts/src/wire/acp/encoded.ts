@@ -1,5 +1,5 @@
-import { isRecord } from "../../core/files.ts";
-import { parseJsonLine } from "../../core/files.ts";
+import { isRecord } from "../../core/disk/files.ts";
+import { parseJsonLine } from "../../core/disk/files.ts";
 import {
   bytesRedactor,
   completes,
@@ -7,8 +7,8 @@ import {
   maskText,
   type Rest,
   VALUE_START,
-} from "../../core/redact.ts";
-import type { EncodedFrames } from "../../driver/contract.ts";
+} from "../../core/redaction/redact.ts";
+import type { EncodedFrames } from "../../driver-kit/contract.ts";
 
 // Fields of an agent's frames that ACP defines as base64 bytes, which no text masker reads: an
 // image's or audio block's `data`, a resource's `blob`, and on v2 the `data` of the terminal

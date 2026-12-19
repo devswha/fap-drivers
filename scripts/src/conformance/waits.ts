@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
-import type { TurnId } from "../core/ids.ts";
-import { readLock } from "../core/lock.ts";
-import { readRecord } from "../core/store.ts";
-import { RESCAN_MS, systemWatching, watchPaths, type Watching } from "../core/tail.ts";
-import { turnFiles } from "../core/turns.ts";
-import { relayPollMs } from "../driver/relay-turn.ts";
+import type { TurnId } from "../core/primitives/ids.ts";
+import { readLock } from "../core/process/lock.ts";
+import { readRecord } from "../core/thread-store/store.ts";
+import { RESCAN_MS, systemWatching, watchPaths, type Watching } from "../core/disk/tail.ts";
+import { turnFiles } from "../core/thread-store/turns.ts";
+import { relayPollMs } from "../driver-kit/relay-turn.ts";
 
 // Long enough for a loaded machine; a wait that runs out is a failed clause, never a pass.
 export const WAIT_MS = 30_000;

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { isSameProcess, readLock } from "../src/core/lock.ts";
-import { ok, quietAll, WAIT_MS } from "./support/client.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { isSameProcess, readLock } from "../src/core/process/lock.ts";
+import { ok, quietAll, quietAllWith, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { endProcess } from "./support/rig-runners.ts";
@@ -24,9 +24,16 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  rig.release();
-  await quietAll(reach.there);
-  rig.dispose();
+  try {
+    rig.release();
+    await quietAllWith(reach.there, AbortSignal.timeout(WAIT_MS));
+  } finally {
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
+  }
 });
 
 const NAME = "HARNESS_TEST_COLOR";
@@ -34,7 +41,7 @@ const holdSwitches = (modes = "hold") => ({
   [KIT_ENV.mode]: modes,
   [KIT_ENV.hold]: rig.held.slice(0, -".held".length),
 });
-const stateDir = () => join(reach.far, ".local", "state", "omo-harness");
+const stateDir = () => join(reach.far, ".local", "state", "fap-drivers");
 const threadDir = (thread: string) => join(stateDir(), "threads", thread);
 const resultOf = (thread: string, turn: string): unknown => {
   const path = join(threadDir(thread), "turns", turn, "result.json");
@@ -67,7 +74,7 @@ test("a runner restart that fails keeps the turn a keyed send was answered for, 
 
   // The caller answers its own keyed replay from the receipt it kept (device/addressed.ts); the key
   // owes its turn on the machine that holds the thread, so the retry is made there.
-  const owner = reach.owner({ PATH, OMO_HARNESS_VIA: "hc", [NAME]: "synthetic-blue-value" });
+  const owner = reach.owner({ PATH, FAP_DRIVERS_VIA: "hc", [NAME]: "synthetic-blue-value" });
   const there = { ...keyed, all_scope: true };
   writeFileSync(once, "");
   const failed = await owner.thread_send(there);
@@ -122,7 +129,7 @@ test("a create repaired under its key answers with the turn it published, even o
   rig.set("FAKE_HC_BG_PRELOAD", FAKE_HC_BG_PRELOAD);
 
   const repaired = await reach
-    .owner({ OMO_HARNESS_VIA: "hc", SSL_CERT_FILE: cert, FAKE_HC_BG_PRELOAD })
+    .owner({ FAP_DRIVERS_VIA: "hc", SSL_CERT_FILE: cert, FAKE_HC_BG_PRELOAD })
     .thread_create(args);
   await quietAll(reach.there);
 

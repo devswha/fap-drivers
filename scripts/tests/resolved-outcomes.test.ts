@@ -18,7 +18,7 @@ for (const [form, prefix] of [
     const rig = makeRig();
     try {
       const reach = makeReach(rig, "hc");
-      const client = reach.client({ OMO_HARNESS_MACHINE: "bench" });
+      const client = reach.client({ FAP_DRIVERS_MACHINE: "bench" });
       const missing = Bun.randomUUIDv7();
       const { thread: id } = ok(
         await client.thread_create({ harness: "echo", name: "planner" }),

@@ -1,6 +1,6 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { ConfigValues } from "../../driver/contract.ts";
-import type { Ask } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { ConfigValues } from "../../driver-kit/contract.ts";
+import type { Ask } from "../../driver-kit/specs.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { AcpError, call } from "./jsonrpc.ts";
 import { fapObject } from "./names.ts";

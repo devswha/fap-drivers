@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import { eventsFile } from "../../../src/core/events.ts";
-import { ThreadId } from "../../../src/core/ids.ts";
-import { threadPath } from "../../../src/core/store.ts";
+import { eventsFile } from "../../../src/core/events/events.ts";
+import { ThreadId } from "../../../src/core/primitives/ids.ts";
+import { threadPath } from "../../../src/core/thread-store/store.ts";
 import { quote, type Transport } from "../../../src/device/reach.ts";
 import { linkTo } from "../../../src/link/link.ts";
 import { settle } from "../virtual-clock.ts";
@@ -69,7 +69,7 @@ const cutPoll = ({ rig, reach }: Kit) => {
 exec ${quote(join(rig.base, "reach-bin", "hc"))} "$@"`,
   );
   const cut = join(rig.base, "poll-cut");
-  const client = reach.client({ PATH, OMO_HARNESS_TRANSPORT: "hc", FAKE_REACH_CUT: cut });
+  const client = reach.client({ PATH, FAP_DRIVERS_TRANSPORT: "hc", FAKE_REACH_CUT: cut });
   return { settings: client.settings, reads: () => fromSeqs(log) };
 };
 
@@ -78,7 +78,7 @@ export const execStreamClauses = (kit: () => Kit) => {
     test(`L14 [exec over ${transport}] the first value of a subscription is the cursor`, async () => {
       const { reach, stored } = kit();
       const thread = await stored(reach.there.settings.stateDir, 3);
-      const settings = reach.client({ OMO_HARNESS_TRANSPORT: transport }).settings;
+      const settings = reach.client({ FAP_DRIVERS_TRANSPORT: transport }).settings;
       const link = linkTo(settings, "peer");
       const params = { thread, all_scope: true, from_seq: 2, until_idle: true };
 
@@ -139,7 +139,7 @@ export const execStreamClauses = (kit: () => Kit) => {
       const thread = await stored(reach.there.settings.stateDir, 2);
       // Each stand-in reach drops its first event stream at once, before the far end said anything.
       const dropping = (file: string) =>
-        reach.client({ OMO_HARNESS_TRANSPORT: transport, FAKE_REACH_DROP: join(rig.base, file) })
+        reach.client({ FAP_DRIVERS_TRANSPORT: transport, FAKE_REACH_DROP: join(rig.base, file) })
           .settings;
       const link = linkTo(dropping("dropped"), "peer");
       const ended = await endOf(link.subscribe({ thread, all_scope: true }));
@@ -154,7 +154,7 @@ export const execStreamClauses = (kit: () => Kit) => {
       const { reach, stored } = kit();
       const state = reach.there.settings.stateDir;
       const threads = [await stored(state, 1), await stored(state, 1)];
-      const link = linkTo(reach.client({ OMO_HARNESS_TRANSPORT: transport }).settings, "peer");
+      const link = linkTo(reach.client({ FAP_DRIVERS_TRANSPORT: transport }).settings, "peer");
       const [first, second] = threads.map((thread) =>
         link.subscribe({ thread, all_scope: true, replay: true })[Symbol.asyncIterator](),
       );

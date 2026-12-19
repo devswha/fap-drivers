@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { kit } from "../src/driver/kit.ts";
-import type { Frame, RpcSpec } from "../src/driver/specs.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import type { Frame, RpcSpec } from "../src/driver-kit/specs.ts";
 import { scriptedChild } from "./support/scripted-rpc.ts";
 import {
   THREAD,

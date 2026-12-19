@@ -1,7 +1,7 @@
 import { mock } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { waitForFile } from "../../src/core/files.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
 
 // Preloaded into one writer process: `PAUSE_AT=<file under src/core>:<export>` holds the first
 // call of that export until `PAUSE_GATE` exists, after creating `<gate>.reached`. With

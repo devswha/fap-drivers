@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { MAX_READ_BYTES, readTextFile, writeTextFile } from "../src/wire/acp/fs.ts";
 import { rootSetOf } from "../src/wire/acp/roots.ts";
-import type { Preset } from "../src/driver/capabilities.ts";
+import type { Preset } from "../src/driver-kit/capabilities.ts";
 
 // What the host answers the agent's fs/read_text_file and fs/write_text_file (plan 5.4 Files,
 // clause A08): only inside the thread's root set, resolved through symlinks and compared by path

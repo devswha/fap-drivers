@@ -1,5 +1,6 @@
-import type { Level } from "../../driver/capabilities.ts";
-import { LEVELS } from "../../driver/capabilities.ts";
+import { defaults, type CodexDefaults } from "./local.ts";
+import type { Level } from "../../driver-kit/capabilities.ts";
+import { LEVELS } from "../../driver-kit/capabilities.ts";
 import type {
   Account,
   CreateParams,
@@ -11,16 +12,18 @@ import type {
   ThreadContext,
   Surface,
   Usable,
-} from "../../driver/contract.ts";
-import { systemClock, type Clock } from "../../driver/rpc-answers.ts";
-import type { Ask, Frame } from "../../driver/specs.ts";
-import { asText, isRecord } from "../../core/files.ts";
+} from "../../driver-kit/contract.ts";
+import { systemClock, type Clock } from "../../driver-kit/rpc-answers.ts";
+import type { Ask, Frame } from "../../driver-kit/specs.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
 import { existsSync } from "node:fs";
 import { controlSocket, NoServer, ownTarget, withServer, type Target } from "./client.ts";
 import { ownUsable } from "./probe.ts";
 import { appCapabilities, appSpec, type Wire } from "./spec.ts";
+import { naming } from "./title.ts";
 import { forkThread, ownArgsProblem, request } from "./wire.ts";
-import { Refusal } from "../../core/result.ts";
+import { titling } from "../../driver-kit/titling.ts";
+import { Refusal } from "../../core/primitives/result.ts";
 
 // `app-server` joins a server already running on this machine (the desktop app's or a daemon's);
 // `app-server-own` starts one on stdio for the runner. A server is shared by every client of it,
@@ -104,8 +107,13 @@ const attachPrepare = async (params: CreateParams): Promise<Prepared> =>
     ? { cwd_local: true }
     : refuseArgs("a running app server takes no command line from a thread");
 
-const forked = async (ask: Ask, source: ThreadContext, ref: SessionRef): Promise<SessionRef> => {
-  const result = await request(ask, "thread/fork", forkThread(source, ref));
+const forked = async (
+  ask: Ask,
+  source: ThreadContext,
+  ref: SessionRef,
+  provider?: string,
+): Promise<SessionRef> => {
+  const result = await request(ask, "thread/fork", forkThread(source, ref, provider));
   const id = isRecord(result["thread"]) ? asText(result["thread"]["id"]) : undefined;
   if (id === undefined) throw new Error("codex answered thread/fork without a thread");
   return { id };
@@ -149,6 +157,7 @@ const attachUsable =
 export const appServerSurfaces = (
   kit: DriverKit,
   clock: Clock = systemClock,
+  local: CodexDefaults = defaults,
 ): readonly Surface[] => {
   const locate = (host: Host): string | undefined => host.which("codex");
   const surface = (id: string, label: string, wire: (thread: ThreadContext) => Wire) => ({
@@ -156,8 +165,11 @@ export const appServerSurfaces = (
     label,
     capabilities: appCapabilities,
     locate,
-    open: (thread: ThreadContext) =>
-      kit.rpcDriver(appSpec(wire(thread), thread, { id: "codex", label, locate })).open(thread),
+    open: titling("Codex", (thread) => {
+      const named = naming(thread.title);
+      const spec = appSpec(wire(thread), thread, { id: "codex", label, locate }, named, local);
+      return { conversation: kit.rpcDriver(spec).open(thread), title: named.title };
+    }),
   });
   const socketOf = (host: Host): Target => ({
     kind: "socket",
@@ -181,7 +193,7 @@ export const appServerSurfaces = (
         ),
       fork: (source) =>
         withServer({ kind: "socket", socket: threadSocket(source) }, clock, (ask) =>
-          forked(ask, source, sourceRef(source)),
+          forked(ask, source, sourceRef(source), local.provider),
         ),
     },
     {
@@ -189,14 +201,14 @@ export const appServerSurfaces = (
       usable: ownUsable(clock),
       prepare: ownPrepare,
       models: (host, binary) =>
-        withServer(ownTarget(binary, host.env, host.home), clock, listModels),
+        withServer(ownTarget(binary, host.env, host.home, local.provider), clock, listModels),
       account: (host, binary) =>
-        withServer(ownTarget(binary, host.env, host.home), clock, async (ask) =>
+        withServer(ownTarget(binary, host.env, host.home, local.provider), clock, async (ask) =>
           accountOf(await request(ask, "account/read", {})),
         ),
       fork: (source) =>
-        withServer(ownTarget(source.binary, source.env, source.cwd), clock, (ask) =>
-          forked(ask, source, sourceRef(source)),
+        withServer(ownTarget(source.binary, source.env, source.cwd, local.provider), clock, (ask) =>
+          forked(ask, source, sourceRef(source), local.provider),
         ),
     },
   ];

@@ -1,5 +1,5 @@
-import type { Settings } from "../core/env.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { ERROR_REPLY, LINK_VERSIONS as VERSIONS } from "./frames.ts";
 import { helloOf } from "./gate.ts";
 import type { Hello } from "./link.ts";

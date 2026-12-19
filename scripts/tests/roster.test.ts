@@ -88,7 +88,7 @@ test("devices says the route this caller took to each machine, and that one's sk
 });
 
 test("install stops at a plain folder where the skill link belongs", async () => {
-  mkdirSync(join(rig.base, ".agents", "skills", "omo-harness"), { recursive: true });
+  mkdirSync(join(rig.base, ".agents", "skills", "fap-drivers"), { recursive: true });
 
   const installed = ok(await reach.client().install());
 

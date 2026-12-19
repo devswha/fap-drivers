@@ -1,11 +1,13 @@
 import { mock } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { userInfo } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { configPair, statePair } from "../../src/core/env-secrets/folders.ts";
 import { fileURLToPath } from "node:url";
-import * as writers from "../../src/core/writers.ts";
-import { holders } from "../../src/core/writer-ledger.ts";
-import * as lineage from "../../src/core/lineage.ts";
+import * as writers from "../../src/core/process/writers.ts";
+import { holders } from "../../src/core/process/writer-ledger.ts";
+import * as lineage from "../../src/core/subagents/lineage.ts";
 import { wrapFs } from "./audit-fs.ts";
 import { wrapBun } from "./audit-bun.ts";
 import { wrapChildProcess } from "./audit-child.ts";
@@ -33,7 +35,7 @@ import { heldLeases, judgeAfterIdle } from "./idle-detector.ts";
 // covers.
 //
 // Every test process loads it (bunfig.toml [test] preload), and it records only where WRITE_AUDIT
-// and OMO_HARNESS_STATE name the log and the state folder: a test enables it per process. It is
+// and FAP_DRIVERS_STATE name the log and the state folder: a test enables it per process. It is
 // not enforced over every test because fixtures write thread state directly on purpose (a rig's
 // thread.json and queued turns, files removed or corrupted to inject a fault), and one test
 // process holds many state folders, so a suite-wide rule would judge the fixtures, not the core.
@@ -41,7 +43,7 @@ const env = (name: string) => process.env[name] ?? "";
 const record = appendFileSync;
 const select = writers.selecting;
 const bootstrap = new AsyncLocalStorage<boolean>();
-void mock.module("../../src/core/writers.ts", () => ({
+void mock.module("../../src/core/process/writers.ts", () => ({
   ...writers,
   selecting: <T>(root: string, run: () => Promise<T>, creating = false) =>
     bootstrap.run(creating, () => select(root, () => bootstrap.exit(run), creating)),
@@ -49,7 +51,7 @@ void mock.module("../../src/core/writers.ts", () => ({
 const alias = lineage.recordAlias;
 const sessionAlias = lineage.recordSessionAlias;
 const aliases = new AsyncLocalStorage<{ id: string; thread: string }>();
-void mock.module("../../src/core/lineage.ts", () => ({
+void mock.module("../../src/core/subagents/lineage.ts", () => ({
   ...lineage,
   recordAlias: (...args: Parameters<typeof alias>) =>
     aliases.run({ id: args[1], thread: basename(args[2].node) }, () => alias(...args)),
@@ -60,13 +62,13 @@ void mock.module("../../src/core/lineage.ts", () => ({
 // lease every caller-side change holds (device/caller-writers.ts); a pointer's own lock also to
 // that pointer's scope.
 const callerRecord = (dir: string, area: string, file: string | undefined, entry = "") => {
-  const state = env("OMO_HARNESS_STATE");
+  const state = env("FAP_DRIVERS_STATE");
   if (area !== "remotes" || (file !== "locks" && file !== "keys")) return undefined;
   if (dir === join(state, "admission", "caller")) return true;
   return file === "locks" && dir === join(state, "remotes", entry);
 };
 const matches = (dir: string, area: string, file: string | undefined, entry?: string): boolean => {
-  const state = env("OMO_HARNESS_STATE");
+  const state = env("FAP_DRIVERS_STATE");
   const caller = callerRecord(dir, area, file, entry);
   if (caller !== undefined) return caller;
   const root = join(state, area);
@@ -91,7 +93,7 @@ const matches = (dir: string, area: string, file: string | undefined, entry?: st
 };
 const audit = (op: string, arg: unknown) => {
   const log = env("WRITE_AUDIT");
-  const state = env("OMO_HARNESS_STATE");
+  const state = env("FAP_DRIVERS_STATE");
   if (!log || !state) return;
   const path =
     arg instanceof URL ? fileURLToPath(arg) : Buffer.isBuffer(arg) ? arg.toString() : arg;
@@ -111,6 +113,24 @@ const audit = (op: string, arg: unknown) => {
   );
   record(log, `${held ? "in" : "OUT"} ${process.pid} ${op} ${local}\n`);
 };
-const pathOf = wrapFs(audit);
-wrapChildProcess(audit, pathOf);
-wrapBun((op, path) => audit(op, pathOf(path)), import.meta.path);
+// This account's own state and config folders, under both names. The folder move runs on the
+// first call of a client on the default state folder, so a test that reached it with the real
+// home would move this machine's folders: in every test process, whatever WRITE_AUDIT says, a
+// move, link, creation or removal of one of them throws before it happens.
+const realHome = userInfo().homedir;
+const ownFolders = [statePair(realHome), configPair(realHome)].flatMap(({ now, before }) => [
+  now,
+  before,
+]);
+const RESHAPING = /^(?:rename|symlink|link|mkdir|rm|rmdir|unlink)(?:Sync)?$/;
+const guarded = (op: string, arg: unknown) => {
+  const path = arg instanceof URL ? fileURLToPath(arg) : arg;
+  if (typeof path === "string" && RESHAPING.test(op) && ownFolders.includes(resolve(path)))
+    throw new Error(
+      `${op} ${path} would change this account's own folder: give the caller a scratch home.`,
+    );
+  audit(op, arg);
+};
+const pathOf = wrapFs(guarded);
+wrapChildProcess(guarded, pathOf);
+wrapBun((op, path) => guarded(op, pathOf(path)), import.meta.path);

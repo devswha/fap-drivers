@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../../../src/core/files.ts";
-import { Refusal, type Result } from "../../../src/core/result.ts";
+import { isRecord } from "../../../src/core/disk/files.ts";
+import { Refusal, type Result } from "../../../src/core/primitives/result.ts";
 import { outcomeOf } from "../../../src/device/omo-outcome.ts";
 import { answerCall } from "../../../src/link/answer.ts";
 import { hostFrame, type Request } from "../../../src/link/frames.ts";

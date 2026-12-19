@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { deviceKey } from "../src/core/origin.ts";
-import { isDeviceName } from "../src/core/target.ts";
+import { deviceKey } from "../src/core/thread-store/origin.ts";
+import { isDeviceName } from "../src/core/thread-store/target.ts";
 
-// The machine id a device name stands for (core/origin.ts deviceKey) is the `<device>` of every
+// The machine id a device name stands for (core/thread-store/origin.ts deviceKey) is the `<device>` of every
 // node id, so it is always a device name, and two machines never share one.
 
 const BASE = `build-${"a".repeat(57)}`;

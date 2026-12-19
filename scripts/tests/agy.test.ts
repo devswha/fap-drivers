@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runConformance } from "../conformance.ts";
 import { connect, type Harness, type Preset } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
-import { driver } from "../src/drivers/agy.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { driver, models as listAgyModels } from "../src/drivers/agy.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -121,4 +121,57 @@ test("a model fragment resolves to the one listed model it names and refuses an 
 
   expect(resolved.thread.model).toBe("gemini-4-hydrogen-high");
   expect(ambiguous).toMatchObject({ kind: "error", error: { code: "model_ambiguous" } });
+});
+
+test("agy models refuses a region-blocked host with region_blocked detail and actionable next_action", async () => {
+  const blocked = join(rig.base, "agy-region-blocked");
+  writeFileSync(
+    blocked,
+    "#!/bin/sh\necho 'FAILED_PRECONDITION (code 400): User location is not supported for the API use.' >&2\nexit 1\n",
+  );
+  chmodSync(blocked, 0o755);
+
+  const failed = await listAgyModels(
+    { env: testEnv(rig), home: rig.base, which: () => blocked },
+    blocked,
+  ).catch((error: unknown) => error);
+
+  expect(failed).toMatchObject({
+    body: {
+      code: "harness_unavailable",
+      next_action: expect.stringContaining("location"),
+      details: { region_blocked: true },
+    },
+  });
+});
+
+test("an agy print turn ending with a location restriction carries error_kind region_blocked and next_action", async () => {
+  const regionTurn = join(rig.base, "agy-region-turn");
+  writeFileSync(
+    regionTurn,
+    [
+      "#!/bin/sh",
+      'if [ "$1" = models ]; then printf "gemini-4-neon-high\\tGemini 4 Neon (High)\\n"; exit 0; fi',
+      "cat >/dev/null",
+      `printf '%s\\n' '{"event":"result","result":{"status":"ERROR","response":"","error":"FAILED_PRECONDITION (code 400): User location is not supported for the API use."}}'`,
+      "exit 1",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(regionTurn, 0o755);
+
+  const regional = connect({ env: testEnv(rig), home: rig.base, bins: { agy: regionTurn } });
+  try {
+    const { thread } = ok(await regional.thread_create({ harness: "agy", prompt: "go" })).thread;
+    await quiet(regional, thread);
+    const read = ok(await regional.thread_read({ thread }));
+    expect(read.turn).toMatchObject({
+      status: "error",
+      error: "FAILED_PRECONDITION (code 400): User location is not supported for the API use.",
+      error_kind: "region_blocked",
+      next_action: expect.stringContaining("location"),
+    });
+  } finally {
+    await quietAll(regional);
+  }
 });

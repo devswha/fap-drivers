@@ -1,7 +1,7 @@
-import { keptBy } from "../core/create-key.ts";
-import { resolveSettings } from "../core/env.ts";
-import { isRecord, type Json } from "../core/files.ts";
-import { receiptFrom, Refusal, type Result } from "../core/result.ts";
+import { keptBy } from "../core/create/create-key.ts";
+import { resolveSettings } from "../core/env-secrets/env.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import { receiptFrom, Refusal, type Result } from "../core/primitives/result.ts";
 import { ops } from "../ops/index.ts";
 
 // What a call another machine forwarded here carries, and what it answers beyond the call's own.

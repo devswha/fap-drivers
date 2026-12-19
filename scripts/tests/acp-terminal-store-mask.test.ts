@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
-import { HIDDEN, maskText } from "../src/core/redact.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { HIDDEN, maskText } from "../src/core/redaction/redact.ts";
 import { acpEncoded } from "../src/wire/acp/encoded.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // Bytes an agent's output carries in base64 are stored masked: on v1 the host-run terminal's
-// chunks (the runner hands the values through the peer), on v2 (#221) the terminal output the
+// chunks (the runner hands the values through the peer), on v2 (sisyphuslabs/omo-harness-skill#221) the terminal output the
 // agent sends itself, and on both the image, audio and resource bytes of the content it sends.
 
 const SECRET = "ghp_7Qk2Vb9XrT4mLw8sZp3nYc6dHf1jEa5uGi0o";
@@ -224,7 +224,7 @@ const standIn = (fake: object): Harness => {
   writeFileSync(join(drivers, "standin.json"), JSON.stringify(spec));
   rig.set("FAKE_ACP", JSON.stringify(fake));
   const made = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers, TOKEN: SECRET },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers, TOKEN: SECRET },
     home: rig.base,
   });
   client = made;
@@ -367,7 +367,7 @@ test("v2: a live reader gets a terminal's ordinary output byte for byte at every
       }),
     );
     const made = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers, TOKEN: "ta-secret-value-0001" },
+      env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers, TOKEN: "ta-secret-value-0001" },
       home: rig.base,
     });
     client = made;

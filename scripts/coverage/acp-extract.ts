@@ -1,4 +1,4 @@
-import { isRecord, type Json } from "../src/core/files.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 
 export type Row = { id: string; version: string; stable: boolean };
 

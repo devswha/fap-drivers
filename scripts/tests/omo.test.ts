@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { runConformance } from "../conformance.ts";
 import type { DeviceRow, Harness, ThreadView } from "../sdk.ts";
 import { FAIL_TEXT, KIT_ENV } from "../src/conformance/protocol.ts";
-import { contextFile } from "../src/core/context.ts";
-import { eventsFile } from "../src/core/events.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { contextFile } from "../src/core/drivers/context.ts";
+import { eventsFile } from "../src/core/events/events.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { driver } from "../src/drivers/omo.ts";
 import { ok, quiet, quietAll, WAIT_MS } from "./support/client.ts";
 import { omoRuntime } from "./support/fake-omo-sdk.ts";
@@ -66,7 +66,7 @@ test("the omo driver fails no conformance clause against the fake", async () => 
   const results = await runConformance(driver, {
     binary: FAKE,
     state_dir: join(rig.base, "kit"),
-    env: { ...INSTANT, OMO_HARNESS_OMO_RUNTIME: omoRuntime(join(rig.base, "kit-runtime")) },
+    env: { ...INSTANT, FAP_DRIVERS_OMO_RUNTIME: omoRuntime(join(rig.base, "kit-runtime")) },
     create: { device: DEVICE },
   });
 
@@ -84,7 +84,7 @@ test("a first turn opens a session, sends to it and reads the reply once the ses
   expect(read.turn).toMatchObject({ status: "success", response: "pong" });
   // The driver reads the account's devices (who they are, then who is connected); each change
   // carries the turn's own idempotency key.
-  const key = `omo-harness/${thread}/t0001`;
+  const key = `fap-drivers/${thread}/t0001`;
   expect(calls()).toEqual([
     { method: "devices.list", args: {} },
     { method: "list", args: { all_scope: true } },
@@ -176,9 +176,24 @@ test("an interrupt during a turn interrupts the session on its device", async ()
     {
       thread: ON_DEVICE,
       all_scope: true,
-      idempotency_key: `omo-harness/${thread}/t0001/interrupt/1`,
+      idempotency_key: `fap-drivers/${thread}/t0001/interrupt/1`,
     },
   ]);
+});
+
+test("keysFile holds valid JSON with the send key before heldFile appears", async () => {
+  rig.hold();
+  client = connectRig();
+  const created = ok(await client.device(DEVICE).thread_create({ harness: "omo", prompt: PROMPT }));
+  const { thread } = created.thread;
+  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+  const keysPath = join(rig.base, "fake-idempotency-keys.json");
+  const parsed: unknown = JSON.parse(readFileSync(keysPath, "utf8"));
+  expect(parsed).toMatchObject({
+    [`fap-drivers/${thread}/t0001/send`]: {
+      text: PROMPT,
+    },
+  });
 });
 
 test("closing the thread closes the session on the device", async () => {

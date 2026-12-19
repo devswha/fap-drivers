@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { childEnv } from "../src/core/env.ts";
-import { CorruptStateError } from "../src/core/files.ts";
-import { ThreadId } from "../src/core/ids.ts";
+import { childEnv } from "../src/core/env-secrets/env.ts";
+import { CorruptStateError } from "../src/core/disk/files.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
 import {
   readRecord,
   readSession,
@@ -12,7 +12,7 @@ import {
   saveSession,
   threadPath,
   type ThreadRecord,
-} from "../src/core/store.ts";
+} from "../src/core/thread-store/store.ts";
 
 const THREAD = ThreadId("01234567-89ab-cdef-0123-456789abcdef");
 

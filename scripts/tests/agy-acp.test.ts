@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { HarnessEvent } from "../src/driver/contract.ts";
-import { kit } from "../src/driver/kit.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { driver } from "../src/drivers/agy-acp.ts";
 import {
   acpEngine,
@@ -99,7 +99,12 @@ test("a first turn opens a session, streams text, thinking and tools, and ends w
     sessionId: SESSION,
     prompt: [{ type: "text", text: "Reply with exactly: pong" }],
   });
-  expect(spawned.at(-1)?.argv).toEqual(["agy", "acp", "--dangerously-skip-permissions"]);
+  expect(spawned.at(-1)?.argv).toEqual([
+    "agy",
+    "acp",
+    "--disable-telemetry",
+    "--dangerously-skip-permissions",
+  ]);
 });
 
 test("a thread with a session resumes it instead of opening a new one", async () => {
@@ -128,7 +133,7 @@ test.each([
     .run(turn("go"), ioWith(child, []));
 
   expect(paramsOf(child, "session/set_mode")).toEqual({ sessionId: SESSION, modeId: mode });
-  expect(spawned.at(-1)?.argv).toEqual(["agy", "acp"]);
+  expect(spawned.at(-1)?.argv).toEqual(["agy", "acp", "--disable-telemetry"]);
 });
 
 test("an interrupt cancels the session and the turn ends interrupted", async () => {
@@ -186,7 +191,7 @@ test("a permission request is declined, since a runner has no person to ask", as
     id: 7,
     result: { outcome: { outcome: "selected", optionId: "deny" } },
   });
-  // The preset's answer, said as the approval table says every one (driver/approvals.ts).
+  // The preset's answer, said as the approval table says every one (driver-kit/approvals.ts).
   expect(events).toContainEqual({
     type: "notice",
     text: "declined permission (auto): rm -rf build",
@@ -293,4 +298,20 @@ test("under accept-edits a file change agy asks about is allowed once, a command
     id: 9,
     result: { outcome: { outcome: "selected", optionId: "deny" } },
   });
+});
+
+test("agy acp starts with telemetry and auto-update off, its log in the thread's own folder (code-yeongyu/fap-drivers#11)", async () => {
+  const child = scriptedChild(acpEngine({ turn: () => ({ stopReason: "end_turn" }) }));
+  await driver(kit)
+    .open({ ...THREAD, preset: "read-only", thread_dir: "/state/threads/th1" })
+    .run(turn("go"), ioWith(child, []));
+
+  expect(spawned.at(-1)?.argv).toEqual([
+    "agy",
+    "acp",
+    "--disable-telemetry",
+    "--log-file",
+    "/state/threads/th1/agy-acp.log",
+  ]);
+  expect(spawned.at(-1)?.env["AGY_CLI_DISABLE_AUTO_UPDATE"]).toBe("1");
 });

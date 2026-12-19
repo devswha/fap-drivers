@@ -1,9 +1,9 @@
 import { s } from "../../vendor/surface/index.ts";
-import type { CheckSpec } from "../core/check-spec.ts";
-import type { McpServerInput, McpValueInput } from "../core/mcp-servers.ts";
-import type { SystemPrompt } from "../core/system-prompt.ts";
-import type { Origin } from "../core/origin.ts";
-import type { CreatingClient } from "../driver/contract.ts";
+import type { CheckSpec } from "../core/checks/check-spec.ts";
+import type { McpServerInput, McpValueInput } from "../core/env-secrets/mcp-servers.ts";
+import type { SystemPrompt } from "../core/content/system-prompt.ts";
+import type { Origin } from "../core/thread-store/origin.ts";
+import type { CreatingClient } from "../driver-kit/contract.ts";
 import type { Parent } from "../handover/context.ts";
 import type { Memory } from "../handover/memory.ts";
 import type { Handover } from "../handover/skills.ts";
@@ -45,7 +45,7 @@ export const parent = s.json<Parent | "auto" | "none">({
   ],
   description: "The session the child reads. Default: auto, the calling one.",
 });
-// Typed as what thread_create makes of it: it reads an origin with parseOrigin (core/origin.ts).
+// Typed as what thread_create makes of it: it reads an origin with parseOrigin (core/thread-store/origin.ts).
 export const origin = s.json<Origin>({ type: "object", description: "Who creates the thread." });
 export const json_schema = s.record(s.unknown(), { description: "What each answer satisfies." });
 export const writes = s.array(s.string(), {
@@ -97,7 +97,7 @@ const pairs = (what: string) => ({
   description: `${what}: each value is kept as a handed value, never stored, and masked.`,
 });
 // One object for every transport: the parser takes the first object shape of an anyOf, and
-// core/mcp-servers.ts already refuses an entry missing what its transport needs.
+// core/env-secrets/mcp-servers.ts already refuses an entry missing what its transport needs.
 export const mcp_servers = s.json<readonly McpServerInput[]>({
   type: "array",
   items: {

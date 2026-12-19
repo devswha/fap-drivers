@@ -7,12 +7,12 @@ import { openBench, type Bench, type KitOptions } from "../src/conformance/bench
 import { WAIT_MS } from "../src/conformance/waits.ts";
 import { expectOk, type Judged } from "../src/conformance/clause.ts";
 import { first } from "../src/conformance/session.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { readLock } from "../src/core/lock.ts";
-import { turnFiles } from "../src/core/turns.ts";
-import type { DriverFactory } from "../src/driver/contract.ts";
-import { kit } from "../src/driver/kit.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { readLock } from "../src/core/process/lock.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
+import type { DriverFactory } from "../src/driver-kit/contract.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import {
   driver,
   driverForgetful,
@@ -48,7 +48,7 @@ const echoBench = (
   const options: KitOptions = {
     binary: FAKE,
     state_dir: join(base, part),
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO, "driver", join(base, part, "drivers")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO, "driver", join(base, part, "drivers")) },
     ...extra,
   };
   const bench = openBench(join(base, part), "echo", options, setup);
@@ -60,7 +60,7 @@ const run = (name: string, factory: DriverFactory): Promise<ClauseResult[]> =>
   runConformance(factory, {
     binary: FAKE,
     state_dir: join(base, "state"),
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO, name, join(base, "drivers")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO, name, join(base, "drivers")) },
   });
 
 // C01 alone, through the kit's own bench, so the argv rule is judged without the other clauses.
@@ -69,7 +69,7 @@ const firstClause = async (name: string, factory: DriverFactory): Promise<Judged
   const bench = openBench(join(base, name), made.id, {
     binary: FAKE,
     state_dir: join(base, name),
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO, name, join(base, name, "drivers")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO, name, join(base, name, "drivers")) },
   });
   try {
     return await first({ driver: made, bench: () => bench });

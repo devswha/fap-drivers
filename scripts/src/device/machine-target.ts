@@ -1,8 +1,8 @@
-import type { Settings } from "../core/env.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { LOCAL } from "./reach.ts";
 import { ordered } from "./machine-drafts.ts";
-import { relayRoster } from "./roster.ts";
+import { relayRoster } from "./relay-roster.ts";
 import { ambiguous, type Machine } from "./machines.ts";
 
 const unresolved = (machine: Machine, why: string): Refusal =>

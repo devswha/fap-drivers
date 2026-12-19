@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { describe, frontmatter } from "./frontmatter.ts";
 
 export type Memory = "auto" | { readonly dirs: readonly string[] };

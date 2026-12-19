@@ -1,5 +1,5 @@
 {
-  "name": "omo-harness",
+  "name": "fap-drivers",
   "private": true,
   "description": "Import-only SDK that runs coding harnesses (agy, Claude Code, Codex, omp, omo) as background children with the shape of omo's thread tools. No runtime dependencies; runs on Bun >= 1.4 straight from the .ts sources.",
   "type": "module",
@@ -9,7 +9,7 @@
     "format": "bun fmt --no-script",
     "format:check": "bun fmt --no-script --check",
     "test": "bun test --timeout 30000",
-    "verify": "bun check --no-script && oxlint --type-aware --deny-warnings && bun fmt --no-script --check && bun test --timeout 30000 && bun tools/check-vendor.ts"
+    "verify": "bun check --no-script && oxlint --type-aware --deny-warnings && bun fmt --no-script --check && bun test --timeout 30000 && bun tools/check-vendor.ts && bun tools/check-names.ts && bun tools/render-reference.ts --check"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "2.12.0",

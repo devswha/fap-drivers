@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
-import { bytesRedactor, HIDDEN } from "../src/core/redact.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { bytesRedactor, HIDDEN } from "../src/core/redaction/redact.ts";
 import { acpEncoded } from "../src/wire/acp/encoded.ts";
 
 // A base64 field masked on its own (a resource `blob`, a v2 terminal output snapshot) that ends
 // inside a handed value stores the mark once at least 8 of the value's characters are held,
 // whatever bytes come before them; an image's or audio's `data` is binary, its end stored as
-// written. Every whole value is masked (#244).
+// written. Every whole value is masked (sisyphuslabs/omo-harness-skill#244).
 
 const VALUE = "connect-handed-secret-9f3a7c21";
 
@@ -151,7 +151,7 @@ test("UTF-8 text full of control characters is text: a value cut 10 characters i
   );
 });
 
-// What #237's masking stores for a field masked on its own: whole values hidden, its end as written.
+// What sisyphuslabs/omo-harness-skill#237's masking stores for a field masked on its own: whole values hidden, its end as written.
 const before = (bytes: Buffer): Buffer => {
   const redactor = bytesRedactor([VALUE]);
   return Buffer.concat([redactor.push(bytes), redactor.end()]);

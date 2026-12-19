@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { makeRig } from "./support/rig.ts";
 import { endProcess, seenToExit } from "./support/rig-runners.ts";
 

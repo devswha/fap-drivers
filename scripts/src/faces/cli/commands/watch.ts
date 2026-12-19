@@ -3,7 +3,7 @@ import { connect, eventLine, option, release_watches } from "../../../../sdk.ts"
 import { reported, stopSignal } from "../io.ts";
 import { vocabularyFlag } from "../stream.ts";
 
-// A stop signal drops a one-thread watch's watcher marker (core/watchers.ts) and then exits as
+// A stop signal drops a one-thread watch's watcher marker (core/process/watchers.ts) and then exits as
 // the signal would; a default kill would leave the marker for the next fleet read to clear.
 const exitOnStop = (): void => {
   for (const name of ["SIGTERM", "SIGINT"] as const) {

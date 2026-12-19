@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import type { HarnessEvent } from "../src/driver/contract.ts";
-import { parseFrame } from "../src/driver/frames.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
+import { parseFrame } from "../src/driver-kit/frames.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { outcome, reduce, type Claude } from "../src/drivers/claude.ts";
 
 // fap#11 on Claude Code, from a recorded run (Claude Code 2.1.332, --forward-subagent-text): the

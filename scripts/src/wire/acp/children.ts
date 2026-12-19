@@ -1,7 +1,7 @@
-import { asText, isRecord } from "../../core/files.ts";
-import type { VocabularyBody } from "../../core/vocabulary.ts";
-import type { HarnessEvent } from "../../driver/contract.ts";
-import type { Frame } from "../../driver/specs.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import type { VocabularyBody } from "../../core/events/vocabulary.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { foldUpdate, newFold, type Fold } from "./updates.ts";
 import { foldUpdateV2 } from "./updates-v2.ts";

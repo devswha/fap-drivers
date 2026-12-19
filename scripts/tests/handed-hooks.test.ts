@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { HIDDEN } from "../src/core/redact.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { everyFile, NAME, recoverable } from "./support/two-turns.ts";
@@ -26,7 +26,7 @@ const VALUE = "synthetic-hook-value-8d0";
 const SUPPORT = join(import.meta.dir, "support");
 
 const writeDriver = (file: string, lines: readonly string[]): void => {
-  const drivers = testEnv(rig)["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = testEnv(rig)["FAP_DRIVERS_PATH"] ?? "";
   writeFileSync(join(drivers, file), `${lines.join("\n")}\n`);
 };
 
@@ -221,7 +221,9 @@ test("a reconfigure or fork hook whose error's message throws when read is answe
 }, 60_000);
 
 test("a hook throwing the SDK's own refusal whose details throw when read is answered with the fixed error", async () => {
-  const result = JSON.stringify(join(SUPPORT, "..", "..", "src", "core", "result.ts"));
+  const result = JSON.stringify(
+    join(SUPPORT, "..", "..", "src", "core", "primitives", "result.ts"),
+  );
   writeDriver("leaky-refusal.ts", [
     `import { driver as echo } from ${JSON.stringify(join(SUPPORT, "echo-driver.ts"))};`,
     `import { Refusal } from ${result};`,
@@ -255,7 +257,9 @@ test("a hook throwing the SDK's own refusal whose details throw when read is ans
 const SHAPES_READ = ["direct", "nested", "hidden"] as const;
 
 test("set_model and fork, keyed or not, answer the fixed error when what the hook gave throws when read", async () => {
-  const result = JSON.stringify(join(SUPPORT, "..", "..", "src", "core", "result.ts"));
+  const result = JSON.stringify(
+    join(SUPPORT, "..", "..", "src", "core", "primitives", "result.ts"),
+  );
   writeDriver("leaky-diagnostics.ts", [
     `import { driver as echo } from ${JSON.stringify(join(SUPPORT, "echo-surfaces.ts"))};`,
     `import { Refusal } from ${result};`,

@@ -1,4 +1,4 @@
-import type { Driver, DriverKit } from "../driver/contract.ts";
+import type { Driver, DriverKit } from "../driver-kit/contract.ts";
 import { T3_DEFAULT } from "./t3code/catalog.ts";
 import { LABEL, t3Surface } from "./t3code/surface.ts";
 

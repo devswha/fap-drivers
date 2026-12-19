@@ -33,7 +33,7 @@ for (const row of [
       const call = create
         ? await gateCall(
             rig,
-            row !== "open remote" ? "lineage.ts:recordAlias" : "../link/exec.ts:callOn",
+            row !== "open remote" ? "subagents/lineage.ts:recordAlias" : "../link/exec.ts:callOn",
             "thread_create",
             { harness: "echo", name: "there" },
             { CALL_DEVICE: "far-box", ...(row === "open remote" ? { PAUSE_AFTER: "1" } : {}) },
@@ -42,7 +42,7 @@ for (const row of [
         : row === "keyed send receipt"
           ? await gateCall(
               rig,
-              "receipt-index.ts:indexReceipt",
+              "receipts/receipt-index.ts:indexReceipt",
               "thread_send",
               { thread: `far-box/${thread}`, message: "keyed", idempotency_key: "once" },
               {},

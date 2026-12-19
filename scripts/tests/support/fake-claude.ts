@@ -13,7 +13,7 @@ import {
   recordLaunch,
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 
 // A stand-in for the claude binary at the process boundary. It replays the recorded wire of a
 // first turn, a turn with an appended system prompt, a resumed turn or a turn with a JSON schema,

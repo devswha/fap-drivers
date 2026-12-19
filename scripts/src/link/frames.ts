@@ -1,6 +1,6 @@
-import { isRecord, type Json } from "../core/files.ts";
-import { ERROR_CODES, type ErrorBody } from "../core/result.ts";
-import { VOCABULARIES, type Vocabulary } from "../core/vocabulary.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import { ERROR_CODES, type ErrorBody } from "../core/primitives/result.ts";
+import { VOCABULARIES, type Vocabulary } from "../core/events/vocabulary.ts";
 
 // The pipe route's frames: one JSON-RPC 2.0 object per line. The caller sends four requests
 // (hello, call, subscribe, close) and two notifications (credit, cancel); the host answers each

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isRecord, type Json } from "../core/files.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
 
 // What the round trip plays (plan 5.8): the agent's side of one conversation on one ACP version.
 // `agent_capabilities` is what the agent stand-in answers `initialize` with, `updates` what it

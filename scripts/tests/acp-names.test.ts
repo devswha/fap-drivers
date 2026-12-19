@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { definitions, instanceOf, loadSchema, variants } from "../src/conformance/acp-schema.ts";
 import { blockToAcp, blockToFap, isSchemaBlock, toAcp, toFap } from "../src/wire/acp/names.ts";
-import { CONTENT_BASELINE, isExtension } from "../src/driver/capabilities.ts";
-import { CARRIED } from "../src/driver/acp.ts";
+import { CONTENT_BASELINE, isExtension } from "../src/driver-kit/capabilities.ts";
+import { CARRIED } from "../src/driver-kit/acp.ts";
 
 // Only the names the pinned schema defines are renamed, so a value read in and written out again
 // is the value the agent sent, whatever keys of its own it carries.
@@ -44,7 +44,7 @@ test("a block of a type the schema does not define is kept whole both ways", () 
   expect(blockToAcp(read)).toEqual(image);
 });
 
-// The send gate takes a block a surface lists, or an extension block (driver/capabilities.ts); the
+// The send gate takes a block a surface lists, or an extension block (driver-kit/capabilities.ts); the
 // wire keeps whole a block no pinned schema names. They are one rule only while every type a
 // surface can list is a schema's and no schema's type is an extension: a test fails otherwise.
 test("every block type a surface can take is renamed by the wire, and only extension blocks are kept whole", async () => {

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { pollThread } from "../src/core/follow.ts";
+import { pollThread } from "../src/core/calls/follow.ts";
 import { gateCall, caller, reached } from "./support/call-gate.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
@@ -15,7 +15,7 @@ test("first steer answer stays pending when settlement precedes only the late re
     ok(await client.thread_send({ thread, message: "first" }));
     await reached(rig.held);
     const args = { thread, message: "late", idempotency_key: "late", delivery: "steer" } as const;
-    const call = await gateCall(rig, "receipts.ts:steerAnswer", "thread_send", args, {
+    const call = await gateCall(rig, "receipts/receipts.ts:steerAnswer", "thread_send", args, {
       EXPIRED_DEADLINE: "1",
     });
     await reached(join(dir, "turns/t0002/receipt.json"));

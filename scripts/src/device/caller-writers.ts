@@ -1,8 +1,8 @@
 import { dirname, join } from "node:path";
-import { otherWriters, asWriter, workSequence, selectionDir } from "../core/writers.ts";
-import { withOperation, type Place } from "../core/operation.ts";
-import { ledgerPath, sequence, StaleObservation } from "../core/writer-ledger.ts";
-import { watchPaths } from "../core/tail.ts";
+import { otherWriters, asWriter, workSequence, selectionDir } from "../core/process/writers.ts";
+import { withOperation, type Place } from "../core/receipts/operation.ts";
+import { ledgerPath, sequence, StaleObservation } from "../core/process/writer-ledger.ts";
+import { watchPaths } from "../core/disk/tail.ts";
 
 const caller = (state: string) => join(state, "admission", "caller");
 

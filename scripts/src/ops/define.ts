@@ -1,10 +1,10 @@
 import type { Op as SurfaceOp } from "../../vendor/surface/index.ts";
-import { accessCovers, accessDenied, readCeilings } from "../core/access.ts";
-import type { Settings } from "../core/env.ts";
-import type { Json } from "../core/files.ts";
-import { admitAsync } from "../core/handed.ts";
-import { withoutSecrets } from "../core/mcp-servers.ts";
-import { Refusal, settle, type Result } from "../core/result.ts";
+import { accessCovers, accessDenied, readCeilings } from "../core/env-secrets/access.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import type { Json } from "../core/disk/files.ts";
+import { admitAsync } from "../core/calls/handed.ts";
+import { withoutSecrets } from "../core/env-secrets/mcp-servers.ts";
+import { Refusal, settle, type Result } from "../core/primitives/result.ts";
 import type { runtime } from "../device/client.ts";
 import type { FleetParams } from "../device/fleet.ts";
 import type { Op as Mutation } from "../device/omo-outcome.ts";
@@ -36,7 +36,7 @@ type Spec<N extends string, I extends object, X extends boolean> = Pick<
   readonly parse?: (json: Json) => Parsed<I>;
   /**
    * The field whose MCP secrets are taken out of the arguments before anything reads them, and
-   * handed over instead (core/mcp-servers.ts): admission, parsing and every write see names only.
+   * handed over instead (core/env-secrets/mcp-servers.ts): admission, parsing and every write see names only.
    */
   readonly secrets?: "mcp_servers" | "mcp_values";
 };
@@ -54,7 +54,7 @@ export type Op<
 // Admission inspects the original arguments. Addressed calls also parse under their selection
 // lease, so give the dispatch boundary the parser rather than running it before admission.
 // Every face (the SDK, the command line, the MCP server, a link's far end) reaches an op through
-// this invoke, so the host's access ceiling (core/access.ts) is checked here and nowhere else.
+// this invoke, so the host's access ceiling (core/env-secrets/access.ts) is checked here and nowhere else.
 export function operation<
   const N extends string,
   I extends object,

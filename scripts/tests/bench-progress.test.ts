@@ -107,8 +107,8 @@ test("a relay thread's bound counts the polls of the interval its driver uses, s
     );
 
     const omitted = await relayAllowance(relay, {});
-    const explicit = await relayAllowance(relay, { OMO_HARNESS_RELAY_POLL_MS: "3000" });
-    const instant = await relayAllowance(relay, { OMO_HARNESS_RELAY_POLL_MS: "0" });
+    const explicit = await relayAllowance(relay, { FAP_DRIVERS_RELAY_POLL_MS: "3000" });
+    const instant = await relayAllowance(relay, { FAP_DRIVERS_RELAY_POLL_MS: "0" });
 
     expect([omitted, explicit, instant]).toEqual([60_000, 60_000, 0]);
     expect(await relayAllowance(local, {})).toBe(0);

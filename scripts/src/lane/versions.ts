@@ -1,5 +1,5 @@
 // The commit a spec describes (fap's schema/ops.json names it as
-// `sisyphuslabs/omo-harness-skill@<sha> ...`) beside the commit a machine has installed (hello's
+// `sisyphuslabs/fap-drivers@<sha> ...`) beside the commit a machine has installed (hello's
 // skill_head). Either side may be abbreviated; they agree when one is a prefix of the other.
 
 const COMMIT = /^[0-9a-f]{7,64}$/;

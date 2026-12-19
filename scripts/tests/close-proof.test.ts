@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { loadPointers, savePointer } from "../src/device/pointers.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
@@ -120,7 +120,7 @@ for (const route of ["reach", "tools"] as const)
                 },
               },
             });
-      const far = join(reach.far, ".local", "state", "omo-harness");
+      const far = join(reach.far, ".local", "state", "fap-drivers");
       if (route === "tools")
         ok(await client.device(A).thread_create({ harness: "omo", name: "x" }));
       else ok(await client.device("peer").thread_create({ harness: "echo", name: "x" }));

@@ -1,5 +1,5 @@
-import type { Json } from "../core/files.ts";
-import type { ErrorBody } from "../core/result.ts";
+import type { Json } from "../core/disk/files.ts";
+import type { ErrorBody } from "../core/primitives/result.ts";
 import {
   encode,
   ERROR_REPLY,

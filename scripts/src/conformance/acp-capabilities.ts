@@ -1,5 +1,5 @@
-import { isRecord, type Json } from "../core/files.ts";
-import type { Preset } from "../driver/capabilities.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import type { Preset } from "../driver-kit/capabilities.ts";
 import { ACP_CAPABILITIES } from "../wire/acp/capabilities.ts";
 import {
   acpBench,

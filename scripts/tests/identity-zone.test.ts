@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { identify, processStart } from "../src/core/process-identity.ts";
+import { identify, processStart } from "../src/core/process/process-identity.ts";
 
 // A writer's identity is recorded once and compared on every later read, by whoever reads it.
 // The machine's zone may change in between (a TZ change, a different TZ in the reader's env);

@@ -1,6 +1,6 @@
-import { openRequests } from "../../src/core/requests.ts";
-import type { Driver, DriverKit, TurnIo } from "../../src/driver/contract.ts";
-import { systemClock } from "../../src/driver/rpc-answers.ts";
+import { openRequests } from "../../src/core/requests/requests.ts";
+import type { Driver, DriverKit, TurnIo } from "../../src/driver-kit/contract.ts";
+import { systemClock } from "../../src/driver-kit/rpc-answers.ts";
 
 // A driver whose turn runs until its runner dies, and whose recovery of that turn asks one
 // question and ends with the option a caller chose: a request raised in a recovered turn.

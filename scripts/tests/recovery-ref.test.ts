@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { driverFolder } from "../conformance.ts";
 import { openBench, type Bench, type BenchSetup } from "../src/conformance/bench.ts";
 import { lost } from "../src/conformance/recovery.ts";
-import { kit } from "../src/driver/kit.ts";
-import { onSurface } from "../src/driver/surfaces.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import { onSurface } from "../src/driver-kit/surfaces.ts";
 import { driverSharedNoRef } from "./support/echo-surfaces.ts";
 
 const ECHO_T = join(import.meta.dir, "support", "echo-surfaces.ts");
@@ -34,7 +34,7 @@ test("on a shared server C13 never cuts a runner before its session ref is persi
     binary: FAKE,
     state_dir: join(base, "no-ref"),
     surface: "live",
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverSharedNoRef", join(base, "drivers")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverSharedNoRef", join(base, "drivers")) },
   };
   const benches: Bench[] = [];
   const open = (part: string, setup?: BenchSetup): Bench => {

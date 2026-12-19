@@ -1,14 +1,19 @@
-import { parseAddress } from "../core/target.ts";
+import { parseAddress } from "../core/thread-store/target.ts";
 import { createMachine } from "./create-machine.ts";
 import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type { Settings } from "../core/env.ts";
-import { handedCheck, refuseOtherValues } from "../core/handed.ts";
-import { isRecord, readJson, writeJson, type Json } from "../core/files.ts";
-import { conflict, fingerprint, matchesFingerprint, type Call } from "../core/idempotency.ts";
-import { cached, cachedRefusal, receiptFrom, Refusal } from "../core/result.ts";
-import { isThreadId } from "../core/ids.ts";
-import { indexReceipt } from "../core/receipt-index.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { handedCheck, refuseOtherValues } from "../core/calls/handed.ts";
+import { isRecord, readJson, writeJson, type Json } from "../core/disk/files.ts";
+import {
+  conflict,
+  fingerprint,
+  matchesFingerprint,
+  type Call,
+} from "../core/receipts/idempotency.ts";
+import { cached, cachedRefusal, receiptFrom, Refusal } from "../core/primitives/result.ts";
+import { isThreadId } from "../core/primitives/ids.ts";
+import { indexReceipt } from "../core/receipts/receipt-index.ts";
 import { answered, linkTo } from "../link/link.ts";
 import { deliveryUnknown } from "./omo-outcome.ts";
 import { type Route } from "./route.ts";

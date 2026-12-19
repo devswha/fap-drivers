@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { holders } from "../src/core/writer-ledger.ts";
+import { holders } from "../src/core/process/writer-ledger.ts";
 import { gateCall, startCall } from "./support/call-gate.ts";
 import { testEnv } from "./support/client.ts";
 import { noProcfs } from "./support/ps-gate.ts";
@@ -50,7 +50,7 @@ const recordLegacy = (dir: string): void => {
 const renameUnderReader = async (rig: Rig, reader: Record<string, string>, legacy: boolean) => {
   const dir = await rig.thread({ mode: "print" });
   const thread = basename(dir);
-  const rename = await gateCall(rig, "store.ts:saveRecord", "thread_rename", {
+  const rename = await gateCall(rig, "thread-store/store.ts:saveRecord", "thread_rename", {
     thread,
     name: "after-idle",
   });

@@ -1,12 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Settings } from "../core/env.ts";
-import { followThread, type WatchLine } from "../core/follow.ts";
-import type { ThreadEvent } from "../core/progress.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { followThread, type WatchLine } from "../core/calls/follow.ts";
+import type { ThreadEvent } from "../core/events/progress.ts";
 import { LOCAL } from "../device/reach.ts";
 import { linkTo, type Subscribe } from "./link.ts";
-import { watchPaths } from "../core/tail.ts";
-import { loadRecords, threadPath } from "../core/store.ts";
+import { watchPaths } from "../core/disk/tail.ts";
+import { loadRecords, threadPath } from "../core/thread-store/store.ts";
 import { pointerLines } from "../device/streams.ts";
 
 export async function* followEvents(

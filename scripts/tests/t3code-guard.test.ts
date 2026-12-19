@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clientOf } from "../src/connect.ts";
-import { resolveSettings } from "../src/core/env.ts";
-import type { CreateParams, Host } from "../src/driver/contract.ts";
-import { kit } from "../src/driver/kit.ts";
-import { Refusal } from "../src/core/result.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import type { CreateParams, Host } from "../src/driver-kit/contract.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { forgetLaunch, LINEAGE_LIMIT, recordLaunch } from "../src/drivers/t3code/lineage.ts";
 import { t3Surface } from "../src/drivers/t3code/surface.ts";
 import { fakeT3, writeRuntime } from "./support/fake-t3-fetch.ts";
@@ -94,10 +94,10 @@ test("a create refused at the limit starts nothing on the T3 server, and one hop
     const env = {
       ...process.env,
       ...standIn.env,
-      OMO_HARNESS_STATE: stateDir,
-      OMO_HARNESS_WORKSPACE: base,
-      OMO_HARNESS_SKILL_ROOTS: join(base, "skills"),
-      OMO_HARNESS_MEMORY_ROOT: join(base, "memory"),
+      FAP_DRIVERS_STATE: stateDir,
+      FAP_DRIVERS_WORKSPACE: base,
+      FAP_DRIVERS_SKILL_ROOTS: join(base, "skills"),
+      FAP_DRIVERS_MEMORY_ROOT: join(base, "memory"),
       T3CODE_THREAD_ID: inside,
     };
     const bins = { t3code: FAKE_T3_CLI };

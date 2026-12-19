@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Harness } from "../../sdk.ts";
-import type { Json } from "../../src/core/files.ts";
+import type { Json } from "../../src/core/disk/files.ts";
 import { ok } from "../support/client.ts";
 import { exitedPid } from "../support/exit-witness.ts";
 import { baseline, compare, logComplete } from "./baseline.ts";
@@ -54,7 +54,10 @@ for (const [op, spec] of Object.entries(calls)) {
           const result = async (): Promise<unknown> => {
             if (face === "sdk")
               return JSON.parse(rig.normal(JSON.stringify(await spec.sdk(rig.client, extra))));
-            const { stdout, code } = await rig.cli(["call", op], { ...spec.initial, ...extra });
+            const { stdout, code } = await rig.cli(["call", op, "-"], {
+              ...spec.initial,
+              ...extra,
+            });
             expect(code).toBe(0);
             return JSON.parse(stdout);
           };

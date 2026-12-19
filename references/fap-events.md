@@ -1,8 +1,8 @@
 # FAP events: the entity vocabulary as built
 
-A thread's events are one log, `events.ndjson` in the thread's folder, read by `events()`, `watch`, a Link's `subscribe` and `thread_read`. Two vocabularies are written side by side. Vocabulary 1 is the stream every caller has read since the first host: `turn_started`, `assistant`, `tool`, `thinking`, `usage`, `notice`, `steered`, `turn_ended`. Vocabulary 2 is the entity vocabulary this page describes: messages, tool calls, terminals, plans, requests and the rest, each an entity with an id that later events update. It was designed in PR #39 (issue #38) as a superset of ACP v2's session updates and built in P2 (#168), P3 (#170) and P9 (#181) of the ACP plan.
+A thread's events are one log, `events.ndjson` in the thread's folder, read by `events()`, `watch`, a Link's `subscribe` and `thread_read`. Two vocabularies are written side by side. Vocabulary 1 is the stream every caller has read since the first host: `turn_started`, `assistant`, `tool`, `thinking`, `usage`, `notice`, `steered`, `turn_ended`. Vocabulary 2 is the entity vocabulary this page describes: messages, tool calls, terminals, plans, requests and the rest, each an entity with an id that later events update. It was designed in PR sisyphuslabs/omo-harness-skill#39 (issue sisyphuslabs/omo-harness-skill#38) as a superset of ACP v2's session updates and built in P2 (sisyphuslabs/omo-harness-skill#168), P3 (sisyphuslabs/omo-harness-skill#170) and P9 (sisyphuslabs/omo-harness-skill#181) of the ACP plan.
 
-Parts of the design the host does not build yet are marked **spec only** and tracked in #188: hooks, the thread graph, the combined state view, fleet-scope events, a turn's cause, and the reduction rules a consumer applies. Section 13 lists the clause that judges each part, and which clauses run.
+Parts of the design the host does not build yet are marked **spec only** and tracked in #10: hooks, the thread graph, the combined state view, fleet-scope events, a turn's cause, and the reduction rules a consumer applies. Section 13 lists the clause that judges each part, and which clauses run.
 
 ## 1. The model
 
@@ -53,7 +53,7 @@ Field names are ACP's in snake_case. Nested values the host only passes on (cont
 | `replay_complete` | | the end of an adopted session's history (section 9) |
 | `other` | | `update`: an ACP `session/update` variant the host does not map, kept whole; or `event`: a stored kind of a newer host |
 
-A tool call's `status` is `pending`, `in_progress`, `paused`, `completed`, `failed` or `cancelled`; a status the harness invents is kept with a `_` in front, and `agent_status` keeps it exactly as sent. A tool call that ends `failed` counts in the turn's `failures` as a vocabulary 1 tool line does. `scripts/src/core/vocabulary-schema.ts` holds every kind as JSON Schema, and `tools/render-events-schema.ts` writes it for FAP's `schema/events.json`.
+A tool call's `status` is `pending`, `in_progress`, `paused`, `completed`, `failed` or `cancelled`; a status the harness invents is kept with a `_` in front, and `agent_status` keeps it exactly as sent. A tool call that ends `failed` counts in the turn's `failures` as a vocabulary 1 tool line does. `scripts/src/core/events/vocabulary-schema.ts` holds every kind as JSON Schema, and `tools/render-events-schema.ts` writes it for FAP's `schema/events.json`.
 
 ## 4. Content blocks
 
@@ -92,11 +92,11 @@ The thread's `requests` setting (`thread_create`) decides how long a request wai
 
 ## 7. Hooks
 
-**Spec only (#188):** hooks that observe or intercept a step before it runs, an intercept that does not answer by its deadline proceeding with a warning notice (E16), and a hook's `deny` stopping the step with its reason in the stream (E17).
+**Spec only (#10):** hooks that observe or intercept a step before it runs, an intercept that does not answer by its deadline proceeding with a warning notice (E16), and a hook's `deny` stopping the step with its reason in the stream (E17).
 
 ## 8. Capabilities and degradation
 
-Every driver's thread has vocabulary 2, whatever its harness tells: the one writer (`scripts/src/core/narrate.ts`) derives the entity events from vocabulary 1's and vocabulary 1's from the entity events. A harness that tells only text still gives a turn its `turn_started`, its answer as `message_chunk` and its `turn_ended` (E19). **Spec only:** a harness's capabilities listing the kinds it tells (E18), and a judged rule that no entity is made up from scraped text (E20); the terminal wire tells its answer only.
+Every driver's thread has vocabulary 2, whatever its harness tells: the one writer (`scripts/src/core/events/narrate.ts`) derives the entity events from vocabulary 1's and vocabulary 1's from the entity events. A harness that tells only text still gives a turn its `turn_started`, its answer as `message_chunk` and its `turn_ended` (E19). **Spec only:** a harness's capabilities listing the kinds it tells (E18), and a judged rule that no entity is made up from scraped text (E20); the terminal wire tells its answer only.
 
 ## 9. Replay, cursors and resuming
 
@@ -106,7 +106,7 @@ Every driver's thread has vocabulary 2, whatever its harness tells: the one writ
 
 ## 10. The thread graph
 
-**Spec only (#188):** every thread a harness creates as a node of a graph with a `created` edge from its creator, and the combined state of a tree of threads (E22).
+**Spec only (#10):** every thread a harness creates as a node of a graph with a `created` edge from its creator, and the combined state of a tree of threads (E22).
 
 ## 11. ACP mapping
 
@@ -178,7 +178,7 @@ What each harness's own reader makes of what it reads, as the one writer turns i
 omp reports usage in its session stats, which the turn's result carries rather than an event.
 
 <!-- mapping: omo-rpc -->
-**omo, and senpi or pi, in RPC mode** (`omo-rpc`, recording `omo-rpc-first`; the reader is `scripts/src/driver/omo-rpc-frames.ts`):
+**omo, and senpi or pi, in RPC mode** (`omo-rpc`, recording `omo-rpc-first`; the reader is `scripts/src/driver-kit/omo-rpc-frames.ts`):
 
 | Read | Kind | |
 |---|---|---|
@@ -209,7 +209,7 @@ omp reports usage in its session stats, which the turn's result carries rather t
 | `usage_update` | `usage` | sample |
 
 <!-- mapping: terminal -->
-**The terminal wire** (`terminal`; there is no recording: the sample is the frames the terminal bridge, `scripts/src/bridges/hc-terminal.ts`, writes for one turn, read by `scripts/src/driver/fap-frames.ts`):
+**The terminal wire** (`terminal`; there is no recording: the sample is the frames the terminal bridge, `scripts/src/bridges/hc-terminal.ts`, writes for one turn, read by `scripts/src/driver-kit/fap-frames.ts`):
 
 | Read | Kind | |
 |---|---|---|
@@ -219,7 +219,7 @@ The terminal wire tells nothing else: no tool call, no usage.
 
 ## 13. Conformance
 
-The kit (`scripts/conformance.ts`, `runConformance` with `events: true`) runs the event clauses after the others; `scripts/src/conformance/events.ts` lists them. A clause for a part the host does not build reports `not_built` and names #188.
+The kit (`scripts/conformance.ts`, `runConformance` with `events: true`) runs the event clauses after the others; `scripts/src/conformance/events.ts` lists them. A clause for a part the host does not build reports `not_built` and names #10.
 
 | Clause | Holds when | Runs |
 |---|---|---|
@@ -253,4 +253,4 @@ The kit (`scripts/conformance.ts`, `runConformance` with `events: true`) runs th
 
 ## 14. Not built
 
-What the design in #38 describes and this host does not build, tracked in #188, each with the clause that will judge it: the reduction rules of section 1 (E02 to E04), `state` from every harness (E06, E07), hooks (E16, E17), kinds in capabilities and a judged no-invention rule (E18, E20), the thread graph and combined state (E22), who answered a request (E24), a turn's cause, an input's message and an attachment's rest (E25 to E27), and fleet-scope events, which no clause judges yet.
+What the design in sisyphuslabs/omo-harness-skill#38 describes and this host does not build, tracked in #10, each with the clause that will judge it: the reduction rules of section 1 (E02 to E04), `state` from every harness (E06, E07), hooks (E16, E17), kinds in capabilities and a judged no-invention rule (E18, E20), the thread graph and combined state (E22), who answered a request (E24), a turn's cause, an input's message and an attachment's rest (E25 to E27), and fleet-scope events, which no clause judges yet.

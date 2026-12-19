@@ -1,14 +1,14 @@
-import { join } from "node:path";
-import { endGroup, systemProcesses, type Processes } from "../core/child.ts";
-import { childEnv, type Settings } from "../core/env.ts";
-import { CorruptStateError, hasCode, isRecord, readJson } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import { stopGroup, systemProcesses, type Processes } from "../core/process/group-ending.ts";
+import { childEnv, type Settings } from "../core/env-secrets/env.ts";
+import { CorruptStateError, hasCode, isRecord, readJson } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { quote, transportOf } from "../device/reach.ts";
 import { REMOTE_CLI, TOOL_PATH } from "./exec.ts";
 import { linesOf, type Pipe, type PipeProvider } from "./pipe.ts";
+import { configPath } from "../core/env-secrets/folders.ts";
 
 // The pipes this machine can hold to another one: ssh, or a command configured for the device in
-// ~/.config/omo-harness/links.json. Each runs `link serve` on the device and is private to it, so
+// ~/.config/fap-drivers/links.json. Each runs `link serve` on the device and is private to it, so
 // what a caller hands over in connect({ env }) may cross it. herdr-core has none: it hands back a
 // command's output only once the command has exited.
 
@@ -22,8 +22,7 @@ const STDERR_KEPT = 4096;
 // the exec read the same under any of them, as every per-call command is (device/reach.ts argvOf).
 const linkServe = (): string => `sh -c ${quote(`${TOOL_PATH}; exec bun ${REMOTE_CLI} link serve`)}`;
 
-const linksPath = (settings: Settings): string =>
-  join(settings.home, ".config", "omo-harness", "links.json");
+const linksPath = (settings: Settings): string => configPath(settings.home, "links.json");
 
 const programMissing = (program: string): Refusal =>
   new Refusal("unsupported", `${program} is not on PATH.`, {
@@ -107,8 +106,8 @@ export const processPipe = (
         // connection ends it, so nothing it started outlives the pipe. The group's id is this
         // child's until the child is reaped, so it is signalled only before then.
         // A far end that exited on its own (a skill without `link serve`, a reach that failed)
-        // may not be reaped yet when its output ends; endGroup says what that means for the signal.
-        if (running()) await endGroup(child.pid, "SIGTERM", processes);
+        // may not be reaped yet when its output ends; it is waited for, never signalled.
+        await stopGroup(child, "SIGTERM", processes);
       }
       await child.exited;
     },

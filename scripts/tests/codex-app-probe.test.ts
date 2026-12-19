@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Host } from "../src/driver/contract.ts";
-import type { Clock } from "../src/driver/rpc-answers.ts";
-import { systemClock } from "../src/driver/rpc-answers.ts";
+import type { Host } from "../src/driver-kit/contract.ts";
+import type { Clock } from "../src/driver-kit/rpc-answers.ts";
+import { systemClock } from "../src/driver-kit/rpc-answers.ts";
 import { HANDSHAKE_MS } from "../src/drivers/codex-app/client.ts";
 import { ownUsable, probeFile } from "../src/drivers/codex-app/probe.ts";
 

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { readRecord, saveRecord, threadPath } from "../src/core/store.ts";
+import { readRecord, saveRecord, threadPath } from "../src/core/thread-store/store.ts";
 import { gateCall, reached, startCall } from "./support/call-gate.ts";
 import { clientFor, ok, quiet, testEnv } from "./support/client.ts";
 import { afterIdle } from "./support/idle-detector.ts";
@@ -83,7 +83,7 @@ test("a retry that cannot identify the live sender of its key waits instead of s
   const thread = basename(dir);
   try {
     const params = { thread, message: "once", idempotency_key: "only-once" };
-    const sender = await gateCall(rig, "turns.ts:openTurn", "thread_send", params);
+    const sender = await gateCall(rig, "thread-store/turns.ts:openTurn", "thread_send", params);
     const waiting = join(rig.base, "waiting");
     const env = { ...testEnv(rig), ...noProcfs(rig.base), WAIT_WITNESS: waiting };
     const retry = startCall(rig, "thread_send", params, env, ["faults.ts"]);
@@ -109,7 +109,7 @@ test("a used key's thread in another workspace is refused by scope without all_s
     await quiet(client, thread);
     const elsewhere = join(rig.base, "elsewhere");
     mkdirSync(elsewhere);
-    const env = { ...testEnv(rig), OMO_HARNESS_WORKSPACE: elsewhere };
+    const env = { ...testEnv(rig), FAP_DRIVERS_WORKSPACE: elsewhere };
 
     const again = await connect({ env, home: rig.base }).thread_send(params);
 
@@ -126,7 +126,7 @@ test("the detector reports a post-idle write in a second state of the same proce
   const log = join(rig.base, "audit");
   const second = join(rig.base, "second");
   try {
-    const client = connect({ env: { ...testEnv(rig), OMO_HARNESS_STATE: second }, home: rig.base });
+    const client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_STATE: second }, home: rig.base });
     const thread = ok(await client.thread_create({ harness: "echo", name: "other" })).thread.thread;
     await quiet(client, thread);
     const record = await readRecord(threadPath(second, thread));

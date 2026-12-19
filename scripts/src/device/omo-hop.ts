@@ -1,4 +1,4 @@
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 
 // The last hop into omo (the caller's thread tools, omo's thread SDK, the omo CLI) names a thread
 // as `<relay device>/<thread>` and nothing else: omo looks a bare id up on every device of the

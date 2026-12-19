@@ -11,12 +11,13 @@ import {
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gone, openBench, type Bench, type BenchSetup } from "../src/conformance/bench.ts";
 import { judgeEnd, type EndSeen } from "../src/conformance/output.ts";
-import type { DriverFactory } from "../src/driver/contract.ts";
+import type { DriverFactory } from "../src/driver-kit/contract.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
 import { collectedBeforeNext, lost } from "../src/conformance/recovery.ts";
-import { launchedFor, pin, reconf, settingsJudged } from "../src/conformance/surface.ts";
-import { kit } from "../src/driver/kit.ts";
-import { onSurface } from "../src/driver/surfaces.ts";
+import { launchedFor, pin } from "../src/conformance/surface.ts";
+import { reconf, settingsJudged } from "../src/conformance/surface-reconf.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import { onSurface } from "../src/driver-kit/surfaces.ts";
 import {
   driver,
   driverRestarting,
@@ -43,7 +44,7 @@ const run = (name: string, factory: DriverFactory, surface: string): Promise<Cla
   runConformance(factory, {
     binary: FAKE,
     state_dir: join(base, "state"),
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, name, join(base, "drivers")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO_T, name, join(base, "drivers")) },
     surface,
   });
 
@@ -195,7 +196,7 @@ test("on a shared server C13 fails a cut turn that succeeds without a resume", a
     state_dir: join(base, "shared-lost"),
     surface: "live",
     env: {
-      OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverSharedLucky", join(base, "shared-drivers")),
+      FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverSharedLucky", join(base, "shared-drivers")),
     },
   };
   const benches: Bench[] = [];
@@ -226,7 +227,7 @@ test("on a shared server C13 fails a resume the server recorded before the cut",
     state_dir: join(base, "early-resume"),
     surface: "live",
     env: {
-      OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverSharedLucky", join(base, "early-drivers")),
+      FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverSharedLucky", join(base, "early-drivers")),
     },
   };
   const benches: Bench[] = [];
@@ -286,7 +287,7 @@ test("C16 fails a surface whose resumed runner runs another surface", async () =
     state_dir: join(base, "switching"),
     surface: "live",
     env: {
-      OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driverSwitching", join(base, "switching-drivers")),
+      FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driverSwitching", join(base, "switching-drivers")),
     },
   };
   const benches: Bench[] = [];

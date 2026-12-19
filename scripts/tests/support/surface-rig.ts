@@ -18,7 +18,7 @@ export const surfaceRig = () => {
 
   const envWith = (extra: Record<string, string> = {}): Record<string, string> => ({
     ...testEnv(rig),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driver", join(rig.base, "t-drivers")),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driver", join(rig.base, "t-drivers")),
     ...extra,
   });
 

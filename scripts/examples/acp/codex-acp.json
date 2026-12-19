@@ -10,12 +10,17 @@
     "presets": {
       "full-access": {
         "config": {
-          "mode": "full-access"
+          "mode": "agent-full-access"
+        }
+      },
+      "accept-edits": {
+        "config": {
+          "mode": "workspace-write"
         }
       },
       "auto": {
         "config": {
-          "mode": "auto"
+          "mode": "agent"
         }
       },
       "read-only": {
@@ -24,6 +29,6 @@
         }
       }
     },
-    "reasoning": ["minimal", "low", "medium", "high", "xhigh"]
+    "reasoning": ["low", "medium", "high", "xhigh", "max"]
   }
 }

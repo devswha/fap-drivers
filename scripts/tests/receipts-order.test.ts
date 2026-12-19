@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { now, waitForFile, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { lockPath, processStart } from "../src/core/lock.ts";
-import { interruptThread } from "../src/core/stop.ts";
-import { claimTurn, finishTurn, turnFiles } from "../src/core/turns.ts";
+import { now, waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { lockPath, processStart } from "../src/core/process/lock.ts";
+import { interruptThread } from "../src/core/calls/stop.ts";
+import { claimTurn, finishTurn, turnFiles } from "../src/core/thread-store/turns.ts";
 import { loadPointers, savePointer } from "../src/device/pointers.ts";
 import type { ToolCall } from "../src/device/tools-port.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
@@ -72,7 +72,7 @@ for (const op of ["thread_send", "thread_create"] as const) {
 test("a pointer written before fingerprints keeps its key from a create of another harness", async () => {
   const tools = toolsWith([]);
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_TRANSPORT: "hc" },
+    env: { ...testEnv(rig), FAP_DRIVERS_TRANSPORT: "hc" },
     home: rig.base,
     tools,
   });
@@ -101,7 +101,7 @@ test("a pointer written before fingerprints keeps its key from a create of anoth
 
 test("a create key whose thread was closed is still that create's", async () => {
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_TRANSPORT: "hc" },
+    env: { ...testEnv(rig), FAP_DRIVERS_TRANSPORT: "hc" },
     home: rig.base,
     tools: toolsWith([]),
   });

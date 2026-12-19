@@ -1,6 +1,6 @@
-import { LEVELS, PRESETS, type Level, type Preset } from "../../driver/capabilities.ts";
-import type { Model } from "../../driver/contract.ts";
-import { Refusal } from "../../core/result.ts";
+import { LEVELS, PRESETS, type Level, type Preset } from "../../driver-kit/capabilities.ts";
+import type { Model } from "../../driver-kit/contract.ts";
+import { Refusal } from "../../core/primitives/result.ts";
 import type { ListedModel, Provider, Selection } from "./answers.ts";
 import { ACCESS } from "./auth.ts";
 import { capabilities, type RuntimeMode } from "./client.ts";

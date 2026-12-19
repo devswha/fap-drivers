@@ -1,9 +1,9 @@
 import { unresolved } from "./pointer-claims.ts";
 import { createMachine } from "./create-machine.ts";
-import type { Settings } from "../core/env.ts";
-import { loadRecords } from "../core/store.ts";
-import { findId, findThread, parseAddress, requireWholeId } from "../core/target.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { loadRecords } from "../core/thread-store/store.ts";
+import { findId, findThread, parseAddress, requireWholeId } from "../core/thread-store/target.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { findPointer, isToolsPointer, loadPointers, pointerAt } from "./pointers.ts";
 import { reachOf, relayAddressOf, relayTarget, resolveMachine } from "./machines.ts";
 import { LOCAL } from "./reach.ts";

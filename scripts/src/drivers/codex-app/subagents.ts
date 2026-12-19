@@ -1,8 +1,8 @@
-import { asText, isRecord } from "../../core/files.ts";
-import type { SubagentBody, SubagentState } from "../../core/subagent.ts";
-import type { VocabularyBody } from "../../core/vocabulary.ts";
-import type { HarnessEvent } from "../../driver/contract.ts";
-import type { Frame } from "../../driver/specs.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import type { SubagentBody, SubagentState } from "../../core/events/subagent.ts";
+import type { VocabularyBody } from "../../core/events/vocabulary.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
 
 // Codex's subagents (fap#11). A `collabAgentToolCall` item of the parent names each child thread
 // it reaches in `receiverThreadIds` and their states in `agentsStates`: a `spawnAgent` call starts

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { HIDDEN } from "../src/core/redact.ts";
-import { threadPath } from "../src/core/store.ts";
-import { parseJsonLine } from "../src/core/files.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { parseJsonLine } from "../src/core/disk/files.ts";
 import { ok, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import {

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { openInbox } from "../src/core/inbox.ts";
-import { openSteer, readSteer } from "../src/core/steers.ts";
-import { turnFiles } from "../src/core/turns.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { openInbox } from "../src/core/turn-runner/inbox.ts";
+import { openSteer, readSteer } from "../src/core/thread-store/steers.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
 import { WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

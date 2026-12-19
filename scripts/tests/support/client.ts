@@ -1,12 +1,15 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { connect, type Harness, type Result } from "../../sdk.ts";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
-import type { Rig } from "./rig.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
+import { RESCAN_MS, systemWatching, watchPaths } from "../../src/core/disk/tail.ts";
+import { SWITCHES, type Rig } from "./rig.ts";
 
 const ECHO_DRIVER = join(import.meta.dir, "echo-driver.ts");
 
 export const WAIT_MS = 15_000;
+const SWITCH_SET: ReadonlySet<string> = new Set(SWITCHES);
 
 // A driver folder holds only driver files, because the registry imports every .ts file in it.
 // `listed` is the echo driver claiming a model list, for the calls that read one; `unlocated`
@@ -54,7 +57,7 @@ const writeDrivers = (base: string): string => {
 // No test may reach a real harness, the account relay or another machine. The names the
 // built-in drivers and the reach look up therefore resolve, ahead of the real PATH, to stand-ins
 // that fail at once; a test that needs one of them answers puts its own ahead of these.
-const STAND_INS = ["agy", "claude", "codex", "omp", "omo", "senpi", "pi", "hc", "ssh"];
+const STAND_INS = ["agy", "claude", "codex", "fx", "omp", "omo", "senpi", "pi", "hc", "ssh"];
 
 const writeStandIns = (base: string): string => {
   const dir = join(base, "stand-ins");
@@ -71,28 +74,29 @@ export const testEnv = (rig: Rig): Record<string, string> => ({
   ...Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] =>
-        // The omo running the tests names its own SDK; a test's omo is the one it sets.
-        entry[1] !== undefined && entry[0] !== "OMO_SDK_ROOT",
+        // The omo running the tests names its own SDK; kit switches come only from this rig's env.
+        entry[1] !== undefined && entry[0] !== "OMO_SDK_ROOT" && !SWITCH_SET.has(entry[0]),
     ),
   ),
+  ...rig.env,
   PATH: `${writeStandIns(rig.base)}:${process.env["PATH"] ?? ""}`,
   HOME: rig.base,
-  OMO_HARNESS_STATE: join(rig.base, "state"),
-  OMO_HARNESS_WORKSPACE: rig.base,
-  OMO_HARNESS_DRIVERS: writeDrivers(rig.base),
-  OMO_HARNESS_SKILL_ROOTS: join(rig.base, "skills"),
-  OMO_HARNESS_MEMORY_ROOT: join(rig.base, "memory"),
+  FAP_DRIVERS_STATE: join(rig.base, "state"),
+  FAP_DRIVERS_WORKSPACE: rig.base,
+  FAP_DRIVERS_PATH: writeDrivers(rig.base),
+  FAP_DRIVERS_SKILL_ROOTS: join(rig.base, "skills"),
+  FAP_DRIVERS_MEMORY_ROOT: join(rig.base, "memory"),
   PI_SESSION_ID: "",
   PI_SESSION_FILE: "",
   // The creator a test sees is the one it sets, never the session or terminal running the tests.
-  OMO_HARNESS_THREAD: "",
+  FAP_DRIVERS_THREAD: "",
   HC_TERMINAL_ID: "",
 });
 
 export const clientFor = (rig: Rig): Harness => {
-  // A released hold, set in this process's environment (dispose restores it): the client's own
-  // setting, never a value it hands over, which connect would refuse as too short to hide.
-  if (process.env[KIT_ENV.mode] === undefined) {
+  // Arm a released hold on this rig even if an earlier undisposed rig leaked switches into
+  // process.env: rig.hold() overwrites both rig.env and process.env with this rig's hold file.
+  if (rig.env[KIT_ENV.mode] === undefined) {
     rig.hold();
     rig.release();
   }
@@ -129,7 +133,44 @@ export const quiet = async (
   return kinds;
 };
 
-export const quietAll = async (client: Harness): Promise<void> => {
+/**
+ * Waits on filesystem events for `path`, failing immediately if `resultPath` appears first.
+ */
+export const waitForHeld = async (
+  path: string,
+  resultPath: string,
+  timeoutMs = 45_000,
+): Promise<boolean> => {
+  const started = Date.now();
+  if (existsSync(path)) return true;
+  const failIfEnded = (): void => {
+    if (!existsSync(resultPath)) return;
+    throw new Error(`turn ended before ${path} appeared: ${readFileSync(resultPath, "utf8")}`);
+  };
+  failIfEnded();
+  const parent = dirname(path);
+  if (!existsSync(parent) && !(await waitForFile(parent, timeoutMs))) return false;
+  const deadline = started + timeoutMs;
+  const resultDir = existsSync(dirname(resultPath))
+    ? dirname(resultPath)
+    : dirname(dirname(resultPath));
+  const changes = watchPaths([parent, resultDir], RESCAN_MS);
+  try {
+    for (;;) {
+      if (existsSync(path)) return true;
+      failIfEnded();
+      const left = deadline - Date.now();
+      if (left <= 0) return false;
+      const budget = new AbortController();
+      await Promise.race([changes.next(), systemWatching.after(left, budget.signal)]);
+      budget.abort();
+    }
+  } finally {
+    changes.close();
+  }
+};
+
+export const quietAllWith = async (client: Harness, signal?: AbortSignal): Promise<void> => {
   const listed = await client.thread_list({
     all_scope: true,
     state: ["running", "idle", "archived"],
@@ -138,5 +179,9 @@ export const quietAll = async (client: Harness): Promise<void> => {
   const active = listed.threads.filter(
     (row) => !("stale" in row && row.stale) && (!("state" in row) || row.state === "open"),
   );
-  await Promise.all(active.map(({ thread }) => quiet(client, thread)));
+  await Promise.all(active.map(({ thread }) => quiet(client, thread, signal)));
+};
+
+export const quietAll = async (client: Harness): Promise<void> => {
+  await quietAllWith(client);
 };

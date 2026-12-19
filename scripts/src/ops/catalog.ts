@@ -1,7 +1,7 @@
-import { readCeilings } from "../core/access.ts";
-import { hostId } from "../core/host-id.ts";
-import { VOCABULARIES } from "../core/vocabulary.ts";
-import { skillHead } from "../device/fleet.ts";
+import { readCeilings } from "../core/env-secrets/access.ts";
+import { hostId } from "../core/fleet/host-id.ts";
+import { VOCABULARIES } from "../core/events/vocabulary.ts";
+import { skillHead } from "../device/fleet-read.ts";
 import { op_list } from "./index.ts";
 import type { Hello } from "../link/link.ts";
 import { define } from "./define.ts";

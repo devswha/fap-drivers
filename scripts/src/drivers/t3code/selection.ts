@@ -1,4 +1,4 @@
-import { LEVELS, type Level } from "../../driver/capabilities.ts";
+import { LEVELS, type Level } from "../../driver-kit/capabilities.ts";
 import type { Selection } from "./answers.ts";
 import { describe, findModel, holds, selectionOf, T3_DEFAULT } from "./catalog.ts";
 import { configure, configured } from "./client.ts";
@@ -34,7 +34,17 @@ export const wanted = async (
   session: Session,
   input: { readonly model: string; readonly reasoning?: Level; readonly threadId?: string },
 ): Promise<Selection | undefined> => {
-  if (input.model === T3_DEFAULT) return undefined;
+  if (input.model === T3_DEFAULT) {
+    if (input.reasoning === undefined || input.threadId === undefined) return undefined;
+    const current = (await configured(session, input.threadId)).modelSelection;
+    const catalog = await findModel(session, `${current.instanceId}/${current.model}`);
+    if (!Array.isArray(catalog)) return selectionOf(catalog, input.reasoning);
+    return {
+      instanceId: current.instanceId,
+      model: current.model,
+      ...carriedLevel(current, input.reasoning),
+    };
+  }
   const found = await findModel(session, input.model);
   if (!Array.isArray(found)) return selectionOf(found, input.reasoning);
   if (input.threadId === undefined || input.model.includes("/")) {

@@ -1,7 +1,8 @@
-import type { ThreadContext, TurnInput, TurnIo } from "../../src/driver/contract.ts";
-import { kit } from "../../src/driver/kit.ts";
-import type { Frame } from "../../src/driver/specs.ts";
+import type { ThreadContext, TurnInput, TurnIo } from "../../src/driver-kit/contract.ts";
+import { kit } from "../../src/driver-kit/kit.ts";
+import type { Frame } from "../../src/driver-kit/specs.ts";
 import { appSpec, type Wire } from "../../src/drivers/codex-app/spec.ts";
+import { naming } from "../../src/drivers/codex-app/title.ts";
 import type { scriptedChild } from "./scripted-rpc.ts";
 
 // The shipped app-server spec on the shipped rpc driver, against an in-process child that answers
@@ -27,7 +28,12 @@ export const context = (session?: string): ThreadContext => ({
 export const open = (wire: Wire, session?: string) =>
   kit
     .rpcDriver(
-      appSpec(wire, context(session), { id: "codex", label: "codex", locate: () => "codex" }),
+      appSpec(
+        wire,
+        context(session),
+        { id: "codex", label: "codex", locate: () => "codex" },
+        naming(undefined),
+      ),
     )
     .open(context(session));
 

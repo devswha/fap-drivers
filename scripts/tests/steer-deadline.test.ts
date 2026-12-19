@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { steerAnswer, steerDeadline } from "../src/core/send.ts";
-import { openSteer, publishSettlement, settleSteer } from "../src/core/steers.ts";
-import { readRecord } from "../src/core/store.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { steerAnswer, steerDeadline } from "../src/core/calls/send.ts";
+import { openSteer, publishSettlement, settleSteer } from "../src/core/thread-store/steers.ts";
+import { readRecord } from "../src/core/thread-store/store.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
 import { movedClock } from "./support/steer-clock.ts";

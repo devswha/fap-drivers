@@ -1,7 +1,7 @@
 // A complete external driver, for the print wire of the echo stand-in
 // (scripts/tests/support/fake-echo.ts): one process per turn, the message on stdin, one JSON
 // object per stdout line. It imports nothing. The registry hands it the kit, and the types below
-// are the part of the contract (scripts/src/driver/contract.ts, specs.ts, capabilities.ts) this
+// are the part of the contract (scripts/src/driver-kit/contract.ts, specs.ts, capabilities.ts) this
 // driver touches, so the file works copied anywhere on its own and its sha256 covers all its code.
 
 type Frame = Readonly<Record<string, unknown>>;

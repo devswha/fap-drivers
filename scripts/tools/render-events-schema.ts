@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { streamSchema } from "../src/core/stream-schema.ts";
+import { streamSchema } from "../src/core/events/stream-schema.ts";
 
-// FAP's schema/events.json, rendered from the host's event schemas (src/core/stream-schema.ts).
+// FAP's schema/events.json, rendered from the host's event schemas (src/core/events/stream-schema.ts).
 // The file lives in the FAP spec repository, so its path is the argument. `--check`, the default,
 // exits 1 when the file is not the rendered schema; `--write` renders it in place.
 

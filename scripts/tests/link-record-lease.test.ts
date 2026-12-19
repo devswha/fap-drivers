@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { holders } from "../src/core/writer-ledger.ts";
+import { holders } from "../src/core/process/writer-ledger.ts";
 import { chooseRoute, recordOf } from "../src/link/record.ts";
 import { gateCall } from "./support/call-gate.ts";
 import { testEnv } from "./support/client.ts";
@@ -13,7 +13,7 @@ import { makeRig, type Rig } from "./support/rig.ts";
 // is kept. learn runs in a process of its own, held by pause-at.ts where its operation's callback
 // starts: it holds its lease on the device and has read nothing yet. This process is the other
 // writer, in an operation of its own with a lease of its own beside learn's: a lease registers its
-// writer and waits for none (core/writer-ledger.ts enrol). An update reads and writes the record
+// writer and waits for none (core/process/writer-ledger.ts enrol). An update reads and writes the record
 // holding its lock, so a writer that comes while an update (a hello's, or an install's drop of the
 // volatile half) holds the record between its read and its write waits for that write and goes on
 // top of it. No module of this process is mocked.
@@ -39,7 +39,7 @@ test("a route another writer records while a hello holds its lease and has read 
   const { settings } = connect({ env: testEnv(rig), home: rig.base });
   const learning = await gateCall(
     rig,
-    "operation.ts:withOperation",
+    "receipts/operation.ts:withOperation",
     "learn",
     { device: "box", hello: HELLO, at: AT },
     { PAUSE_INSIDE: "1" },
@@ -52,12 +52,16 @@ test("a route another writer records while a hello holds its lease and has read 
   };
 
   let seen: Awaited<ReturnType<typeof atPause>>;
+  let learned: Awaited<typeof learning.done>;
   try {
     seen = await atPause();
   } finally {
-    await learning.release();
+    await learning.release().catch(() => undefined);
+    if (learning.proc.exitCode === null && learning.proc.signalCode === null) {
+      learning.proc.kill("SIGKILL");
+    }
+    learned = await learning.done;
   }
-  const learned = await learning.done;
 
   expect({ ...seen, code: learned.code, record: await recordOf(settings.stateDir, "box") }).toEqual(
     {
@@ -83,19 +87,26 @@ const ROUTE = { kind: "pipe", via: "ssh" } as const;
 // route, and the update is let go.
 const routeBeside = async (op: string, params: object) => {
   const { settings } = connect({ env: testEnv(rig), home: rig.base });
-  const update = await gateCall(rig, "files.ts:readJson", op, params, {
+  const update = await gateCall(rig, "disk/files.ts:readJson", op, params, {
     PAUSE_AFTER: "1",
     PAUSE_MATCH: join("links", "box.json"),
   });
-  const lock = Bun.file(join(settings.stateDir, "links", "box.json.lock", "pid"));
-  const holder = (await lock.exists()) ? (await lock.text()).split("\n")[0] : "";
-  const choosing = chooseRoute(settings, "box", ROUTE, () => Date.parse(AT));
-  const [updated] = await Promise.all([update.release(), choosing]);
-  return {
-    holder: holder === String(update.proc.pid) ? "update" : holder,
-    code: updated.code,
-    record: await recordOf(settings.stateDir, "box"),
-  };
+  try {
+    const lock = Bun.file(join(settings.stateDir, "links", "box.json.lock", "pid"));
+    const holder = (await lock.exists()) ? (await lock.text()).split("\n")[0] : "";
+    const choosing = chooseRoute(settings, "box", ROUTE, () => Date.parse(AT));
+    const [updated] = await Promise.all([update.release(), choosing]);
+    return {
+      holder: holder === String(update.proc.pid) ? "update" : holder,
+      code: updated.code,
+      record: await recordOf(settings.stateDir, "box"),
+    };
+  } finally {
+    if (update.proc.exitCode === null && update.proc.signalCode === null) {
+      update.proc.kill("SIGKILL");
+      await update.done.catch(() => undefined);
+    }
+  }
 };
 
 test("a route another writer records while a hello holds the record between its read and its write is kept", async () => {

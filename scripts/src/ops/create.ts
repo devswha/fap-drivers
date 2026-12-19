@@ -1,13 +1,13 @@
-import { checkList } from "../core/check-spec.ts";
-import { parseContent, promptOf } from "../core/content.ts";
-import type { Json } from "../core/files.ts";
-import { serversOf } from "../core/mcp-servers.ts";
-import { parseOrigin } from "../core/origin.ts";
-import { threadPrompt } from "../core/system-prompt.ts";
-import { REQUESTS_TAKES, requestsSetting } from "../core/request-setting.ts";
-import { Refusal } from "../core/result.ts";
-import { selecting } from "../core/writers.ts";
-import { normalWrite } from "../core/writes.ts";
+import { checkList } from "../core/checks/check-spec.ts";
+import { parseContent, promptOf } from "../core/content/content.ts";
+import type { Json } from "../core/disk/files.ts";
+import { serversOf } from "../core/env-secrets/mcp-servers.ts";
+import { parseOrigin } from "../core/thread-store/origin.ts";
+import { threadPrompt } from "../core/content/system-prompt.ts";
+import { REQUESTS_TAKES, requestsSetting } from "../core/thread-store/request-setting.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { selecting } from "../core/process/writers.ts";
+import { normalWrite } from "../core/create/writes.ts";
 import { define } from "./define.ts";
 import { inputs } from "./fields.ts";
 import { accepted, parseInput } from "./parse.ts";
@@ -27,7 +27,8 @@ const createParams = (json: Json) => {
   if (given.system_prompt !== undefined) threadPrompt(given.system_prompt);
   const params =
     given.content === undefined ? given : { ...given, content: parseContent(given.content) };
-  promptOf("prompt", params.prompt, params.content);
+  // Attachments are checked to be files only where the thread runs (core/create/create.ts).
+  promptOf("prompt", params.prompt, params.content, params.attachments, false);
   if (params.checks !== undefined) checkList(params.checks);
   if (params.requests !== undefined && requestsSetting(params.requests) === undefined)
     throw new Refusal("invalid_arguments", `requests must be ${REQUESTS_TAKES}.`, {

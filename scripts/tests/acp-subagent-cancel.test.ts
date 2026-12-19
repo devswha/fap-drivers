@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { Control, Settlement } from "../src/core/controls.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { Control, Settlement } from "../src/core/requests/controls.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { entityCanceller } from "../src/wire/acp/entity.ts";
 
 // fap#11 decision 6: one subagent is cancelled only while the agent offers it, and the offer can

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { PassThrough, Writable } from "node:stream";
-import { isRecord, type Json } from "../src/core/files.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import type { SdkSpawned, SdkUserMessage } from "../src/drivers/claude-sdk/load.ts";
 import { query } from "./support/fake-claude-sdk/sdk.ts";
 

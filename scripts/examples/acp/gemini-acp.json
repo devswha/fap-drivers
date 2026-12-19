@@ -3,7 +3,7 @@
   "id": "gemini-acp",
   "label": "Gemini CLI over ACP",
   "wire": "acp",
-  "command": ["gemini", "--experimental-acp"],
+  "command": ["gemini", "--acp"],
   "usage": "tokens",
   "acp": {
     "versions": [1],

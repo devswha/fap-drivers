@@ -1,4 +1,4 @@
-import { cancelEntity } from "../core/entity-cancel.ts";
+import { cancelEntity } from "../core/calls/entity-cancel.ts";
 import { refuseEntities } from "../device/tools-route.ts";
 import { operation } from "./define.ts";
 import { inputs } from "./fields.ts";

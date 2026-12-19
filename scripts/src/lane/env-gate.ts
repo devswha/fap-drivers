@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import type { Settings } from "../core/env.ts";
-import type { Json } from "../core/files.ts";
-import { callerOrigin } from "../core/origin.ts";
-import { Refusal, settle, type Failure, type Result } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import type { Json } from "../core/disk/files.ts";
+import { callerOrigin } from "../core/thread-store/origin.ts";
+import { Refusal, settle, type Failure, type Result } from "../core/primitives/result.ts";
 import type { Link } from "../link/link.ts";
 import { digestsOf, verdictOf } from "./env.ts";
 

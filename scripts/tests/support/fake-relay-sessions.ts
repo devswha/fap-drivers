@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 import { listOf } from "./fake-relay-wire.ts";
 
 // The sessions the fake relay holds, one `fake-relay-<id>.json` each in its folder: the names
@@ -36,8 +36,9 @@ export const sessionStore = (dir: string) => {
   // reader must never see a session file cut short.
   const save = (thread: string, session: Session): void => {
     const file = sessionFile(thread);
-    writeFileSync(`${file}.tmp`, JSON.stringify(session));
-    renameSync(`${file}.tmp`, file);
+    const draft = `${file}.${process.pid}.tmp`;
+    writeFileSync(draft, JSON.stringify(session));
+    renameSync(draft, file);
   };
   const threads = (): string[] =>
     readdirSync(dir).flatMap((name) => /^fake-relay-([0-9a-f-]{36})\.json$/.exec(name)?.[1] ?? []);

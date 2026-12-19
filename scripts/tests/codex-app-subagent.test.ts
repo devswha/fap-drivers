@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import type { HarnessEvent } from "../src/driver/contract.ts";
-import { parseFrame } from "../src/driver/frames.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
+import { parseFrame } from "../src/driver-kit/frames.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { reduce, turnState, type CodexTurn } from "../src/drivers/codex-app/frames.ts";
 
 // fap#11 on the Codex app server, from a recorded run (codex 0.173.0): the parent spawns one

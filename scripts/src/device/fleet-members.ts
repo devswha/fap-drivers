@@ -1,12 +1,12 @@
-import type { Settings } from "../core/env.ts";
-import type { MachineSource } from "../core/fleet.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import type { MachineSource } from "../core/fleet/fleet.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { readKnown } from "./fleet-memory.ts";
 import { isReachPointer, isToolsPointer, loadPointers } from "./pointers.ts";
 import { LOCAL, transportOf } from "./reach.ts";
 import { confirmed } from "./machine-probe.ts";
 import { machineIn, type Machine, type Sources } from "./machines.ts";
-import { deviceKey } from "../core/origin.ts";
+import { deviceKey } from "../core/thread-store/origin.ts";
 import { devicesFrom, type Device } from "./roster.ts";
 
 // Which machines a fleet read covers, and which of them it asks. A machine once seen stays in

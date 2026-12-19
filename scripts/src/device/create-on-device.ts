@@ -1,16 +1,16 @@
 import { withCreateDispatch } from "./pointer-claims.ts";
 import { reachOf } from "./machines.ts";
 import { deviceLease } from "./caller-writers.ts";
-import { withOperation } from "../core/operation.ts";
-import type { CreateInput } from "../core/create-params.ts";
-import type { Settings } from "../core/env.ts";
-import { now, type Json } from "../core/files.ts";
-import { cached, Refusal } from "../core/result.ts";
-import { checkReachName } from "../core/target.ts";
+import { withOperation } from "../core/receipts/operation.ts";
+import type { CreateInput } from "../core/create/create-params.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { now, type Json } from "../core/disk/files.ts";
+import { cached, Refusal } from "../core/primitives/result.ts";
+import { checkReachName } from "../core/thread-store/target.ts";
 import { decodeAs, decodeSent, type DeviceCreated } from "./decode.ts";
 import { refreshPointer } from "./pointers.ts";
-import { recordAlias } from "../core/lineage.ts";
-import { callerOrigin, nodeId, rooted } from "../core/origin.ts";
+import { recordAlias } from "../core/subagents/lineage.ts";
+import { callerOrigin, nodeId, rooted } from "../core/thread-store/origin.ts";
 import { recordedTransport } from "./reach.ts";
 import { answered, linkTo } from "../link/link.ts";
 import { refusedOrigin, withParent, type CallLimits } from "./remote.ts";
@@ -128,6 +128,7 @@ const createOwned = async (
           thread: created.thread.thread,
           state: "open",
           last_seen: now(),
+          ...(created.prompt?.turn_id === undefined ? {} : { first_turn: created.prompt.turn_id }),
         });
         const node = nodeId(device, created.thread.thread);
         await recordAlias(settings.stateDir, created.thread.thread, {

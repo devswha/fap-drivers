@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runConformance } from "../conformance.ts";
 import { connect, type Harness, type Preset } from "../sdk.ts";
-import { contextFile } from "../src/core/context.ts";
-import { eventsFile } from "../src/core/events.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
+import { contextFile } from "../src/core/drivers/context.ts";
+import { eventsFile } from "../src/core/events/events.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { codexDefaults } from "../src/drivers/codex-app/local.ts";
 import { driver } from "../src/drivers/codex.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -166,4 +167,58 @@ test("a command execution is logged as a tool call with its output", async () =>
     },
     { name: "shell", content: "harness-tool-ok .\n", failed: false },
   ]);
+});
+
+const localFile = () => {
+  const dir = join(rig.base, ".config", "fap-drivers");
+  mkdirSync(dir, { recursive: true });
+  return join(dir, "codex.json");
+};
+
+test("Codex reads defaults only from the selected home and rejects malformed overrides", () => {
+  const path = localFile();
+  writeFileSync(path, JSON.stringify({ model_provider: "my_provider" }));
+  expect(codexDefaults(rig.base)).toEqual({ model: "gpt-6-astra", provider: "my_provider" });
+  expect(codexDefaults(join(rig.base, "other"))).toEqual({ model: "gpt-6-astra" });
+  for (const invalid of [
+    "{",
+    "null",
+    '{"api_key":"secret"}',
+    '{"model_provider":"--bad"}',
+    '{"default_model":""}',
+  ]) {
+    writeFileSync(path, invalid);
+    expect(() => codexDefaults(rig.base)).toThrow(path);
+  }
+});
+
+test("exec uses local provider and allows explicit model selection", async () => {
+  writeFileSync(
+    localFile(),
+    JSON.stringify({ default_model: "custom-model", model_provider: "my_provider" }),
+  );
+  client = clientWith();
+  for (const model of [undefined, "explicit-model"]) {
+    const created = ok(
+      await client.thread_create({
+        harness: "codex",
+        surface: "exec",
+        prompt: "go",
+        ...(model === undefined ? {} : { model }),
+      }),
+    ).thread;
+    await quiet(client, created.thread);
+    expect(created.model).toBe(model ?? "custom-model");
+    expect(launches().at(-1)?.argv).toContain('model_provider="my_provider"');
+  }
+});
+
+test("a runner keeps the SDK config home even with a different process HOME", async () => {
+  writeFileSync(localFile(), JSON.stringify({ model_provider: "selected" }));
+  client = clientWith({ HOME: join(rig.base, "process-home") });
+  const { thread } = ok(
+    await client.thread_create({ harness: "codex", surface: "exec", prompt: "go" }),
+  ).thread;
+  await quiet(client, thread);
+  expect(launches().at(-1)?.argv).toContain('model_provider="selected"');
 });

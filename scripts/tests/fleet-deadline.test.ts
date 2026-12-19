@@ -46,7 +46,7 @@ test("a local fleet read settles at its deadline while the tools listing is held
     return held.promise;
   };
   const tools = { ...toolsWith(asked), thread_list: listing };
-  const env = { ...testEnv(rig), OMO_HARNESS_MACHINE: HERE };
+  const env = { ...testEnv(rig), FAP_DRIVERS_MACHINE: HERE };
   const client = connect({ env, home: rig.base, tools });
   const deadline = new AbortController();
   let settled = false;
@@ -71,7 +71,7 @@ test("a local fleet read settles at its deadline while the tools listing is held
 }, 5000);
 
 test("a local fleet read that answers before its deadline leaves nothing listening for it", async () => {
-  const client = connect({ env: { ...testEnv(rig), OMO_HARNESS_MACHINE: HERE }, home: rig.base });
+  const client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_MACHINE: HERE }, home: rig.base });
   const deadline = new AbortController();
 
   ok(await client.fleet({ machines: "local", timer: () => deadline.signal }));

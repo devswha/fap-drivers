@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { appendFileSync } from "node:fs";
-import { APPROVAL_KINDS } from "../../src/driver/approvals.ts";
+import { APPROVAL_KINDS } from "../../src/driver-kit/approvals.ts";
 import {
   BAD_JSON_ANSWER,
   FAIL_TEXT,

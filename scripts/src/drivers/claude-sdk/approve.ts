@@ -1,6 +1,6 @@
-import type { Preset } from "../../driver/capabilities.ts";
-import { approvalNotice, decide, type ApprovalKind } from "../../driver/approvals.ts";
-import type { HarnessEvent } from "../../driver/contract.ts";
+import type { Preset } from "../../driver-kit/capabilities.ts";
+import { approvalNotice, decide, type ApprovalKind } from "../../driver-kit/approvals.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
 import type { SdkOptions, SdkPermission } from "./load.ts";
 
 const COMMAND_TOOLS = new Set(["Bash", "BashOutput", "KillShell", "PowerShell"]);

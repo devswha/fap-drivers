@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stableIdentity } from "../src/wire/acp/probe.ts";
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { FOLDED, foldUpdate, newFold, PLAN_ID } from "../src/wire/acp/updates.ts";
 import { UPDATE_KINDS as KINDS } from "../src/conformance/acp-updates.ts";
 import { definitions, instanceOf, loadSchema, variants } from "../src/conformance/acp-schema.ts";

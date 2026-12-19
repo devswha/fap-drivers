@@ -1,4 +1,4 @@
-import type { FollowOptions } from "../core/follow.ts";
+import type { FollowOptions } from "../core/calls/follow.ts";
 import type { Delivered } from "./link.ts";
 import type { Phase } from "./outcome.ts";
 

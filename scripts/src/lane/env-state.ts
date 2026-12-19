@@ -1,8 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { hasCode, isRecord } from "../core/files.ts";
-import { exclusively } from "../core/writes.ts";
+import { hasCode, isRecord } from "../core/disk/files.ts";
+import { exclusively } from "../core/create/writes.ts";
 import { dirOf, listed, refuse } from "./env.ts";
 
 // What a caller keeps a passed env check against (ED-24): a token of this machine's current values

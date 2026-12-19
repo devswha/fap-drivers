@@ -104,7 +104,8 @@ export const forkPart: Check = async (kit) => {
 };
 
 // `models` lists the values of the agent's model option through `session/options`, with no
-// session opened, and thread_rename tells the agent the name through `session/set_title`.
+// session opened, and thread_create's name and each thread_rename tell the agent the name through
+// `session/set_title`.
 export const optionsPart: Check = async (kit) => {
   const bench = acpBench(kit, "options", {
     caps: onV2(kit)
@@ -116,7 +117,7 @@ export const optionsPart: Check = async (kit) => {
     "models",
   );
   const opened = calls(bench.facts(), "session/new").length;
-  const thread = await startThread(kit, bench, { prompt: probe("title") });
+  const thread = await startThread(kit, bench, { prompt: probe("title"), name: "named" });
   required(await bench.result(thread, "t0001"), "the first turn");
   await bench.idle(thread);
   expectOk(await bench.client.thread_rename({ thread, name: "renamed" }), "rename");
@@ -155,8 +156,8 @@ export const optionsPart: Check = async (kit) => {
       [calls(bench.facts(), "session/options").length >= 1, "session/options was not asked"],
       [opened === 0, "listing the models opened a session"],
       [
-        JSON.stringify(titles) === JSON.stringify(["renamed", "other", "renamed"]),
-        `the agent was titled ${JSON.stringify(titles)}: each rename once, a rename back included`,
+        JSON.stringify(titles) === JSON.stringify(["named", "renamed", "other", "renamed"]),
+        `the agent was titled ${JSON.stringify(titles)}: the created name and each rename once, a rename back included`,
       ],
     ],
     "models come from session/options and a rename reaches the agent as its title",

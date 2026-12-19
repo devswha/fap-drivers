@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { ok, quietAll, WAIT_MS } from "./support/client.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { ok, quietAll, quietAllWith, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { noProcfs } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -17,10 +17,17 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  rig.release();
-  if (reach !== undefined) await quietAll(reach.there);
-  reach = undefined;
-  rig.dispose();
+  try {
+    rig.release();
+    if (reach !== undefined) await quietAllWith(reach.there, AbortSignal.timeout(WAIT_MS));
+    reach = undefined;
+  } finally {
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
+  }
 });
 
 const NAME = "HARNESS_TEST_COLOR";
@@ -86,7 +93,7 @@ test("a send accepted while another launch fails is answered by a runner, not le
   const first = sender.thread_send({ thread, message: "first" });
   expect(await waitForFile(entered, WAIT_MS)).toBe(true);
   const far = await farThread(through);
-  const turns = join(through.far, ".local", "state", "omo-harness", "threads", far, "turns");
+  const turns = join(through.far, ".local", "state", "fap-drivers", "threads", far, "turns");
   const second = through
     .client({ [NAME]: "synthetic-violet-value" })
     .device("far-box")
@@ -129,7 +136,7 @@ test("a keyed replay with other values is refused by name, never answered with t
   const answered = await far({ [NAME]: "synthetic-green-value" }).thread_send(keyed);
   rig.release();
   await quietAll(through.there);
-  const dir = join(through.far, ".local", "state", "omo-harness", "threads");
+  const dir = join(through.far, ".local", "state", "fap-drivers", "threads");
   const result = join(dir, await farThread(through), "turns", "t0001", "result.json");
 
   expect(answered).toMatchObject(refusedFor("env_changed_while_running", [NAME]));
@@ -176,7 +183,7 @@ test("a live steer that saw an idle thread is not answered with another sender's
   const answered = await green;
   rig.release();
   await quietAll(through.there);
-  const dir = join(through.far, ".local", "state", "omo-harness", "threads");
+  const dir = join(through.far, ".local", "state", "fap-drivers", "threads");
   const result = join(dir, await farThread(through), "turns", "t0001", "result.json");
   const first: unknown = JSON.parse(readFileSync(result, "utf8"));
 

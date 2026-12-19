@@ -1,11 +1,11 @@
-import { asNumber, asText, isRecord, type Json } from "../../core/files.ts";
+import { asNumber, asText, isRecord, type Json } from "../../core/disk/files.ts";
 import { declareClient, readAgent, type AcpVersion } from "./capabilities.ts";
 
 // `initialize`: the host says the version it pins and what it serves as a client, and the agent
 // answers its version, its capabilities and how one signs in. A thread keeps its version, so an
 // answer naming another one ends the turn (`acp_version_changed`) rather than talk past it.
 
-export const CLIENT_INFO = { name: "omo-harness", title: "omo-harness", version: "1" } as const;
+export const CLIENT_INFO = { name: "fap-drivers", title: "fap-drivers", version: "1" } as const;
 
 export const VERSION_NUMBER: Readonly<Record<AcpVersion, number>> = { v1: 1, v2: 2 };
 

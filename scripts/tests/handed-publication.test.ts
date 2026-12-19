@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { threadPath } from "../src/core/store.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -18,7 +18,7 @@ test("a keyed steer with colliding content does not reserve a slot on a live run
   const env = testEnv(rig);
   const echo = JSON.stringify(join(import.meta.dir, "support", "echo-driver.ts"));
   writeFileSync(
-    join(env["OMO_HARNESS_DRIVERS"] ?? "", "echo-rpc.ts"),
+    join(env["FAP_DRIVERS_PATH"] ?? "", "echo-rpc.ts"),
     `export {driverRpc as driver} from ${echo};`,
   );
   const client = connect({ home: rig.base, env: { ...env, [name]: label } });

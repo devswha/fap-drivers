@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { handedEnv, resolveSettings } from "../src/core/env.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { ok, quietAll, WAIT_MS } from "./support/client.ts";
+import { handedEnv, resolveSettings } from "../src/core/env-secrets/env.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { existingHcSocket } from "../src/core/fleet/hc-socket.ts";
+import { ok, quietAllWith, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -21,10 +31,17 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  rig.release();
-  await quietAll(reach.there);
-  await quietAll(reach.client());
-  rig.dispose();
+  try {
+    rig.release();
+    await quietAllWith(reach.there, AbortSignal.timeout(WAIT_MS));
+    await quietAllWith(reach.client(), AbortSignal.timeout(WAIT_MS));
+  } finally {
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
+  }
 });
 
 // The reach's environment was taken before the hold, so the hold switches go in by name.
@@ -98,6 +115,22 @@ test("a device send rotating a value its runner holds is refused, also when the 
     });
   }
 }, 60_000);
+
+test("settings made from a caller's env take its HOME, so a core running outside it is not found", () => {
+  const runtime = mkdtempSync(join(tmpdir(), "omo-harness-runtime-"));
+  try {
+    mkdirSync(join(runtime, "herdr-core"));
+    writeFileSync(join(runtime, "herdr-core", "default.sock"), "");
+    const settings = resolveSettings({
+      env: { HOME: rig.base, XDG_RUNTIME_DIR: runtime, PATH: process.env["PATH"] ?? "" },
+    });
+
+    expect(settings.home).toBe(rig.base);
+    expect(existingHcSocket(settings.env, settings.home)).toBeUndefined();
+  } finally {
+    rmSync(runtime, { recursive: true, force: true });
+  }
+});
 
 test("a name already empty here is no name handed over", () => {
   rig.set("FAKE_EMPTY_HERE", "");

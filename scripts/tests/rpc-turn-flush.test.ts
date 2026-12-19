@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
-import type { ChildHandle, ThreadContext, TurnInput } from "../src/driver/contract.ts";
-import { rpcDriver } from "../src/driver/rpc.ts";
-import type { Frame, RpcSpec } from "../src/driver/specs.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import type { ChildHandle, ThreadContext, TurnInput } from "../src/driver-kit/contract.ts";
+import { rpcDriver } from "../src/driver-kit/rpc.ts";
+import type { Frame, RpcSpec } from "../src/driver-kit/specs.ts";
 import { ioFor, manualClock, scriptedChild } from "./support/scripted-rpc.ts";
 
 // The driver's two hooks into a child's masked stream: it tells the child a new turn begins

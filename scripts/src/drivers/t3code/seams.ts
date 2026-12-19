@@ -1,11 +1,12 @@
-import { systemClock } from "../../core/clock.ts";
+import { systemClock } from "../../core/primitives/clock.ts";
+import { http } from "../../core/primitives/http.ts";
 import type { Seams } from "./connect.ts";
 import { processAlive } from "./server.ts";
 
 // The real network, clock, `t3` command and process table, for the surface and the bridge.
 
 export const systemSeams: Seams = {
-  fetch: (url, init) => fetch(url, init),
+  fetch: (url, init) => http(url, init),
   clock: systemClock,
   alive: processAlive,
   run: async (argv, env) => {

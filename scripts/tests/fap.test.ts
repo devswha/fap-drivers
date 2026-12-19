@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runConformance, specFactory } from "../conformance.ts";
 import { openBench } from "../src/conformance/bench.ts";
 import { seq } from "../src/conformance/recovery.ts";
 import { connect, type Harness } from "../sdk.ts";
-import { bunBinary } from "../src/core/env.ts";
-import type { ThreadContext, TurnIo } from "../src/driver/contract.ts";
-import { parseSpec, specProblem, type FapSpec } from "../src/driver/fap-spec.ts";
-import { fapDriver, TERMINAL_BRIDGE } from "../src/driver/fap.ts";
-import { kit } from "../src/driver/kit.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { bunBinary } from "../src/core/env-secrets/env.ts";
+import type { ThreadContext, TurnIo } from "../src/driver-kit/contract.ts";
+import { parseSpec, specProblem, type FapSpec } from "../src/driver-kit/fap-spec.ts";
+import { fapDriver, TERMINAL_BRIDGE } from "../src/driver-kit/fap.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -48,7 +50,7 @@ const withSpecs = (files: Readonly<Record<string, unknown>>, bin?: string): Harn
   const env = testEnv(rig);
   const PATH = bin === undefined ? env["PATH"] : `${bin}:${env["PATH"] ?? ""}`;
   const client = connect({
-    env: { ...env, ...(PATH === undefined ? {} : { PATH }), OMO_HARNESS_DRIVERS: dir },
+    env: { ...env, ...(PATH === undefined ? {} : { PATH }), FAP_DRIVERS_PATH: dir },
     home: rig.base,
   });
   clients.push(client);
@@ -63,7 +65,7 @@ test("an agent that only speaks FAP fails no conformance clause", async () => {
   const results = await runConformance(specFactory(SPEC), {
     binary: FAKE_FAP,
     state_dir: join(rig.base, "kit"),
-    env: { OMO_HARNESS_DRIVERS: specs },
+    env: { FAP_DRIVERS_PATH: specs },
   });
 
   expect(results.filter((result) => result.verdict === "fail")).toEqual([]);
@@ -110,7 +112,7 @@ test("C14-SEQ fails against a stand-in that crashes on launch", async () => {
   const bench = openBench(join(rig.base, "kit"), SPEC.id, {
     binary: crashing,
     state_dir: join(rig.base, "kit"),
-    env: { OMO_HARNESS_DRIVERS: specs },
+    env: { FAP_DRIVERS_PATH: specs },
   });
 
   try {
@@ -141,6 +143,34 @@ test("a spec file alone makes a harness that answers, takes a second message and
     failures: { count: 0, since_last_edit: 0 },
   });
   expect(closed.closed).toBe(true);
+}, 60_000);
+
+test("a prompt frame carries the caller's blocks only when one of them is more than text", async () => {
+  const client = withSpecs({ "fap-echo.json": SPEC });
+  const file = join(rig.base, "notes.md");
+  writeFileSync(file, "x");
+
+  const { thread } = ok(
+    await client.thread_create({ harness: "fap-echo", prompt: "look", attachments: [file] }),
+  ).thread;
+  await quiet(client, thread);
+  ok(await client.thread_send({ thread, message: "plain" }));
+  await quiet(client, thread);
+
+  const prompts = rig.fake().flatMap((fact): Record<string, unknown>[] => {
+    if (fact.kind !== "stdin") return [];
+    const frame: unknown = JSON.parse(fact.text);
+    return isRecord(frame) && frame["type"] === "prompt" ? [frame] : [];
+  });
+  const uri = pathToFileURL(file).href;
+  expect(prompts).toHaveLength(2);
+  expect(prompts[0]?.["message"]).toEndWith(`look\n\n${uri}`);
+  expect(prompts[0]?.["content"]).toEqual([
+    { type: "text", text: "look" },
+    { type: "resource_link", uri, name: "notes.md", mime_type: "application/octet-stream" },
+  ]);
+  expect(prompts[1]).toMatchObject({ message: "plain" });
+  expect(prompts[1]).not.toHaveProperty("content");
 }, 60_000);
 
 // Stand-ins on a PATH of their own: an agent that names its version, and herdr-core.

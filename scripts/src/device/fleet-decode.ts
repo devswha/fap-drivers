@@ -1,11 +1,11 @@
-import { LEVELS } from "../driver/capabilities.ts";
-import type { Freshness, FleetNode, FleetTurn } from "../core/fleet.ts";
-import { asNumber, asText, asTexts, isRecord, type Json } from "../core/files.ts";
-import type { Alias } from "../core/lineage.ts";
-import { parseOrigin, type Origin } from "../core/origin.ts";
-import { Refusal } from "../core/result.ts";
-import { FINAL } from "../core/turns.ts";
-import type { FleetLocal } from "./fleet.ts";
+import { LEVELS } from "../driver-kit/capabilities.ts";
+import type { Freshness, FleetNode, FleetTurn } from "../core/fleet/fleet.ts";
+import { asNumber, asText, asTexts, isRecord, type Json } from "../core/disk/files.ts";
+import type { Alias } from "../core/subagents/lineage.ts";
+import { parseOrigin, type Origin } from "../core/thread-store/origin.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { FINAL } from "../core/thread-store/turns.ts";
+import type { FleetLocal } from "./fleet-read.ts";
 
 // A device's fleet answer crosses a machine boundary, so each row is rebuilt here field by field
 // from the published shape. Anything else a device sends (a response, a transcript, a field this
@@ -51,8 +51,7 @@ const parseRunner = (value: unknown): FleetNode["runner"] => {
   return { live: value["live"], ...(pid === undefined ? {} : { pid }) };
 };
 
-/** One device row in the FleetNode shape, or undefined when it is not one. */
-export const parseNode = (value: unknown): FleetNode | undefined => {
+const parseNode = (value: unknown): FleetNode | undefined => {
   if (!isRecord(value) || !isRecord(value["origin"])) return undefined;
   const strings = ["id", "machine", "thread", "name", "harness", "workspace", "created_at"];
   const [id, machine, thread, name, harness, workspace, created_at] = strings.map((key) =>
@@ -99,6 +98,8 @@ export const parseNode = (value: unknown): FleetNode | undefined => {
   const parent = text(value, "parent");
   const session_id = text(value, "session_id");
   const writes = asTexts(value["writes"]);
+  const default_skills = asTexts(value["default_skills"]);
+  const preamble = text(value, "preamble");
   // A device from before watcher counts sends none: unknown, not unwatched.
   const watched = asNumber(value["watched"]) ?? null;
   return {
@@ -135,6 +136,8 @@ export const parseNode = (value: unknown): FleetNode | undefined => {
     ...(parent === undefined ? {} : { parent }),
     ...(session_id === undefined ? {} : { session_id }),
     ...(writes.length === 0 ? {} : { writes }),
+    ...(default_skills.length > 0 && { default_skills }),
+    ...(preamble !== undefined && { preamble }),
     ...(current === undefined ? {} : { current }),
     ...(last === undefined ? {} : { last }),
     ...(runner === undefined ? {} : { runner }),

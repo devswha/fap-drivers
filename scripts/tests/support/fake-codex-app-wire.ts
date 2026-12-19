@@ -18,7 +18,7 @@ import {
   startOf,
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
-import { asText, isRecord } from "../../src/core/files.ts";
+import { asText, isRecord } from "../../src/core/disk/files.ts";
 
 // What fake-codex-app-server.ts serves from: the recorded 0.172.0 wire's thread and message
 // shapes, the thread files under $CODEX_HOME, and the kit's answer for each mode.

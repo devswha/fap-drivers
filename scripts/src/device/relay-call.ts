@@ -1,9 +1,9 @@
-import { refuseHandedToTools } from "../core/handed.ts";
+import { refuseHandedToTools } from "../core/calls/handed.ts";
 import { refusalFromTool } from "./tools-answer.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord, type Json } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
-import { isThreadId } from "../core/ids.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { isThreadId } from "../core/primitives/ids.ts";
 import { bindsById, invokeTool, requireTools, threadIdOf, type ThreadTools } from "./tools-port.ts";
 import type { ToolsPointer } from "./pointers.ts";
 import { capture } from "./reach.ts";

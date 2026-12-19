@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import type { Settings } from "../../../src/core/env.ts";
-import { isRecord, type Json } from "../../../src/core/files.ts";
-import { Refusal, type Result } from "../../../src/core/result.ts";
+import type { Settings } from "../../../src/core/env-secrets/env.ts";
+import { isRecord, type Json } from "../../../src/core/disk/files.ts";
+import { Refusal, type Result } from "../../../src/core/primitives/result.ts";
 import { LOCAL } from "../../../src/device/reach.ts";
 import { decode } from "../../../src/link/exec.ts";
 import { linkTo, type Link } from "../../../src/link/link.ts";
@@ -85,7 +85,7 @@ export const parityClauses = (kit: () => Kit, routes: readonly Route[] = ROUTES)
   test(`L22 [${routes.join(", ")}] one scripted sequence of calls answers the same on each route once details.link is dropped`, async () => {
     const { rig, reach, piped } = kit();
     const caller = reach.client();
-    const piping = reach.client({ OMO_HARNESS_STATE: join(rig.base, "state-pipe") });
+    const piping = reach.client({ FAP_DRIVERS_STATE: join(rig.base, "state-pipe") });
     const linkOf: Readonly<Record<Route, () => readonly [Link, Settings]>> = {
       local: () => [linkTo(caller.settings, LOCAL), caller.settings],
       exec: () => [linkTo(caller.settings, "peer"), caller.settings],

@@ -11,24 +11,24 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Level } from "../../src/driver/capabilities.ts";
+import type { Level } from "../../src/driver-kit/capabilities.ts";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
-import { contextFile } from "../../src/core/context.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
-import { ThreadId } from "../../src/core/ids.ts";
-import { threadPath } from "../../src/core/store.ts";
-import { openTurn, type TurnRequest } from "../../src/core/turns.ts";
+import { contextFile } from "../../src/core/drivers/context.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
+import { ThreadId } from "../../src/core/primitives/ids.ts";
+import { threadPath } from "../../src/core/thread-store/store.ts";
+import { openTurn, type TurnRequest } from "../../src/core/thread-store/turns.ts";
 import { afterIdle } from "./idle-detector.ts";
 import { bellSockets, endRunners } from "./rig-runners.ts";
 
 const ECHO_DRIVER = join(import.meta.dir, "echo-driver.ts");
-const SWITCHES = [
+export const SWITCHES = [
   KIT_ENV.record,
   KIT_ENV.mode,
   KIT_ENV.hold,
   "FAKE_ECHO_STUBBORN",
   "FAKE_ECHO_HELPER",
-];
+] as const;
 const KINDS = ["launch", "stdin", "spawned", "terminal"] as const;
 // The rig whose value each name holds now; a rig puts back only the names it still holds.
 const holders = new Map<string, symbol>();
@@ -41,7 +41,7 @@ const RPC_EXPORTS = {
   "rpc-queried": ["driverRpcQueried", "echo-rpc-queried"],
 } as const;
 
-export type FakeLine = {
+type FakeLine = {
   readonly pid: number;
   /** `spawned`: a process fake-echo started in its own group; `pid` is that process. */
   readonly kind: (typeof KINDS)[number];
@@ -52,7 +52,7 @@ export type FakeLine = {
   readonly in_process: boolean;
 };
 
-export type ThreadSetup = {
+type ThreadSetup = {
   readonly mode: Mode;
   readonly model?: string;
   readonly reasoning?: Level;
@@ -67,8 +67,12 @@ export type Rig = {
   readonly release: () => void;
   /** Holds every turn of the fake until `release`. */
   readonly hold: () => void;
+  /** Switches set directly on this rig without inheriting leaked globals from other tests. */
+  readonly env: Readonly<Record<string, string>>;
   /** Sets one fake-echo switch for the children of this test. */
   readonly set: (name: string, value: string) => void;
+  /** Synchronously restores process.env entries modified by this rig. */
+  readonly restoreEnv: () => void;
   readonly thread: (setup: ThreadSetup) => Promise<string>;
   readonly queue: (threadDir: string, message: string, model?: string) => Promise<TurnRequest>;
   /** What fake-echo recorded: each launch with its argv, each stdin text. */
@@ -117,10 +121,11 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
   const hold = join(base, "go");
   // Every name a test sets is put back by dispose, so no switch outlives its test. The kit's own
   // switches start unset, not as found: a rig whose test's hook timed out is never disposed in
-  // time, and its hold would keep this rig's fakes waiting on a release file nobody writes (#208).
+  // time, and its hold would keep this rig's fakes waiting on a release file nobody writes (sisyphuslabs/omo-harness-skill#208).
   // Only a value this rig set and that is still in place is put back: the late dispose of a timed
   // out rig, which runs during a later test, must not reset that test's switches.
   const saved = new Map<string, string | undefined>(SWITCHES.map((name) => [name, undefined]));
+  const ownEnv: Record<string, string> = {};
   const self = Symbol(base);
   for (const name of SWITCHES) {
     delete process.env[name];
@@ -129,12 +134,21 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
   const set = (name: string, value: string): void => {
     if (!saved.has(name)) saved.set(name, process.env[name]);
     holders.set(name, self);
+    ownEnv[name] = value;
     process.env[name] = value;
+  };
+  const restoreEnv = (): void => {
+    for (const [name, value] of saved) {
+      if (holders.get(name) !== self) continue;
+      holders.delete(name);
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   };
   set(KIT_ENV.record, recordFile);
   if (options.detect === true) {
     set("WRITE_AUDIT", audit);
-    set("OMO_HARNESS_STATE", join(base, "state"));
+    set("FAP_DRIVERS_STATE", join(base, "state"));
   }
   const fake = (): FakeLine[] =>
     existsSync(recordFile)
@@ -156,7 +170,9 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
       set(KIT_ENV.mode, "hold");
       set(KIT_ENV.hold, hold);
     },
+    env: ownEnv,
     set,
+    restoreEnv,
     thread: async (setup) => {
       const state = join(base, "state");
       const thread = ThreadId(crypto.randomUUID());
@@ -236,12 +252,7 @@ export const makeRig = (options: { readonly detect?: boolean } = {}): Rig => {
         violations = afterIdle(audit);
         identified = true;
       } finally {
-        for (const [name, value] of saved) {
-          if (holders.get(name) !== self) continue;
-          holders.delete(name);
-          if (value === undefined) delete process.env[name];
-          else process.env[name] = value;
-        }
+        restoreEnv();
         // Removed only once every process of the rig is seen to have exited; otherwise the folder
         // stays where a process may still write, and the dispose fails.
         if (identified && unconfirmed.length === 0) {

@@ -1,8 +1,8 @@
-import { option } from "../core/args.ts";
-import type { Created } from "../core/create.ts";
-import { resolveSettings } from "../core/env.ts";
-import { Refusal, settle } from "../core/result.ts";
-import { requireWholeId } from "../core/target.ts";
+import { option } from "../core/primitives/args.ts";
+import type { Created } from "../core/create/create.ts";
+import { resolveSettings } from "../core/env-secrets/env.ts";
+import { Refusal, settle } from "../core/primitives/result.ts";
+import { requireWholeId } from "../core/thread-store/target.ts";
 import { clientOf } from "../connect.ts";
 import type { DeviceCalls } from "../device/client.ts";
 import { forwardedCreate, unwrap } from "../device/forwarded.ts";
@@ -13,6 +13,14 @@ import type { DeviceThread } from "../device/create-on-device.ts";
 import { unknownCall } from "../ops/index.ts";
 
 type Calls = DeviceCalls<Created | DeviceThread>;
+
+/**
+ * Whether a call arrived the way another machine sends one, its JSON on stdin and stdin closed:
+ * the route's `call <op> --device local` (every skill version), `--envelope`, `forward` and
+ * `call-forwarded`. Any other call reads stdin only when asked to with `-` (code-yeongyu/fap-drivers#4).
+ */
+export const sentOnStdin = (flags: readonly string[], through: Received): boolean =>
+  through !== "call" || flags.includes("--envelope") || option(flags, "--device") === LOCAL;
 
 /**
  * The command a call arrived through: `call` (a script, or a skill that forwards with

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Frame } from "../src/driver/specs.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { askOver, type Link } from "../src/drivers/codex-app/client.ts";
 
 // A link in memory: what is sent is answered by `answer`, and the listeners still registered can be

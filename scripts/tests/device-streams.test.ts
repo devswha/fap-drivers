@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
-import type { WatchLine } from "../src/core/follow.ts";
-import { savePointer } from "../src/device/pointers.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import type { WatchLine } from "../src/core/calls/follow.ts";
+import {
+  loadPointers,
+  pointerDir,
+  readWatchCursor,
+  savePointer,
+  writeWatchCursor,
+} from "../src/device/pointers.ts";
 import type { Transport } from "../src/device/reach.ts";
 import { pointerLines } from "../src/device/streams.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
@@ -47,6 +53,37 @@ const watchAll = (env: Record<string, string>) =>
     stderr: "ignore",
   });
 
+test("an hc watch parked on an idle pointer sees a new device send before its rescan", async () => {
+  const device = reach.client({ FAP_DRIVERS_TRANSPORT: "hc" }).device("far-box");
+  const created = ok(await device.thread_create({ harness: "echo", name: "parked" }));
+  const [pointer] = await loadPointers(client.settings.stateDir);
+  if (!pointer) throw new Error("expected the create's pointer");
+  const watcher = watchAll({
+    FAP_DRIVERS_TRANSPORT: "hc",
+    FAP_DRIVERS_POINTER_RESCAN_MS: "600000",
+  });
+  try {
+    expect(
+      await waitForFile(
+        join(pointerDir(client.settings.stateDir, pointer.id), "watch-cursor.json"),
+        WAIT_MS,
+      ),
+    ).toBe(true);
+    expect(
+      reach
+        .starts()
+        .filter(({ kind }) => kind === "poll" || kind === "batch")
+        .map(({ kind }) => kind),
+    ).toContain("batch");
+    ok(await device.thread_send({ thread: created.thread.thread, message: "after parking" }));
+    const text = await readUntil(watcher.stdout, (out) => out.includes("parked turn_ended"));
+    expect(text).toContain("far-box/parked turn_ended t0001 success echo: after parking");
+  } finally {
+    watcher.kill();
+    await watcher.exited;
+  }
+}, 60_000);
+
 for (const transport of ["ssh", "hc"] as const satisfies readonly Transport[]) {
   test(`over ${transport}, a turn that starts and ends while the subscription is down is shown after the redial`, async () => {
     const created = ok(
@@ -54,7 +91,7 @@ for (const transport of ["ssh", "hc"] as const satisfies readonly Transport[]) {
     );
     await quietAll(reach.there);
     const cut = join(rig.base, "cut");
-    const watcher = watchAll({ OMO_HARNESS_TRANSPORT: transport, FAKE_REACH_CUT: cut });
+    const watcher = watchAll({ FAP_DRIVERS_TRANSPORT: transport, FAKE_REACH_CUT: cut });
 
     expect(await waitForFile(cut, WAIT_MS)).toBe(true);
     // Sent on the device itself: the subscription that would carry it is down.
@@ -72,6 +109,40 @@ for (const transport of ["ssh", "hc"] as const satisfies readonly Transport[]) {
   }, 60_000);
 }
 
+test("watch --all reports an older receiver without opening per-thread hc polls", async () => {
+  const PATH = reach.program(
+    "hc",
+    `case "$*" in *" stream poll-many "*) echo 'usage: stream poll' >&2; exit 2;; esac\nexec '${join(rig.base, "reach-bin", "hc")}' "$@"`,
+  );
+  await savePointer(client.settings.stateDir, {
+    kind: "reach",
+    reach: "hc",
+    id: "p1",
+    name: "legacy",
+    device: "far-box",
+    thread: Bun.randomUUIDv7(),
+    harness: "echo",
+    idempotency_key: "k",
+    state: "open",
+    last_seen: null,
+  });
+  const watcher = watchAll({
+    PATH,
+    FAP_DRIVERS_TRANSPORT: "hc",
+    FAP_DRIVERS_POINTER_RESCAN_MS: "600000",
+  });
+  try {
+    const notice = await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/legacy notice"),
+    );
+    expect(notice).toContain("does not speak thread protocol");
+    expect(reach.starts().filter(({ kind }) => kind === "poll")).toEqual([]);
+  } finally {
+    watcher.kill();
+    await watcher.exited;
+  }
+});
+
 test("a reach that cannot even be started drops that one subscription with a notice and is redialled", async () => {
   await client.device("far-box").thread_create({ harness: "echo", name: "afar", prompt: "a" });
   await quietAll(reach.there);
@@ -83,7 +154,7 @@ test("a reach that cannot even be started drops that one subscription with a not
   chmodSync(join(broken, "ssh"), 0o755);
   const watcher = watchAll({
     PATH: `${broken}:${reach.env["PATH"] ?? ""}`,
-    OMO_HARNESS_POINTER_RESCAN_MS: "600000",
+    FAP_DRIVERS_POINTER_RESCAN_MS: "600000",
   });
 
   const notice = await readUntil(watcher.stdout, (text) => text.includes("far-box/afar notice "));
@@ -113,7 +184,7 @@ test("a pointer whose machine cannot be resolved shows a notice, and stays in th
     { id: "00000000000040008000000000000011", name: "twin-box", online: false },
     { id: "00000000000040008000000000000012", name: "twin-box", online: true },
   ]);
-  const { settings } = reach.client({ PATH: relay.PATH, OMO_HARNESS_POINTER_RESCAN_MS: "50" });
+  const { settings } = reach.client({ PATH: relay.PATH, FAP_DRIVERS_POINTER_RESCAN_MS: "50" });
   await savePointer(settings.stateDir, {
     id: "p1",
     kind: "reach",
@@ -172,4 +243,121 @@ test("an error that is neither a refusal nor a system error ends the device stre
   );
 
   expect(ended).toBeInstanceOf(TypeError);
+});
+
+test("an initial outage before any cursor replays turns from the initial turn forward including completed mid-outage turns", async () => {
+  const created = ok(
+    await client.device("far-box").thread_create({ harness: "echo", name: "afar", prompt: "a" }),
+  );
+  await quietAll(reach.there);
+  const broken = join(rig.base, "broken-init");
+  mkdirSync(broken);
+  writeFileSync(join(broken, "ssh"), "#!/nonexistent/interpreter\n");
+  chmodSync(join(broken, "ssh"), 0o755);
+  const watcher = watchAll({
+    PATH: `${broken}:${reach.env["PATH"] ?? ""}`,
+    FAP_DRIVERS_POINTER_RESCAN_MS: "600000",
+  });
+  let out = "";
+  try {
+    out += await readUntil(watcher.stdout, (text) => text.includes("far-box/afar notice "));
+    rmSync(join(broken, "ssh"));
+    symlinkSync(join(import.meta.dir, "support", "fake-reach.sh"), join(broken, "ssh"));
+    // t0002 starts and completes while the watcher has never received a seq/cursor yet.
+    ok(await reach.there.thread_send({ thread: created.thread.thread, message: "missed-initial" }));
+    await quietAll(reach.there);
+    const hold = rig.held.slice(0, -".held".length);
+    const holding = reach.client({ [KIT_ENV.mode]: "hold", [KIT_ENV.hold]: hold });
+    ok(await holding.thread_send({ thread: "afar", message: "after-reconnect" }));
+    expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+    pokePointers();
+    out += await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/afar turn_started t0003"),
+    );
+    rig.release();
+    out += await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/afar turn_ended t0003"),
+    );
+  } finally {
+    watcher.kill();
+    await watcher.exited;
+  }
+
+  expect(out).toContain("far-box/afar turn_started t0002");
+  expect(out).toContain("far-box/afar turn_ended t0002 success echo: missed-initial");
+  expect(out).toContain("far-box/afar turn_ended t0003 success echo: after-reconnect");
+}, 60_000);
+
+test("across watcher restarts, persisted watch cursor resumes without dropping completed turns", async () => {
+  const created = ok(
+    await client.device("far-box").thread_create({ harness: "echo", name: "afar", prompt: "a" }),
+  );
+  await quietAll(reach.there);
+  const pointers = await loadPointers(client.settings.stateDir);
+  const ptr = pointers[0];
+  if (ptr === undefined) throw new Error("expected pointer");
+  const watcher1 = watchAll({});
+  try {
+    expect(
+      await waitForFile(
+        join(pointerDir(client.settings.stateDir, ptr.id), "watch-cursor.json"),
+        WAIT_MS,
+      ),
+    ).toBe(true);
+  } finally {
+    watcher1.kill();
+    await watcher1.exited;
+  }
+
+  // t0002 runs and ends while no watcher process is running.
+  ok(await reach.there.thread_send({ thread: created.thread.thread, message: "during-restart" }));
+  await quietAll(reach.there);
+  const hold = rig.held.slice(0, -".held".length);
+  const holding = reach.client({ [KIT_ENV.mode]: "hold", [KIT_ENV.hold]: hold });
+  ok(await holding.thread_send({ thread: "afar", message: "after-restart" }));
+  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+
+  const watcher2 = watchAll({});
+  let out2 = "";
+  try {
+    out2 += await readUntil(watcher2.stdout, (text) =>
+      text.includes("far-box/afar turn_started t0003"),
+    );
+    rig.release();
+    out2 += await readUntil(watcher2.stdout, (text) =>
+      text.includes("far-box/afar turn_ended t0003"),
+    );
+  } finally {
+    watcher2.kill();
+    await watcher2.exited;
+  }
+
+  expect(out2).toContain("far-box/afar turn_started t0002");
+  expect(out2).toContain("far-box/afar turn_ended t0002 success echo: during-restart");
+  expect(out2).toContain("far-box/afar turn_ended t0003 success echo: after-restart");
+  expect(out2).not.toContain("turn_started t0001");
+  expect(out2).not.toContain("turn_ended t0001");
+}, 60_000);
+
+test("watch cursor persists seq 0 cleanly and ignores ENOENT without recreating removed pointer dirs", async () => {
+  const { settings } = client;
+  await savePointer(settings.stateDir, {
+    id: "p0",
+    kind: "reach",
+    reach: "ssh",
+    device: "far-box",
+    harness: "echo",
+    name: "zero",
+    thread: Bun.randomUUIDv7(),
+    idempotency_key: "k0",
+    state: "open",
+    last_seen: null,
+  });
+  await writeWatchCursor(settings.stateDir, "p0", 0);
+  expect(await readWatchCursor(settings.stateDir, "p0")).toBe(0);
+
+  const removedDir = pointerDir(settings.stateDir, "removed-pointer");
+  await writeWatchCursor(settings.stateDir, "removed-pointer", 7);
+  expect(existsSync(removedDir)).toBe(false);
+  expect(await readWatchCursor(settings.stateDir, "removed-pointer")).toBeUndefined();
 });

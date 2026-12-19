@@ -55,7 +55,7 @@ for (const version of [1, 2] as const)
       JSON.stringify({ caps: version === 2 ? {} : { loadSession: true }, script: [asking] }),
     );
     rig.set("HARNESS_KIT_RECORD", join(rig.base, "facts.ndjson"));
-    client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+    client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
     const thread = ok(
       await client.thread_create({ harness: "asking", prompt: "go", requests: "wait" }),
     ).thread.thread;

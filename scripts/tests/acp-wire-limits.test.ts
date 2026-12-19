@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import type { ThreadContext } from "../src/driver/contract.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { ThreadContext } from "../src/driver-kit/contract.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { acpWire, type AcpTurn } from "../src/wire/acp/spec.ts";
 import { newFold } from "../src/wire/acp/updates.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
@@ -42,7 +42,7 @@ test("an agent that never answers session/close does not hold the thread's next 
     }),
   );
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
     home: rig.base,
   });
   try {

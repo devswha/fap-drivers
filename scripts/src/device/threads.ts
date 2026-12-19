@@ -1,11 +1,11 @@
 import { readSources, settled, type Machine, type Sources } from "./machines.ts";
-import { withOperation } from "../core/operation.ts";
-import { selecting } from "../core/writers.ts";
-import type { Settings } from "../core/env.ts";
-import { now } from "../core/files.ts";
-import { listThreads, type Listed, type ListParams } from "../core/manage.ts";
-import { Refusal } from "../core/result.ts";
-import type { ThreadStatus, ThreadView } from "../core/views.ts";
+import { withOperation } from "../core/receipts/operation.ts";
+import { selecting } from "../core/process/writers.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { now } from "../core/disk/files.ts";
+import { listThreads, type Listed, type ListParams } from "../core/calls/manage.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import type { ThreadStatus, ThreadView } from "../core/views/views.ts";
 import { decodeThreads, type DeviceThreadView } from "./decode.ts";
 import {
   loadPointers,

@@ -8,7 +8,7 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { hasCode } from "../../src/core/files.ts";
+import { hasCode } from "../../src/core/disk/files.ts";
 
 // The core starts a turn runner with the `bun` it finds on PATH. A gate is a `bun` ahead of the
 // real one that holds the first runner it is asked to start, before that runner runs a line of

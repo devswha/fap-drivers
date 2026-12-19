@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendEvent } from "../src/core/event-append.ts";
+import { appendEvent } from "../src/core/events/event-append.ts";
 
-const MODULE = join(import.meta.dir, "..", "src", "core", "event-append.ts");
+const MODULE = join(import.meta.dir, "..", "src", "core", "events", "event-append.ts");
 const EACH = 200;
 
 // Each writer appends EACH lines naming itself, the way a runner and a retract share one log.

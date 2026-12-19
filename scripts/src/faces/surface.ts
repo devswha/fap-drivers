@@ -82,7 +82,7 @@ export const harnessSurface = ({ thread, calls }: HarnessOps) => {
   const { groups, rest } = grouped(calls);
   const ops: Ops = { thread, ...groups, ...rest };
   return defineSurface({
-    name: "omo-harness",
+    name: "fap-drivers",
     // The link version the ops are answered at (`hello` reports it).
     version: "1",
     description: "coding harnesses run as threads, on this machine and on others",

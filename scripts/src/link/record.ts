@@ -1,12 +1,12 @@
 import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { ACCESS, type Access } from "../core/access.ts";
-import type { Settings } from "../core/env.ts";
-import { PRESETS, type Preset } from "../driver/capabilities.ts";
-import { asText, asTexts, isRecord, readJson, writeJson, type Json } from "../core/files.ts";
-import { withOperation } from "../core/operation.ts";
-import { Refusal } from "../core/result.ts";
-import { checkReachName } from "../core/target.ts";
+import { ACCESS, type Access } from "../core/env-secrets/access.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { PRESETS, type Preset } from "../driver-kit/capabilities.ts";
+import { asText, asTexts, isRecord, readJson, writeJson, type Json } from "../core/disk/files.ts";
+import { withOperation } from "../core/receipts/operation.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { checkReachName } from "../core/thread-store/target.ts";
 import { takeLock } from "../device/pointer-lock.ts";
 import type { Hello } from "./link.ts";
 
@@ -36,7 +36,7 @@ export type LinkRecord = {
   readonly host_id?: string;
   /** The ops that host answers; a host without the handshake reports none. */
   readonly ops?: readonly string[];
-  /** The host's ceilings as its last hello reported them (core/access.ts). */
+  /** The host's ceilings as its last hello reported them (core/env-secrets/access.ts). */
   readonly access?: Access;
   readonly preset_ceiling?: Preset;
   readonly skill_head?: string;

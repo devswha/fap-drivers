@@ -1,0 +1,23 @@
+{
+  "fap": 1,
+  "id": "opencode",
+  "label": "OpenCode over ACP (opencode acp)",
+  "wire": "acp",
+  "command": ["opencode", "acp"],
+  "usage": "tokens",
+  "acp": {
+    "versions": [1],
+    "presets": {
+      "full-access": {
+        "config": {
+          "mode": "build"
+        }
+      },
+      "read-only": {
+        "config": {
+          "mode": "plan"
+        }
+      }
+    }
+  }
+}

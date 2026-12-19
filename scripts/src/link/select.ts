@@ -1,16 +1,17 @@
-import type { Settings } from "../core/env.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { transportOf } from "../device/reach.ts";
 import { lineTo, type Line } from "./line.ts";
 import type { Clock, PipeProvider } from "./pipe.ts";
 import { canRunCommand, pipeProvider } from "./providers.ts";
 import { chooseRoute, fresh, keptOldSkill, recordOf, STALE_AFTER_MS } from "./record.ts";
 import { envNotPrivate } from "./stdio.ts";
+import { hostSetting } from "../core/primitives/host-names.ts";
 
 // Which route a call to another machine takes. It is decided before the first call of a caller to
 // a device, and every later call of that caller rides it for as long as a link record is trusted
-// (record.ts STALE_AFTER_MS); the call after that decides again. OMO_HARNESS_LINK=exec keeps
-// today's per-call route and OMO_HARNESS_LINK=pipe requires a pipe; otherwise the pipes the caller
+// (record.ts STALE_AFTER_MS); the call after that decides again. FAP_DRIVERS_LINK=exec keeps
+// today's per-call route and FAP_DRIVERS_LINK=pipe requires a pipe; otherwise the pipes the caller
 // passed to connect({ pipes }) are asked first, in their order, then a pipe where one can be held
 // (providers.ts), else the per-call route. A pipe is chosen by opening it and asking hello; a
 // passed pipe that answers nothing for the device passes the choice to the next. The one answer
@@ -59,9 +60,9 @@ const heldBy = (settings: Settings): Map<string, Held> => {
 const noPipe = (device: string): Refusal =>
   new Refusal(
     "unsupported",
-    `OMO_HARNESS_LINK=pipe asks for a pipe to ${device}, and none can be held: herdr-core returns a command's output only once it has exited.`,
+    `FAP_DRIVERS_LINK=pipe asks for a pipe to ${device}, and none can be held: herdr-core returns a command's output only once it has exited.`,
     {
-      next_action: `Pass connect({ pipes }) a provider that serves "${device}", configure a command for it in ~/.config/omo-harness/links.json, reach it over ssh (OMO_HARNESS_TRANSPORT=ssh), or unset OMO_HARNESS_LINK.`,
+      next_action: `Pass connect({ pipes }) a provider that serves "${device}", configure a command for it in ~/.config/fap-drivers/links.json, reach it over ssh (FAP_DRIVERS_TRANSPORT=ssh), or unset FAP_DRIVERS_LINK.`,
       details: { device, reason: "no_pipe", link: { phase: "not_reached", route: "pipe" } },
     },
   );
@@ -92,7 +93,7 @@ const pipeOver = async (
   provider: PipeProvider,
   clock: Clock,
 ): Promise<Choice> => {
-  const required = settings.env["OMO_HARNESS_LINK"] === "pipe";
+  const required = hostSetting(settings.env, "FAP_DRIVERS_LINK") === "pipe";
   if (settings.env_given && !provider.private) throw envNotPrivate(device, provider.name);
   const via = provider.name;
   if (!required && keptOldSkill(await recordOf(settings.stateDir, device), via, clock.now))
@@ -125,7 +126,7 @@ const perCall = async (settings: Settings, device: string, clock: Clock): Promis
 };
 
 const decide = async (settings: Settings, device: string, clock: Clock): Promise<Choice> => {
-  const forced = settings.env["OMO_HARNESS_LINK"];
+  const forced = hostSetting(settings.env, "FAP_DRIVERS_LINK");
   if (forced === "exec") return perCall(settings, device, clock);
   for (const passed of settings.pipes ?? []) {
     try {

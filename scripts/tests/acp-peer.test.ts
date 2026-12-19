@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
-import { openRequests } from "../src/core/requests.ts";
-import type { VocabularyBody } from "../src/core/vocabulary.ts";
-import type { Preset } from "../src/driver/capabilities.ts";
-import type { HarnessEvent, RequestsSetting, ThreadContext } from "../src/driver/contract.ts";
-import type { Frame, Peer } from "../src/driver/specs.ts";
-import type { AcpBlock } from "../src/driver/fap-spec.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { openRequests } from "../src/core/requests/requests.ts";
+import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
+import type { Preset } from "../src/driver-kit/capabilities.ts";
+import type { HarnessEvent, RequestsSetting, ThreadContext } from "../src/driver-kit/contract.ts";
+import type { Frame, Peer } from "../src/driver-kit/specs.ts";
+import type { AcpBlock } from "../src/driver-kit/fap-spec.ts";
 import type { AcpVersion } from "../src/wire/acp/capabilities.ts";
 import { acpPeer, servedClient } from "../src/wire/acp/peer.ts";
 import { controlQueue } from "./support/control-queue.ts";
@@ -16,7 +16,7 @@ import { manualClock } from "./support/scripted-rpc.ts";
 
 // The host's peer on the ACP wire (plan 5.4, 5.6; clauses A07, A08, A09, A10 at unit level): what
 // it declares per preset, and how it answers each request of the agent's. A permission and an
-// elicitation are requests (core/requests.ts) that a caller or the preset answers; a method the
+// elicitation are requests (core/requests/requests.ts) that a caller or the preset answers; a method the
 // host did not declare is never served.
 
 let work: string;
@@ -322,7 +322,7 @@ test("a method the host does not serve, an extension included, is -32601 with a 
 });
 
 test("a v2 permission names its subject: a command is decided as a command, a tool call by its kind", async () => {
-  const { peer } = start("accept-edits");
+  const { peer } = start("accept-edits", undefined, {}, "v2");
   const command = call("1", "session/request_permission", {
     title: "Run make",
     subject: { type: "command", command: "make", cwd: work },

@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { StepRecord, TurnIo } from "../src/driver/contract.ts";
-import type { Baseline } from "../src/driver/relay-record.ts";
+import type { StepRecord, TurnIo } from "../src/driver-kit/contract.ts";
+import type { Baseline } from "../src/driver-kit/relay-record.ts";
 import {
   releasedSince,
   settleCut,
   SHIPPED_GATES,
   type Gates,
-} from "../src/driver/relay-recover.ts";
-import { typedOf, type Relay } from "../src/driver/relay-sdk.ts";
-import { answerOf, baselineOf, readReach, type Turn } from "../src/driver/relay-steps.ts";
-import { asText, isRecord, type Json } from "../src/core/files.ts";
+} from "../src/driver-kit/relay-recover.ts";
+import { typedOf, type Relay } from "../src/driver-kit/relay-sdk.ts";
+import { answerOf, baselineOf, readReach, type Turn } from "../src/driver-kit/relay-steps.ts";
+import { asText, isRecord, type Json } from "../src/core/disk/files.ts";
 import { testEnv } from "./support/client.ts";
 import { createThreadSdk, SDK_VERSION } from "./support/fake-omo-sdk.ts";
 import { delivered, DEVICE } from "./support/omo-rig.ts";
@@ -22,7 +22,7 @@ import { makeRig, type Rig } from "./support/rig.ts";
 const OPEN = "5.1.0";
 const FLOOR_ONLY: Gates = { floor: OPEN, resend: undefined };
 const BOTH: Gates = { floor: OPEN, resend: OPEN };
-const KEY = "omo-harness/test/t0002/send";
+const KEY = "fap-drivers/test/t0002/send";
 
 let rig: Rig;
 
@@ -105,7 +105,7 @@ const turnAfter = async (earlier: string, text: string, floor: boolean): Promise
     sent: [text],
     io,
     relay: relayOver(sdk),
-    key: "omo-harness/test/t0002",
+    key: "fap-drivers/test/t0002",
     baseline,
     reach: "window",
   };

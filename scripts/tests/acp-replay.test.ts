@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { parseSpec } from "../src/driver/fap-spec.ts";
+import { parseSpec } from "../src/driver-kit/fap-spec.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// Two CLIs with a native ACP mode, recorded for PR #39, played back through the generic wire: each
+// Two CLIs with a native ACP mode, recorded for PR sisyphuslabs/omo-harness-skill#39, played back through the generic wire: each
 // turn ends as the agent ended it, with its answer, its tool call, its context usage and the
 // token usage its prompt reply carries, though the stable schema leaves that field out.
 
@@ -37,7 +37,7 @@ for (const recording of ["gemini-acp-turn", "opencode-acp-turn"] as const)
     // A probe never sees values handed to a client, so the recording is this process's setting.
     rig.set("REPLAY_ACP", join(WIRE, `${recording}.ndjson`));
     const client = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+      env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
       home: rig.base,
     });
     try {
@@ -89,7 +89,7 @@ for (const [version, cost] of [
     writeFileSync(join(drivers, "recorded-claude.json"), JSON.stringify(spec));
     rig.set("REPLAY_ACP", join(WIRE, `acp-claude-v${version}.ndjson`));
     const client = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+      env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
       home: rig.base,
     });
     try {
@@ -128,3 +128,37 @@ for (const [version, cost] of [
       await quietAll(client);
     }
   });
+
+// codex-acp 2.13.0 recorded through this host (#15): its session/new lists the modes the example
+// spec maps, and a plain turn ends with its answer and its usage.
+test("the codex-acp-turn recording plays through the generic ACP wire", async () => {
+  const drivers = join(rig.base, "drivers");
+  mkdirSync(drivers, { recursive: true });
+  chmodSync(REPLAY, 0o755);
+  const spec = {
+    fap: 1,
+    id: "recorded",
+    label: "A recorded ACP agent",
+    wire: "acp",
+    command: [REPLAY],
+  };
+  writeFileSync(join(drivers, "recorded.json"), JSON.stringify(spec));
+  rig.set("REPLAY_ACP", join(WIRE, "codex-acp-turn.ndjson"));
+  const client = connect({
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
+    home: rig.base,
+  });
+  try {
+    const made = ok(await client.thread_create({ harness: "recorded", prompt: "go" }));
+    const read = ok(await client.thread_read({ thread: made.thread.thread, wait_ms: WAIT_MS }));
+    expect({ status: read.turn?.status, response: read.turn?.response?.trim() }).toEqual({
+      status: "success",
+      response: "pong",
+    });
+    const session = readFileSync(join(WIRE, "codex-acp-turn.ndjson"), "utf8");
+    for (const mode of ["read-only", "workspace-write", "agent", "agent-full-access"])
+      expect(session).toContain(`"id":"${mode}"`);
+  } finally {
+    await quietAll(client);
+  }
+});

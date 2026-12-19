@@ -7,10 +7,10 @@ device="${1:?usage: remote-verify.sh <device> <git ref>}"
 ref="${2:?usage: remote-verify.sh <device> <git ref>}"
 script='set -u
 PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
-dir="$HOME/omo-runs/omo-harness-skill/src"
+dir="$HOME/omo-runs/fap-drivers/src"
 fetch() { git -c credential.helper= -c credential.helper="!gh auth git-credential" "$@"; }
-mkdir -p "$HOME/omo-runs/omo-harness-skill"
-if [ ! -d "$dir/.git" ]; then fetch clone -q https://github.com/sisyphuslabs/omo-harness-skill "$dir" || { echo "VERIFY_RC=90"; exit 0; }; fi
+mkdir -p "$HOME/omo-runs/fap-drivers"
+if [ ! -d "$dir/.git" ]; then fetch clone -q https://github.com/sisyphuslabs/fap-drivers "$dir" || { echo "VERIFY_RC=90"; exit 0; }; fi
 fetch -C "$dir" fetch -q origin "+refs/heads/*:refs/remotes/origin/*" || { echo "VERIFY_RC=91"; exit 0; }
 git -C "$dir" checkout -q --detach "$1" || { echo "VERIFY_RC=92"; exit 0; }
 echo "HEAD=$(git -C "$dir" rev-parse HEAD)"

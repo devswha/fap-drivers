@@ -1,4 +1,4 @@
-import { isRecord, type Json } from "../../core/files.ts";
+import { isRecord, type Json } from "../../core/disk/files.ts";
 
 /** An ACP protocol version the wire can speak. */
 export type AcpVersion = "v1" | "v2";

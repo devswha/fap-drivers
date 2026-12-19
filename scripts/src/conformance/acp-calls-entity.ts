@@ -1,4 +1,4 @@
-import { waitForFile } from "../core/files.ts";
+import { waitForFile } from "../core/disk/files.ts";
 import { acpBench, calls, onV2, paramsOf, resumable } from "./acp-kit.ts";
 import { WAIT_MS } from "./bench.ts";
 import { expectOk, judge, probe, required, startThread, type Check } from "./clause.ts";

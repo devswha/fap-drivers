@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
-import { Refusal } from "../src/core/result.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { inputs } from "../src/ops/fields.ts";
 import { parseInput } from "../src/ops/parse.ts";
 import { problems } from "../vendor/surface/index.ts";

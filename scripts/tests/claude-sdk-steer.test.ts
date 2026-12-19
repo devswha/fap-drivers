@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { heldFile, KIT_ENV } from "../src/conformance/protocol.ts";
-import type { TurnOutcome } from "../src/driver/contract.ts";
+import type { TurnOutcome } from "../src/driver-kit/contract.ts";
 import { LATE_STEER } from "../src/drivers/claude-sdk/steers.ts";
 import { sdkSurface } from "../src/drivers/claude-sdk/surface.ts";
 import { makeRig, type Rig } from "./support/fake-claude-sdk/rig.ts";

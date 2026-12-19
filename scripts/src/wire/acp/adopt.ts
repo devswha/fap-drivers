@@ -1,5 +1,5 @@
-import type { HarnessEvent } from "../../driver/contract.ts";
-import type { Frame } from "../../driver/specs.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { foldUpdate, newFold, updateOf } from "./updates.ts";
 import { foldUpdateV2 } from "./updates-v2.ts";

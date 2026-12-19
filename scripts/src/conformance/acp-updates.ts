@@ -1,4 +1,4 @@
-import { isRecord } from "../core/files.ts";
+import { isRecord } from "../core/disk/files.ts";
 import { acpBench, resumable, versionOf } from "./acp-kit.ts";
 import { definitions, instanceOf, loadSchema, variants } from "./acp-schema.ts";
 import { judge, probe, required, startThread, type Check } from "./clause.ts";

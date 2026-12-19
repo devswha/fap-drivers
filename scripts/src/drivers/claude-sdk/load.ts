@@ -1,18 +1,20 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { isAbsolute, join, resolve } from "node:path";
-import type { Env, Host } from "../../driver/contract.ts";
-import { asText, isRecord } from "../../core/files.ts";
+import type { Env, Host } from "../../driver-kit/contract.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import { hostSetting } from "../../core/primitives/host-names.ts";
+import { configPath } from "../../core/env-secrets/folders.ts";
 
 // The Claude Agent SDK is not a dependency of the skill: it is loaded at run time from the
-// folder $OMO_HARNESS_CLAUDE_SDK names, else from ~/.config/omo-harness/node_modules. The types
+// folder $FAP_DRIVERS_CLAUDE_SDK names, else from ~/.config/fap-drivers/node_modules. The types
 // below are the part of its API the sdk surface uses; tests/claude-sdk-types.test.ts checks
 // them against the real package.
 
 export const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 export const SDK_PIN = "0.3.332";
-export const SDK_ENV = "OMO_HARNESS_CLAUDE_SDK";
-export const SDK_INSTALL = `bun add --cwd ~/.config/omo-harness ${SDK_PACKAGE}@${SDK_PIN}`;
+export const SDK_ENV = "FAP_DRIVERS_CLAUDE_SDK";
+export const SDK_INSTALL = `bun add --cwd ~/.config/fap-drivers ${SDK_PACKAGE}@${SDK_PIN}`;
 /**
  * The versions this surface accepts: the pin it was recorded and tested against, and later patch
  * and minor releases of the same 0.x line, whose query, forkSession and startup keep their shape.
@@ -144,20 +146,20 @@ export const cancelOf = (query: SdkQuery): ((uuid: string) => Promise<unknown>) 
 };
 
 export const sdkFolder = (env: Env, home: string): string => {
-  const named = env[SDK_ENV];
+  const named = hostSetting(env, SDK_ENV);
   if (named !== undefined && named !== "") return isAbsolute(named) ? named : resolve(named);
-  return join(home, ".config", "omo-harness", "node_modules", SDK_PACKAGE);
+  return configPath(home, "node_modules", SDK_PACKAGE);
 };
 
 export const sdkFolderOf = (host: Host): string => sdkFolder(host.env, host.home);
 
 /** The version the package in `dir` declares; undefined when its manifest names none. */
-export const sdkVersion = (dir: string): string | undefined => {
+const sdkVersion = (dir: string): string | undefined => {
   const parsed: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   return isRecord(parsed) ? asText(parsed["version"]) : undefined;
 };
 
-export const sdkEntry = (dir: string): string | undefined => {
+const sdkEntry = (dir: string): string | undefined => {
   const manifest = join(dir, "package.json");
   if (!existsSync(manifest)) return undefined;
   const parsed: unknown = JSON.parse(readFileSync(manifest, "utf8"));

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { basename, join } from "node:path";
 import { chmodSync, writeFileSync } from "node:fs";
-import { watchPaths } from "../src/core/tail.ts";
+import { watchPaths } from "../src/core/disk/tail.ts";
 import { connect } from "../sdk.ts";
-import { claimLock, readLock, recordSpawn, takeGeneration } from "../src/core/lock.ts";
+import { claimLock, readLock, recordSpawn, takeGeneration } from "../src/core/process/lock.ts";
 import { gateCall, reached, startCall } from "./support/call-gate.ts";
 import { snapshot, beforeRelease } from "./support/snapshot.ts";
 import { exitedPid } from "./support/exit-witness.ts";
@@ -71,7 +71,7 @@ test("an orphan with unverifiable identity cannot append output after idle", asy
     const ps = join(rig.base, "stand-ins", "ps");
     writeFileSync(
       ps,
-      '#!/bin/sh\nif [ "$1" = "-o" ] && [ "$2" = "stat=,lstart=" ]; then exit 1; fi\nexec /bin/ps "$@"\n',
+      '#!/bin/sh\nif [ "$1" = "-o" ] && [ "$2" = "stat=,lstart=" ] && [ "$4" != "$PPID" ]; then exit 1; fi\nexec /bin/ps "$@"\n',
     );
     chmodSync(ps, 0o755);
     const runner = startCall(rig, "runner", { thread: dir, generation: 1 }, env);

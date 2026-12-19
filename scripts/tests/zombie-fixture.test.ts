@@ -6,7 +6,7 @@ import { until } from "../src/conformance/waits.ts";
 import { safeSignal } from "./support/safe-signal.ts";
 import { isZombie, makeZombie } from "./support/zombie.ts";
 
-// The fixture behind every unreaped-zombie test (#197): the pid it hands back is a zombie when it
+// The fixture behind every unreaped-zombie test (sisyphuslabs/omo-harness-skill#197): the pid it hands back is a zombie when it
 // returns, stays one while other processes come and go, and is gone once disposed.
 
 let dir: string;
@@ -46,7 +46,7 @@ test("the pid makeZombie hands back is an unreaped zombie, and still one after o
   }
 }, 30_000);
 
-// The shell reaps a background child that exits before the shell has become `sleep` (#197): a shell
+// The shell reaps a background child that exits before the shell has become `sleep` (sisyphuslabs/omo-harness-skill#197): a shell
 // held a moment before its exec still hands back a zombie, because the child dies only after it.
 test("a zombie whose parent is slow to exec is still unreaped when handed back", async () => {
   const zombie = await makeZombie(dir, "i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done");

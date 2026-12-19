@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { FAKE_OMO, omoClient, standInOmo } from "./support/omo-stand-in.ts";

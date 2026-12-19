@@ -20,10 +20,19 @@ const contentOf = (lines: readonly string[]): string[] => {
 // The latest place the old content lines up is the real one (an earlier one would only match by
 // repetition), and everything past the old content is what the turn added. Undefined when it
 // lines up nowhere: the turn added more than the read holds.
+// Require at least three overlapping lines when only a suffix of `before` fits in `after`,
+// preventing a single repeated tail line from falsely anchoring a long answer mid-output.
+const MIN_PARTIAL_OVERLAP = 3;
+
 const newSince = (before: readonly string[], after: readonly string[]): string[] | undefined => {
   const content = contentOf(before);
   if (content.length === 0) return [...after];
-  for (let offset = after.length - content.length; offset > -content.length; offset -= 1) {
+  const minOverlap = Math.min(content.length, MIN_PARTIAL_OVERLAP);
+  for (
+    let offset = after.length - content.length;
+    offset >= minOverlap - content.length;
+    offset -= 1
+  ) {
     if (content.every((line, at) => at + offset < 0 || after[at + offset] === line)) {
       return after.slice(offset + content.length);
     }
@@ -84,7 +93,9 @@ export const readAnswer = async (
   let after = (await read(lines)).split("\n");
   let fresh = newSince(old, after);
   for (let wider = lines * 2; fresh === undefined && wider <= MAX_LINES; wider *= 2) {
-    after = (await read(wider)).split("\n");
+    const next = (await read(wider)).split("\n");
+    if (next.length <= after.length) break;
+    after = next;
     fresh = newSince(old, after);
   }
   return answerIn(fresh ?? after, message);

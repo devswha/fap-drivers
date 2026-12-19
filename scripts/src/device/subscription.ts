@@ -1,15 +1,16 @@
 import { PROTOCOL, outdatedSkill } from "./protocol.ts";
-import type { Settings } from "../core/env.ts";
-import { parseJsonLine } from "../core/files.ts";
-import type { FollowOptions } from "../core/follow.ts";
-import { shown, type ThreadEvent } from "../core/progress.ts";
-import { ERROR_CODES, Refusal } from "../core/result.ts";
-import { parseEntry } from "../core/transcript.ts";
-import { asNumber } from "../core/files.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { parseJsonLine } from "../core/disk/files.ts";
+import type { FollowOptions } from "../core/calls/follow.ts";
+import { shown, type ThreadEvent } from "../core/events/progress.ts";
+import { ERROR_CODES, Refusal } from "../core/primitives/result.ts";
+import { parseEntry } from "../core/events/transcript.ts";
+import { asNumber } from "../core/disk/files.ts";
 import { reachLost } from "../link/outcome.ts";
 import { quote, runOn, streamFrom, transportOf, type Output } from "./reach.ts";
 import { REMOTE_CLI, TOOL_PATH, unavailable } from "./remote.ts";
 import type { Route } from "./route.ts";
+import type { WatchPolls } from "./watch-polls.ts";
 
 // Where the device's events stand: every event after this `seq` is still to come.
 type Cursor = { readonly kind: "cursor"; readonly seq: number };
@@ -48,7 +49,7 @@ const flagsOf = (options: FollowOptions): string[] => [
 
 // The device's CLI says why it stopped on stderr as `<code>: <message>`; that refusal is the
 // one handed on, and anything else is the reach lost, saying how far it got (link/outcome.ts).
-const failure = (settings: Settings, device: string, output: Output): Refusal => {
+export const streamFailure = (settings: Settings, device: string, output: Output): Refusal => {
   if (/^usage:|^unsupported: .*\bprotocol\b/m.test(output.stderr)) return outdatedSkill(device);
   const match = /^([a-z_]+): (.*)$/m.exec(output.stderr);
   const code = ERROR_CODES.find((known) => known === match?.[1]);
@@ -94,7 +95,7 @@ async function* polled(
       ...(signal === undefined ? {} : { signal }),
     });
     if (stopped()) return;
-    if (output.exit_code !== 0) throw failure(settings, route.device, output);
+    if (output.exit_code !== 0) throw streamFailure(settings, route.device, output);
     const read = output.stdout.split("\n").flatMap((text) => deliveredOf(text) ?? []);
     const end = read.findLast(isCursor);
     if (end === undefined) throw unavailable(route.device, `${output.stdout}${output.stderr}`);
@@ -121,9 +122,11 @@ export async function* subscribed(
   route: Route,
   options: FollowOptions,
   signal?: AbortSignal,
+  watch?: WatchPolls,
 ): AsyncGenerator<Delivered> {
   if (transportOf(settings) === "hc") {
-    yield* polled(settings, route, options, signal);
+    if (watch !== undefined && signal !== undefined) yield* watch.subscribe(route, options, signal);
+    else yield* polled(settings, route, options, signal);
     return;
   }
   const stopped = (): boolean => signal?.aborted === true;
@@ -144,7 +147,7 @@ export async function* subscribed(
     }
     const output = await stream.exited;
     if (output.exit_code !== 0 && !stopped()) {
-      throw failure(settings, route.device, output);
+      throw streamFailure(settings, route.device, output);
     }
   } finally {
     signal?.removeEventListener("abort", stop);

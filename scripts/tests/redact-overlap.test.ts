@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { HIDDEN, lineRedactor, maskJson, maskText } from "../src/core/redact.ts";
+import { HIDDEN, lineRedactor, maskJson, maskText } from "../src/core/redaction/redact.ts";
 
 // Two handed values that overlap in what a child writes are hidden as one run: masking the longer
 // one first must not leave the rest of the shorter one behind, whole or cut into chunks.

@@ -1,4 +1,4 @@
-import { isRecord, parseJsonLine, type Json } from "../core/files.ts";
+import { isRecord, parseJsonLine, type Json } from "../core/disk/files.ts";
 import type { AcpVersion } from "../wire/acp/capabilities.ts";
 import type { Bench } from "./bench.ts";
 import { expectOk, type Check, type Judged, type Kit } from "./clause.ts";

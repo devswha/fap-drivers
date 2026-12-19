@@ -46,9 +46,23 @@
       }
     },
     {
+      "files": ["src/core/**"],
+      "rules": {
+        "programming/core-owner-boundaries": "error"
+      }
+    },
+    {
       "files": ["sdk.ts", "src/**/*"],
       "rules": {
         "programming/no-em-dash-copy": "error"
+      }
+    },
+    {
+      "files": ["src/**/*"],
+      "rules": {
+        "programming/one-events-reader": "error",
+        "programming/one-http-client": "error",
+        "programming/env-at-the-edge": "error"
       }
     },
     {

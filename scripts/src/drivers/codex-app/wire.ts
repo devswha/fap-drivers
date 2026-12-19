@@ -1,14 +1,15 @@
-import type { Level, Preset } from "../../driver/capabilities.ts";
-import { approvalNotice, decide, type ApprovalKind } from "../../driver/approvals.ts";
-import type { SessionRef, ThreadContext, TurnInput } from "../../driver/contract.ts";
-import type { Answered, Ask, Frame } from "../../driver/specs.ts";
-import { asText, isRecord } from "../../core/files.ts";
-import { assertNever } from "../../core/result.ts";
+import type { Level, Preset } from "../../driver-kit/capabilities.ts";
+import { approvalNotice, decide, type ApprovalKind } from "../../driver-kit/approvals.ts";
+import type { SessionRef, ThreadContext, TurnInput } from "../../driver-kit/contract.ts";
+import { StartRefused, type Answered, type Ask, type Frame } from "../../driver-kit/specs.ts";
+import { codexInput } from "./input.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import { assertNever } from "../../core/primitives/result.ts";
 
 // The requests a runner sends the app server and the answers it gives the server's own requests.
 // Only fields both the recorded 0.172 schema and older 0.14x servers accept are sent.
 
-const CLIENT = { name: "omo-harness", title: "omo-harness", version: "1" } as const;
+const CLIENT = { name: "fap-drivers", title: "fap-drivers", version: "1" } as const;
 
 export const initialize = (id: string): Frame => ({
   id,
@@ -72,8 +73,10 @@ const writableRoots = (thread: ThreadContext): Frame =>
 export const openThread = (
   thread: ThreadContext,
   ref: SessionRef | undefined,
+  provider?: string,
 ): { readonly method: string; readonly params: Frame } => {
   const common = {
+    ...(provider === undefined ? {} : { modelProvider: provider }),
     cwd: thread.cwd,
     ...(thread.model === "" ? {} : { model: thread.model }),
     ...policy(thread.preset),
@@ -86,7 +89,12 @@ export const openThread = (
   return { method: "thread/start", params: { ...common, ...context } };
 };
 
-export const forkThread = (thread: ThreadContext, source: SessionRef): Frame => ({
+export const forkThread = (
+  thread: ThreadContext,
+  source: SessionRef,
+  provider?: string,
+): Frame => ({
+  ...(provider === undefined ? {} : { modelProvider: provider }),
   threadId: source.id,
   cwd: thread.cwd,
   ...policy(thread.preset),
@@ -94,29 +102,37 @@ export const forkThread = (thread: ThreadContext, source: SessionRef): Frame => 
 
 export const effortOf = (level: Level): string => (level === "off" ? "none" : level);
 
-const textInput = (text: string): Frame[] => [{ type: "text", text, text_elements: [] }];
-
+/** `turn/start` with the turn's blocks; a turn whose blocks codex cannot take is refused unsent. */
 export const turnStart = (
   id: string,
   thread_id: string,
   turn: TurnInput,
   schema: unknown,
+): Frame => {
+  const sent = codexInput(turn);
+  if ("problem" in sent) throw new StartRefused("content_unsupported", sent.problem);
+  return {
+    id,
+    method: "turn/start",
+    params: {
+      threadId: thread_id,
+      input: sent.input,
+      ...(turn.model === "" ? {} : { model: turn.model }),
+      ...(turn.reasoning === undefined ? {} : { effort: effortOf(turn.reasoning) }),
+      ...(schema === undefined ? {} : { outputSchema: schema }),
+    },
+  };
+};
+
+export const turnSteer = (
+  id: string,
+  thread_id: string,
+  turn_id: string,
+  input: readonly Frame[],
 ): Frame => ({
   id,
-  method: "turn/start",
-  params: {
-    threadId: thread_id,
-    input: textInput(turn.message),
-    ...(turn.model === "" ? {} : { model: turn.model }),
-    ...(turn.reasoning === undefined ? {} : { effort: effortOf(turn.reasoning) }),
-    ...(schema === undefined ? {} : { outputSchema: schema }),
-  },
-});
-
-export const turnSteer = (id: string, thread_id: string, turn_id: string, text: string): Frame => ({
-  id,
   method: "turn/steer",
-  params: { threadId: thread_id, expectedTurnId: turn_id, input: textInput(text) },
+  params: { threadId: thread_id, expectedTurnId: turn_id, input },
 });
 
 export const turnInterrupt = (id: string, thread_id: string, turn_id: string): Frame => ({
@@ -170,7 +186,7 @@ export const answerFor =
     const kind = Object.hasOwn(KINDS, method) ? KINDS[method] : undefined;
     if (kind === undefined) {
       return {
-        reply: { id, error: { code: -32601, message: `omo-harness answers no ${method} request` } },
+        reply: { id, error: { code: -32601, message: `fap-drivers answers no ${method} request` } },
         notice: approvalNotice(preset, "other", "decline", true),
       };
     }

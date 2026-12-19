@@ -55,3 +55,17 @@ export const poll = (thread: string, args: readonly string[], byId: boolean) =>
     for (const event of read.events) print(event);
     print({ kind: "cursor", seq: read.seq });
   });
+
+export const pollMany = (args: readonly string[]) =>
+  reported(async () => {
+    host.protocol(option(args, "--protocol"));
+    const wait = option(args, "--wait-ms");
+    const wakeSince = args.includes("--wake-since")
+      ? (option(args, "--wake-since") ?? "")
+      : undefined;
+    const input: unknown = await Bun.stdin.json().catch((error: unknown) => {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new Refusal("invalid_arguments", "poll-many needs JSON on stdin.");
+    });
+    print(await host.poll_many(connect().settings, input, Number(wait), wakeSince));
+  });

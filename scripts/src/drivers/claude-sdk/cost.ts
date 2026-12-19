@@ -1,5 +1,5 @@
-import type { Frame } from "../../driver/specs.ts";
-import { asNumber, isRecord } from "../../core/files.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
+import { asNumber, isRecord } from "../../core/disk/files.ts";
 
 /** The process total of the last result read, or undefined when it is not known. */
 export type CostMeter = { total: number | undefined };

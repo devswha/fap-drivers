@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
-import { readResult } from "../src/core/turns.ts";
-import { defaultPreset } from "../src/driver/capabilities.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { readResult } from "../src/core/thread-store/turns.ts";
+import { defaultPreset } from "../src/driver-kit/capabilities.ts";
 import { setCeilings } from "./support/ceilings.ts";
 import { clientFor, ok, quietAll, refusal, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// A host's access and preset ceilings (core/access.ts), as its owner writes them in
-// ~/.config/omo-harness/access.json, judged through the faces a caller uses.
+// A host's access and preset ceilings (core/env-secrets/access.ts), as its owner writes them in
+// ~/.config/fap-drivers/access.json, judged through the faces a caller uses.
 
 let rig: Rig;
 let client: Harness;
@@ -176,7 +176,7 @@ test("turns queued before the ceiling drops under their thread are refused at de
 
 test("the command line face refuses an op above the ceiling the way the SDK does", async () => {
   setCeilings(rig.base, JSON.stringify({ access: "read" }));
-  const child = Bun.spawn([process.execPath, "cli.ts", "call", "thread_create"], {
+  const child = Bun.spawn([process.execPath, "cli.ts", "call", "thread_create", "-"], {
     cwd: join(import.meta.dir, ".."),
     env: testEnv(rig),
     stdin: new Blob([JSON.stringify({ harness: "echo" })]),

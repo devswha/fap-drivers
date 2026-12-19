@@ -1,4 +1,5 @@
-import { Refusal } from "../core/result.ts";
+import { isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { deliveryUnknown } from "../device/omo-outcome.ts";
 import type { Output, Transport } from "../device/reach.ts";
 import type { Exit } from "./pipe.ts";
@@ -24,6 +25,7 @@ export type LinkRoute = "local" | "exec" | "pipe";
 type Reason =
   | "hello_failed"
   | "old_skill"
+  | "exec_cap"
   | "aborted"
   | "link_closed"
   | "cursor_unknown"
@@ -34,6 +36,7 @@ const MESSAGES: Readonly<Record<Reason | Phase, (device: string) => string>> = {
   unanswered: (device) => `${device} did not answer the call.`,
   hello_failed: (device) => `${device} did not answer the link's hello.`,
   old_skill: (device) => `The skill on ${device} predates the pipe route.`,
+  exec_cap: (device) => `${device} reached hc's concurrent exec limit: the command did not start.`,
   aborted: (device) => `The call to ${device} was stopped.`,
   link_closed: (device) => `The link to ${device} is closed.`,
   cursor_unknown: (device) =>
@@ -53,7 +56,10 @@ export const linkFailure = (
   route: LinkRoute | null = "pipe",
 ): Refusal =>
   new Refusal("device_unavailable", MESSAGES[reason ?? phase](device), {
-    next_action: `Check the machine with devices(), and install the skill there: device("${device}").install().`,
+    next_action:
+      reason === "exec_cap"
+        ? "Wait for an hc exec on that machine to finish, then retry the call."
+        : `Check the machine with devices(), and install the skill there: device("${device}").install().`,
     details: {
       device,
       link: route === null ? { phase } : { phase, route },
@@ -78,6 +84,44 @@ export const unansweredWrite = (device: string): Refusal =>
   deliveryUnknown(linkFailure(device, "unanswered"));
 
 const HC_NO_HOST = /^\{"error":\{.*"kind":"machine_unknown"|^hc: no machine named /m;
+
+const CAP_MESSAGE = /^[1-9]\d* execs are running already$/;
+const CAP_HINT = "try again when one is done";
+
+/** Matches only the complete admission diagnostic from hc, never decoded command output. */
+export const isHcExecCap = (output: Output): boolean => {
+  const { exit_code, stdout, stderr, hcDiagnostic } = output;
+  if (
+    stdout !== "" ||
+    !((hcDiagnostic === "rpc" && exit_code === 1) || (hcDiagnostic === "cli" && exit_code === 5))
+  )
+    return false;
+  if (hcDiagnostic === "cli" && stderr.startsWith("error: ")) {
+    const lines = stderr
+      .slice("error: ".length)
+      .replace(/\r?\n$/, "")
+      .split(/\r?\n/);
+    const [message = "", hint] = lines;
+    return lines.length === 2 && CAP_MESSAGE.test(message) && hint === `hint: ${CAP_HINT}`;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stderr);
+  } catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+  if (!isRecord(parsed) || Object.keys(parsed).length !== 1) return false;
+  const body = parsed["error"];
+  return (
+    isRecord(body) &&
+    Object.keys(body).length === 3 &&
+    body["kind"] === "unavailable" &&
+    body["hint"] === CAP_HINT &&
+    typeof body["message"] === "string" &&
+    CAP_MESSAGE.test(body["message"])
+  );
+};
 
 // What proves a reach never started the command it carried: its own report, with nothing on
 // stdout, of a session it never opened. ssh exits 255 then, as a command it ran may too, so only
@@ -135,6 +179,8 @@ export const helloLost = (
 
 /** A reach of the per-call route that brought no answer back, saying how far it provably got. */
 export const reachLost = (transport: Transport, device: string, output: Output): Refusal => {
+  if (transport === "hc" && isHcExecCap(output))
+    return linkFailure(device, "not_reached", "exec_cap", output.stderr, "exec");
   const neverStarted =
     (transport !== "ssh" || output.exit_code === 255) &&
     output.stdout.trim() === "" &&

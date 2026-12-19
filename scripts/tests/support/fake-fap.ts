@@ -11,7 +11,7 @@ import {
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
 
-// An agent that knows only FAP (src/driver/fap-spec.ts), the way a third party would write one,
+// An agent that knows only FAP (src/driver-kit/fap-spec.ts), the way a third party would write one,
 // following the conformance protocol in src/conformance/protocol.ts.
 const env = process.env;
 const modes = modesOf(env);

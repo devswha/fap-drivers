@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { kit } from "../src/driver/kit.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { driver } from "../src/drivers/agy-acp.ts";
 import { acpEngine, ioWith, SESSION, THREAD, turn } from "./support/acp-engine.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";

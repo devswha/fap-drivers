@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { driver } from "../examples/driver-example.ts";
 import { connect, type Harness } from "../sdk.ts";
-import { kit } from "../src/driver/kit.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -21,7 +21,7 @@ let client: Harness;
 
 const clientOver = (drivers: string): Harness =>
   connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
     home: rig.base,
     bins: { example: FAKE },
   });
@@ -37,7 +37,7 @@ afterEach(async () => {
   rig.dispose();
 });
 
-test("the example in OMO_HARNESS_DRIVERS is listed as an external harness", async () => {
+test("the example in FAP_DRIVERS_PATH is listed as an external harness", async () => {
   const listed = ok(await client.harnesses());
 
   const row = listed.harnesses.find((each) => each.id === "example");

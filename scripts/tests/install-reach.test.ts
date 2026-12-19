@@ -67,11 +67,11 @@ exec '${process.execPath}' "$@"`,
 };
 
 // The caller's checkout, where install keeps it, cloned before the repository gained a commit,
-// and a local commit of its own on top: what ships is the repository's main, fetched now.
+// and a local commit of its own on top: what ships is the repository's master, fetched now.
 const callerCheckout = async (): Promise<string> => {
   const upstream = join(rig.base, "upstream");
-  const checkout = join(rig.base, ".omo-harness-skill-src");
-  await git(rig.base, "init", "-q", "-b", "main", upstream);
+  const checkout = join(rig.base, ".fap-drivers-skill-src");
+  await git(rig.base, "init", "-q", "-b", "master", upstream);
   await git(upstream, "commit", "-q", "--allow-empty", "-m", "first");
   await git(rig.base, "clone", "-q", upstream, checkout);
   await git(checkout, "commit", "-q", "--allow-empty", "-m", "local");
@@ -101,7 +101,7 @@ const refused = (answered: Awaited<ReturnType<ReturnType<Reach["client"]>["insta
 
 test("a machine whose git cannot reach the repository is installed from a bundle of the caller's freshly fetched checkout", async () => {
   const shipped = await callerCheckout();
-  rmSync(join(reach.far, ".agents", "skills", "omo-harness"));
+  rmSync(join(reach.far, ".agents", "skills", "fap-drivers"));
 
   const installed = ok(
     await reach.client({ PATH: farPath(), FAKE_HC_MACHINES: MACHINES }).device("box").install(),
@@ -109,16 +109,16 @@ test("a machine whose git cannot reach the repository is installed from a bundle
 
   expect(installed).toMatchObject({ device: "box", ok: true, head: shipped, shipped, bun: true });
   expect(installed).not.toHaveProperty("detail");
-  const far = join(reach.far, ".omo-harness-skill-src");
+  const far = join(reach.far, ".fap-drivers-skill-src");
   expect(await git(far, "rev-parse", "HEAD")).toBe(shipped);
   expect(await git(far, "remote", "get-url", "origin")).toBe(
-    "https://github.com/sisyphuslabs/omo-harness-skill",
+    "https://github.com/sisyphuslabs/fap-drivers",
   );
 });
 
 test("an install that stops early still says bun is on the far machine's PATH", async () => {
-  rmSync(join(reach.far, ".agents", "skills", "omo-harness"));
-  mkdirSync(join(reach.far, ".agents", "skills", "omo-harness"));
+  rmSync(join(reach.far, ".agents", "skills", "fap-drivers"));
+  mkdirSync(join(reach.far, ".agents", "skills", "fap-drivers"));
 
   const installed = ok(
     await reach.client({ PATH: farPath(), FAKE_HC_MACHINES: MACHINES }).device("box").install(),
@@ -162,8 +162,8 @@ test("over ssh, a machine whose session never opened is device_unavailable namin
 // A git bundle of `commit` under the one ref install fetches, base64 as a caller ships it.
 const bundleOf = async (repo: string, commit: string): Promise<string> => {
   const file = join(rig.base, "carried.bundle");
-  await git(repo, "update-ref", "refs/omo-harness/install", commit);
-  await git(repo, "bundle", "create", "-q", file, "refs/omo-harness/install");
+  await git(repo, "update-ref", "refs/fap-drivers/install", commit);
+  await git(repo, "bundle", "create", "-q", file, "refs/fap-drivers/install");
   return Buffer.from(await Bun.file(file).arrayBuffer()).toString("base64");
 };
 
@@ -175,19 +175,19 @@ test.each([
   async (_, pointing) => {
     // The far machine's install: its checkout at the repository's second commit, the skill linked.
     const upstream = join(rig.base, "upstream");
-    const farSource = join(reach.far, ".omo-harness-skill-src");
-    await git(rig.base, "init", "-q", "-b", "main", upstream);
+    const farSource = join(reach.far, ".fap-drivers-skill-src");
+    await git(rig.base, "init", "-q", "-b", "master", upstream);
     await git(upstream, "commit", "-q", "--allow-empty", "-m", "first");
     const older = await git(upstream, "rev-parse", "HEAD");
     await git(upstream, "commit", "-q", "--allow-empty", "-m", "second");
     await git(rig.base, "clone", "-q", upstream, farSource);
     const before = await git(farSource, "rev-parse", "HEAD");
-    const linked = readlinkSync(join(reach.far, ".agents", "skills", "omo-harness"));
+    const linked = readlinkSync(join(reach.far, ".agents", "skills", "fap-drivers"));
     // What ships: a bundle of a third commit, named as some other commit.
     await git(upstream, "commit", "-q", "--allow-empty", "-m", "third");
     const bundle = await bundleOf(upstream, await git(upstream, "rev-parse", "HEAD"));
     const other = join(rig.base, "other");
-    await git(rig.base, "init", "-q", "-b", "main", other);
+    await git(rig.base, "init", "-q", "-b", "master", other);
     await git(other, "commit", "-q", "--allow-empty", "-m", "unrelated");
     const shipped = pointing === "older" ? older : await git(other, "rev-parse", "HEAD");
     writeLinks(rig.base, { box: standInCommand(rig.base) });
@@ -198,7 +198,7 @@ test.each([
       await reach
         .client({ ...CHOOSING, PATH, FAKE_HC_MACHINES: MACHINES })
         .device("box")
-        .install({ ref: "origin/main", shipped, bundle }),
+        .install({ ref: "origin/master", shipped, bundle }),
     );
 
     expect({ ok: installed.ok, detail: installed.detail?.split(":")[0] }).toEqual({
@@ -207,7 +207,7 @@ test.each([
     });
     expect(installed.detail).toContain(`not the shipped ${shipped}`);
     expect(await git(farSource, "rev-parse", "HEAD")).toBe(before);
-    expect(readlinkSync(join(reach.far, ".agents", "skills", "omo-harness"))).toBe(linked);
+    expect(readlinkSync(join(reach.far, ".agents", "skills", "fap-drivers"))).toBe(linked);
     expect(routeStarts(reach)).toEqual(["link"]);
   },
 );
@@ -226,7 +226,7 @@ test("a machine only links.json reaches is installed over that pipe, from a bund
   );
 
   expect(installed).toMatchObject({ device: "box", ok: true, head: shipped, shipped, bun: true });
-  expect(await git(join(reach.far, ".omo-harness-skill-src"), "rev-parse", "HEAD")).toBe(shipped);
+  expect(await git(join(reach.far, ".fap-drivers-skill-src"), "rev-parse", "HEAD")).toBe(shipped);
   // Every step rode the one pipe links.json names; herdr-core, which does not know the name, ran
   // nothing.
   expect(routeStarts(reach)).toEqual(["link"]);

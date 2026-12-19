@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { VocabularyBody } from "../src/core/vocabulary.ts";
+import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
 import { openTerminals, type Terminals } from "../src/wire/acp/terminal.ts";
 
 // What the host answers the agent's terminal/* requests (plan 5.4 Terminals, clause A09): a
@@ -34,6 +34,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await terminals.close();
+  for (const reader of readers.splice(0)) reader.kill();
   rmSync(base, { recursive: true, force: true });
 });
 
@@ -58,14 +59,17 @@ const said = (text: string): Promise<void> =>
     };
   });
 
-// A killed process stays a zombie until its parent reaps it; a zombie runs nothing.
-const running = async (pid: number): Promise<boolean> => {
-  const ps = Bun.spawn(["ps", "-o", "stat=", "-p", String(pid)], { stdout: "pipe" });
-  const state = (await new Response(ps.stdout).text()).trim();
-  return state !== "" && !state.startsWith("Z");
+// A FIFO a command opens as fd 3 before it starts anything, so every process it forks holds it
+// too. The `cat` reading it ends only when the last holder has exited (a zombie holds nothing),
+// which is the event a test waits on instead of looking at ps until a deadline.
+const readers: Bun.Subprocess[] = [];
+const held = async (): Promise<{ hold: string; released: Promise<number> }> => {
+  const hold = join(base, `hold-${readers.length}`);
+  await Bun.spawn(["mkfifo", hold]).exited;
+  const reader = Bun.spawn(["cat", hold], { stdout: "ignore" });
+  readers.push(reader);
+  return { hold, released: reader.exited };
 };
-const stillRunning = async (pids: readonly number[]): Promise<number[]> =>
-  (await Promise.all(pids.map(async (pid) => ((await running(pid)) ? [pid] : [])))).flat();
 
 test("a command runs with its args in the thread's cwd, and its output and exit are answered", async () => {
   const id = await created({
@@ -116,36 +120,48 @@ test("output past the byte limit is cut from its start, at a character boundary"
 });
 
 test("kill ends the process and keeps the terminal readable; release forgets it", async () => {
+  const { hold, released } = await held();
   const started = said("started");
-  const id = await created({ command: "sh", args: ["-c", "sleep 30.941 & echo started; wait"] });
+  const id = await created({
+    command: "sh",
+    args: ["-c", `exec 3>${hold}; sleep 30.941 & echo started; wait`],
+  });
   await started;
-  expect((await withMarker("sleep 30.941")).length).toBe(1);
   expect(await terminals.kill({ sessionId: "s", terminalId: id })).toEqual({ result: {} });
   const ended = await waited(id);
   expect(ended).toMatchObject({ result: { exitCode: null, signal: expect.any(String) } });
-  expect(await gone("sleep 30.941")).toEqual([]);
+  expect(await released).toBe(0);
   expect(await output(id)).toMatchObject({ result: { output: "started\n" } });
   expect(await terminals.release({ sessionId: "s", terminalId: id })).toEqual({ result: {} });
   expect(await output(id)).toMatchObject({ error: { code: -32602 } });
 });
 
 test("closing the terminals leaves no process they started, children included", async () => {
+  const { hold, released } = await held();
   const ready = said("ready");
-  await created({ command: "sh", args: ["-c", "sleep 30.951 & sleep 30.951 & echo ready; wait"] });
+  await created({
+    command: "sh",
+    args: ["-c", `exec 3>${hold}; sleep 30.951 & sleep 30.951 & echo ready; wait`],
+  });
   await ready;
-  await created({ command: "sleep", args: ["30.952"] });
-  expect((await appears("sleep 30.95", 3)).length).toBe(3);
+  const up = said("up");
+  await created({ command: "sh", args: ["-c", `exec 3>${hold}; echo up; exec sleep 30.952`] });
+  await up;
   await terminals.close();
-  expect(await gone("sleep 30.95")).toEqual([]);
+  expect(await released).toBe(0);
 });
 
 test("a wait the agent cancels is answered -32800 and leaves the terminal running", async () => {
-  const id = await created({ command: "sleep", args: ["30.961"] });
+  // The command ends by itself once told to, so a kill would show as a signal instead of exit 7.
+  const go = join(base, "go");
+  await Bun.spawn(["mkfifo", go]).exited;
+  const id = await created({ command: "sh", args: ["-c", `read line < ${go}; exit 7`] });
   const cancel = new AbortController();
   const waiting = terminals.wait({ sessionId: "s", terminalId: id }, cancel.signal);
   cancel.abort();
   expect(await waiting).toMatchObject({ error: { code: -32800 } });
-  expect((await appears("sleep 30.961", 1)).length).toBe(1);
+  await Bun.spawn(["sh", "-c", `echo go > ${go}`]).exited;
+  expect(await waited(id)).toEqual({ result: { exitCode: 7, signal: null } });
 });
 
 test("an unknown terminal and a command that does not exist are refused", async () => {
@@ -167,37 +183,21 @@ const withMarker = async (marker: string): Promise<number[]> => {
   });
 };
 
-// A process that started has no event to wait on either: `count` of them are looked for until a
-// bound, since the command runs only once exec-harness.ts has handed it over.
-const appears = async (marker: string, count: number): Promise<number[]> => {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const found = await stillRunning(await withMarker(marker));
-    if (found.length >= count || Date.now() > deadline) return found;
-    await Bun.sleep(50);
-  }
-};
-
-// A process that died has no event to wait on; its absence is checked until a bound.
-const gone = async (marker: string): Promise<number[]> => {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const left = await stillRunning(await withMarker(marker));
-    if (left.length === 0 || Date.now() > deadline) return left;
-    await Bun.sleep(50);
-  }
-};
-
 test("a command that leaves a background child holding its output still ends, and kill ends the child", async () => {
-  const id = await created({ command: "sh", args: ["-c", "sleep 30.921 & echo started"] });
+  const { hold, released } = await held();
+  const id = await created({
+    command: "sh",
+    args: ["-c", `exec 3>${hold}; sleep 30.921 & echo started`],
+  });
   expect(await waited(id)).toEqual({ result: { exitCode: 0, signal: null } });
-  expect((await withMarker("sleep 30.921")).length).toBe(1);
+  expect(readers.at(-1)?.exitCode).toBeNull();
   expect(await terminals.kill({ sessionId: "s", terminalId: id })).toEqual({ result: {} });
-  expect(await gone("sleep 30.921")).toEqual([]);
+  expect(await released).toBe(0);
   expect(await terminals.release({ sessionId: "s", terminalId: id })).toEqual({ result: {} });
 });
 
 test("a terminal ends when the runner that started it dies", async () => {
+  const { hold, released } = await held();
   const runner = join(base, "runner.ts");
   writeFileSync(
     runner,
@@ -213,7 +213,7 @@ const terminals = openTerminals({
       console.log("READY");
   },
 });
-await terminals.create({ sessionId: "s", command: "sh", args: ["-c", "sleep 30.931 & echo ready; sleep 30.932"] });
+await terminals.create({ sessionId: "s", command: "sh", args: ["-c", ${JSON.stringify(`exec 3>${hold}; sleep 30.931 & echo ready; sleep 30.932`)}] });
 await new Promise(() => undefined);
 `,
   );
@@ -225,10 +225,10 @@ await new Promise(() => undefined);
     if (done) break;
     printed += new TextDecoder().decode(value);
   }
-  expect((await withMarker("sleep 30.93")).length).toBe(2);
   child.kill("SIGKILL");
   await child.exited;
-  expect(await gone("sleep 30.93")).toEqual([]);
+  expect(printed).toContain("READY");
+  expect(await released).toBe(0);
 });
 
 // The guard is a shell the host runs; nothing the agent puts in a terminal's env may reach it, or

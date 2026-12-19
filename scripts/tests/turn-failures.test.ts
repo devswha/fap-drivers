@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import type { EventLog } from "../src/core/events.ts";
-import { narrate } from "../src/core/narrate.ts";
+import type { EventLog } from "../src/core/events/events.ts";
+import { narrate } from "../src/core/events/narrate.ts";
 import { decodeAs } from "../src/device/decode.ts";
-import { TurnId } from "../src/core/ids.ts";
-import type { HarnessEvent } from "../src/driver/contract.ts";
-import { reduce as omoReduce } from "../src/driver/omo-rpc-frames.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
+import { reduce as omoReduce } from "../src/driver-kit/omo-rpc-frames.ts";
 import { reduce as claudeReduce } from "../src/drivers/claude.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";

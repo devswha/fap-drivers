@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { heldFile } from "../../src/conformance/protocol.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 
 // The recorded relay wire the omo fakes answer from, and the shapes of their answers.
 
@@ -37,7 +37,7 @@ export const waitFor = (folders: readonly string[], done: () => boolean): Promis
     check();
   });
 
-/** The release gates a read capability can wait on (src/driver/relay-recover.ts). */
+/** The release gates a read capability can wait on (src/driver-kit/relay-recover.ts). */
 export type ReadGate = "ITEM_FLOOR_SINCE" | "MESSAGES_SINCE";
 
 export type ReadCapability = {

@@ -1,6 +1,6 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { hasCode, isRecord, isSystemError } from "../../core/files.ts";
+import { hasCode, isRecord, isSystemError } from "../../core/disk/files.ts";
 
 // The folders a thread's agent may reach through the host: its cwd and its add_dirs, each by its
 // real path. A path the agent names is resolved through every symlink before it is compared, and

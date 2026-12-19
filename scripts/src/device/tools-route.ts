@@ -1,6 +1,6 @@
-import type { Settings } from "../core/env.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
 import { readWithTools } from "./tools-calls.ts";
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { deliveryUnknown, outcomeOf, type Op } from "./omo-outcome.ts";
 import type { ToolsRoute } from "./tools-calls.ts";
 

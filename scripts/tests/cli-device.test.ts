@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { op_list } from "../sdk.ts";
-import { isRecord, type Json } from "../src/core/files.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import { ok, quietAll } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -116,7 +116,7 @@ test("--help of every thread verb, install, harnesses and models lists --device"
 
 test("harnesses and models take --device and answer for that machine", async () => {
   const echo = JSON.stringify(join(import.meta.dir, "support", "echo-driver.ts"));
-  const drivers = join(reach.far, ".config", "omo-harness", "drivers");
+  const drivers = join(reach.far, ".config", "fap-drivers", "drivers");
   mkdirSync(drivers, { recursive: true });
   writeFileSync(
     join(drivers, "far-listed.ts"),

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { ok, refusal, testEnv, WAIT_MS } from "./support/client.ts";
+import { makeReach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // A11 and A17 on v1, the calls that need no thread: the agent's own sessions listed a page at a
@@ -27,14 +28,22 @@ const METHODS = [
 
 let rig: Rig;
 let client: Harness;
-const start = (fake: object) => {
+const start = (
+  fake: object,
+  env: Record<string, string> = {},
+  secrets: Record<string, string> = {},
+) => {
   const drivers = join(rig.base, "drivers");
   mkdirSync(drivers, { recursive: true });
   const spec = { fap: 1, id: "agent", label: "An ACP stand-in", wire: "acp", command: [FAKE_ACP] };
   writeFileSync(join(drivers, "agent.json"), JSON.stringify(spec));
   rig.set("FAKE_ACP", JSON.stringify(fake));
   rig.set("HARNESS_KIT_RECORD", join(rig.base, "facts.ndjson"));
-  client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+  client = connect({
+    env: { ...testEnv(rig), ...env, FAP_DRIVERS_PATH: drivers },
+    secrets,
+    home: rig.base,
+  });
 };
 beforeEach(() => {
   rig = makeRig();
@@ -83,6 +92,82 @@ test("an agent that advertises neither list nor delete is refused before anythin
     deleted: refusal(deleted).code,
     asked: [...(await sent("session/list")), ...(await sent("session/delete"))],
   }).toEqual({ listed: "unsupported", deleted: "unsupported", asked: [] });
+});
+
+test("connect supplies the login environment without changing the shared probe", async () => {
+  const value = crypto.randomUUID();
+  const fake = { auth_methods: METHODS, require_env: "ACP_TEST_LOGIN" };
+  start(fake, { ACP_TEST_LOGIN: value });
+  const login = ok(await client.account_login({ harness: "agent", method_id: "key" }));
+  expect(login).toMatchObject({ method_id: "key", signed_in: true });
+  expect(await sent("authenticate")).toEqual([{ methodId: "key" }]);
+
+  start(fake);
+  expect(refusal(await client.account_login({ harness: "agent" })).code).toBe(
+    "harness_unavailable",
+  );
+  const probes = join(rig.base, "state", "probes", "acp");
+  const cached = readdirSync(probes).map((file) => readFileSync(join(probes, file), "utf8"));
+  expect(cached).toHaveLength(1);
+  expect(cached.join("")).not.toContain(value);
+  expect(cached.map((text) => JSON.parse(text))).toMatchObject([
+    { answer: { _meta: { hasEnv: false } } },
+  ]);
+});
+
+test("a forwarded account login hands the value to the receiving agent", async () => {
+  start({ auth_methods: METHODS, require_env: "ACP_TEST_LOGIN" });
+  const reach = makeReach(rig, "ssh");
+  const caller = reach.client({
+    FAP_DRIVERS_PATH: join(rig.base, "drivers"),
+    ACP_TEST_LOGIN: crypto.randomUUID(),
+  });
+  const login = await caller.device("far-box").account_login({ harness: "agent" });
+  expect(ok(login)).toMatchObject({ method_id: "key", signed_in: true });
+});
+
+test("the agent gets the same environment for sessions, sign-out, status and models", async () => {
+  start(
+    {
+      require_env: "ACP_TEST_LOGIN",
+      caps: {
+        auth: { logout: {}, status: {} },
+        sessionCapabilities: { list: {}, delete: {}, options: {} },
+      },
+      auth_state: "authenticated",
+      sessions: SESSIONS,
+    },
+    { ACP_TEST_LOGIN: crypto.randomUUID() },
+  );
+  const agent = { harness: "agent" };
+  expect(ok(await client.sessions(agent))["sessions"]).toHaveLength(1);
+  expect(ok(await client.session_delete({ ...agent, session_id: "s1" }))["deleted"]).toBe(true);
+  expect(ok(await client.models(agent)).models.some(({ id }) => id === "m-a")).toBe(true);
+  const rows = ok(await client.harnesses({ account: true })).harnesses;
+  expect(rows.find(({ id }) => id === "agent")?.account?.signed_in).toBe(true);
+  expect(ok(await client.account_logout(agent))["signed_out"]).toBe(true);
+});
+
+test("authentication and status errors cannot echo a connect value", async () => {
+  const value = crypto.randomUUID();
+  start(
+    {
+      auth_methods: METHODS,
+      caps: { auth: { status: {} } },
+      require_env: "ACP_TEST_LOGIN",
+      refuse: { authenticate: -32603, "auth/status": -32603 },
+    },
+    {},
+    { ACP_TEST_LOGIN: value },
+  );
+  const result = await client.account_login({ harness: "agent" });
+  expect(refusal(result).code).toBe("harness_unavailable");
+  expect(JSON.stringify(result)).toContain("<handed value>");
+  expect(JSON.stringify(result)).not.toContain(value);
+  const rows = ok(await client.harnesses({ account: true })).harnesses;
+  const account = rows.find(({ id }) => id === "agent")?.account;
+  expect(account?.detail).toContain("<handed value>");
+  expect(account?.detail).not.toContain(value);
 });
 
 test("signing in by an agent method sends authenticate; a terminal method runs nothing", async () => {

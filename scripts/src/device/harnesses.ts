@@ -1,12 +1,12 @@
 import type { Machine } from "./machines.ts";
-import { loadRegistry } from "../core/drivers.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord, type Json } from "../core/files.ts";
-import { Refusal, type ErrorBody } from "../core/result.ts";
-import { isCapabilities, type Capabilities } from "../driver/capabilities.ts";
-import type { Account } from "../driver/contract.ts";
-import type { LoadedDriver, Rejected } from "../driver/registry.ts";
-import { surfacesOf } from "../driver/surfaces.ts";
+import { loadRegistry } from "../core/drivers/drivers.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal, type ErrorBody } from "../core/primitives/result.ts";
+import { isCapabilities, type Capabilities } from "../driver-kit/capabilities.ts";
+import type { Account } from "../driver-kit/contract.ts";
+import type { LoadedDriver, Rejected } from "../driver-kit/registry.ts";
+import { surfacesOf } from "../driver-kit/surfaces.ts";
 import {
   accountOf,
   reachedAccount,
@@ -20,7 +20,7 @@ import { LOCAL } from "./reach.ts";
 import type { Params } from "./client-types.ts";
 import { answered, linkTo } from "../link/link.ts";
 import { unavailable } from "./remote.ts";
-import { onlineOnRelay, relayRoster } from "./roster.ts";
+import { onlineOnRelay, relayRoster } from "./relay-roster.ts";
 
 export const ROUTES = ["local", "reach", "relay"] as const;
 /** How a harness is run on a device: as a process here, as one there, or through the relay. */
@@ -86,8 +86,8 @@ const ownRow = async (
   params: HarnessesParams,
 ): Promise<HarnessRow> => {
   const known = new Map<string, Promise<string | null>>();
-  const versions: Versions = (binary) => {
-    const seen = known.get(binary) ?? versionOf(settings, driver, binary);
+  const versions: Versions = (binary, refresh = false) => {
+    const seen = known.get(binary) ?? versionOf(settings, driver, binary, undefined, refresh);
     known.set(binary, seen);
     return seen;
   };
@@ -116,7 +116,7 @@ const ownRow = async (
     chosen?.available === true &&
     chosen.capabilities.account === true &&
     surface !== undefined
-      ? await accountOf(settings, surface, binary ?? "")
+      ? await accountOf(settings, surface, chosen)
       : undefined;
   return {
     id: driver.id,
@@ -196,7 +196,16 @@ const reached = async (
     const answer = answered(await linkTo(settings, device).call("harnesses", params));
     return { rows: reachedRows(device, answer), rejected: rejectedOf(answer["rejected"]) };
   } catch (error) {
-    if (error instanceof Refusal) return error.body;
+    if (error instanceof Refusal) {
+      if (params.harness !== undefined && error.body.code === "invalid_arguments") {
+        const { harness: wanted, ...rest } = params;
+        const retry = await reached(settings, device, rest);
+        return "rows" in retry
+          ? { ...retry, rows: retry.rows.filter((row) => row.id === wanted) }
+          : retry;
+      }
+      return error.body;
+    }
     throw error;
   }
 };
@@ -213,7 +222,9 @@ export const listHarnesses = async (
 ): Promise<Harnesses> => {
   const device = target.name;
   const { drivers, rejected } = await loadRegistry(settings);
-  const relayed = drivers.filter(isRelay);
+  const selected =
+    params.harness === undefined ? drivers : drivers.filter(({ pin }) => pin.id === params.harness);
+  const relayed = selected.filter(isRelay);
   const relay: RelayState =
     relayed.length === 0
       ? { online: false }
@@ -224,7 +235,7 @@ export const listHarnesses = async (
   const own = (loaded: readonly LoadedDriver[]): Promise<HarnessRow[]> =>
     Promise.all(loaded.map((each) => ownRow(settings, each, relay, params)));
   if (device === LOCAL) {
-    return { device, harnesses: await own(drivers), rejected, ...relay_error };
+    return { device, harnesses: await own(selected), rejected, ...relay_error };
   }
   if (target.reach === undefined)
     return {

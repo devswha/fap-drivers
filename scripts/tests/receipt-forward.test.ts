@@ -15,7 +15,7 @@ for (const fault of ["index", "lost reply", "provisional"] as const) {
       "driver",
       join(rig.base, "surfaces"),
     );
-    const env = { OMO_HARNESS_DRIVERS: drivers };
+    const env = { FAP_DRIVERS_PATH: drivers };
     const far = reach.client(env).device("peer");
     const index = join(rig.base, "state", "forwarded-keys");
     const output = join(rig.base, "receiver-answer");
@@ -72,7 +72,7 @@ test("reach steer: a receiver whose receipt names another thread is no answer, a
     "driver",
     join(rig.base, "surfaces"),
   );
-  const env = { OMO_HARNESS_DRIVERS: drivers };
+  const env = { FAP_DRIVERS_PATH: drivers };
   const far = reach.client(env).device("peer");
   const { thread } = ok(await far.thread_create({ harness: "echo-t", name: "one" })).thread;
   const other = crypto.randomUUID();
@@ -124,7 +124,7 @@ for (const name of ["one", "deadbeef"]) {
       "driver",
       join(rig.base, "surfaces"),
     );
-    const env = { OMO_HARNESS_DRIVERS: drivers };
+    const env = { FAP_DRIVERS_PATH: drivers };
     const far = reach.client(env).device("peer");
     const { thread } = ok(await far.thread_create({ harness: "echo-t", name })).thread;
     const real = join(rig.base, "reach-bin", "ssh");
@@ -167,7 +167,7 @@ test("reach steer: a receiver whose lookup answers another key is no answer, and
     "driver",
     join(rig.base, "surfaces"),
   );
-  const env = { OMO_HARNESS_DRIVERS: drivers };
+  const env = { FAP_DRIVERS_PATH: drivers };
   const far = reach.client(env).device("peer");
   const { thread } = ok(await far.thread_create({ harness: "echo-t", name: "one" })).thread;
   const real = join(rig.base, "reach-bin", "ssh");
@@ -214,7 +214,7 @@ test("reach steer: a replay by id whose lookup names another thread in both plac
     "driver",
     join(rig.base, "surfaces"),
   );
-  const env = { OMO_HARNESS_DRIVERS: drivers };
+  const env = { FAP_DRIVERS_PATH: drivers };
   const far = reach.client(env).device("peer");
   const { thread } = ok(await far.thread_create({ harness: "echo-t", name: "one" })).thread;
   const other = crypto.randomUUID();

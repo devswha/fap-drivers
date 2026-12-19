@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import type { Ledger, LedgerRow } from "./ledger.ts";
 import { laneReport } from "./report.ts";
 import { RULES } from "./rules.ts";

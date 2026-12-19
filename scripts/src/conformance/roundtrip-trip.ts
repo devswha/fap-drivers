@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { signalGroup } from "../core/child.ts";
-import { isRecord, waitForFile, type Json } from "../core/files.ts";
-import { isSameProcess } from "../core/lock.ts";
-import type { Env } from "../driver/contract.ts";
-import type { FapSpec } from "../driver/fap-spec.ts";
-import type { Frame } from "../driver/specs.ts";
+import { endGroup } from "../core/process/group-ending.ts";
+import { isRecord, waitForFile, type Json } from "../core/disk/files.ts";
+import { isSameProcess } from "../core/process/lock.ts";
+import type { Env } from "../driver-kit/contract.ts";
+import type { FapSpec } from "../driver-kit/fap-spec.ts";
+import type { Frame } from "../driver-kit/specs.ts";
 import { openConnection, type Connection, type Served } from "../wire/acp/connection.ts";
 import { readFrames } from "../wire/acp/jsonrpc.ts";
 import { kitClient } from "./kit-client.ts";
-import { heldFile, KIT_ENV, parseFacts } from "./protocol.ts";
+import { finishedPart, heldFile, KIT_ENV, parseFacts } from "./protocol.ts";
 import type { Transcript } from "./roundtrip-transcript.ts";
 import { gone, WAIT_MS } from "./waits.ts";
 
@@ -73,16 +73,15 @@ const present = (env: Env): Record<string, string> =>
     Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
 
-const textOf = (file: string): string => (existsSync(file) ? readFileSync(file, "utf8") : "");
+const textOf = (file: string): string =>
+  existsSync(file) ? finishedPart(readFileSync(file, "utf8")) : "";
 
 const lines = (file: string): Frame[] =>
-  existsSync(file)
-    ? readFileSync(file, "utf8")
-        .split("\n")
-        .filter((line) => line.trim() !== "")
-        .map((line): unknown => JSON.parse(line))
-        .filter(isRecord)
-    : [];
+  textOf(file)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line): unknown => JSON.parse(line))
+    .filter(isRecord);
 
 export const openTrip = (options: TripOptions): Trip => {
   const { dir, transcript, spec } = options;
@@ -98,8 +97,8 @@ export const openTrip = (options: TripOptions): Trip => {
   const sentFile = join(dir, "sent.ndjson");
   const env = {
     ...present({ ...process.env, ...options.env }),
-    OMO_HARNESS_STATE: join(dir, "state"),
-    OMO_HARNESS_DRIVERS: drivers,
+    FAP_DRIVERS_STATE: join(dir, "state"),
+    FAP_DRIVERS_PATH: drivers,
     [KIT_ENV.record]: record,
     [KIT_ENV.mode]: "hold",
     [KIT_ENV.hold]: holdFile,
@@ -200,7 +199,7 @@ export const openTrip = (options: TripOptions): Trip => {
     for (const fact of parseFacts(textOf(record))) {
       if (fact.kind !== "launch" || (await gone(fact.pid))) continue;
       problems.push(`agent ${fact.pid} still runs`);
-      if (await isSameProcess(fact.pid, fact.started_at)) signalGroup(fact.pid, "SIGKILL");
+      if (await isSameProcess(fact.pid, fact.started_at)) await endGroup(fact.pid, "SIGKILL");
     }
     return problems.length === 0 ? undefined : problems.join("; ");
   };

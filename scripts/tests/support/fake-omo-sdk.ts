@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
-import { asText, isRecord, waitForFile, type Json } from "../../src/core/files.ts";
+import { asText, isRecord, waitForFile, type Json } from "../../src/core/disk/files.ts";
 import type { Reply } from "./fake-relay-wire.ts";
 import { relayWorld } from "./fake-relay-world.ts";
 

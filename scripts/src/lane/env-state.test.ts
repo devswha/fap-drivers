@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { ALLOW_VAR } from "./env.ts";
 import {
   envState,

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { isRecord, type Json } from "../src/core/files.ts";
-import { Refusal } from "../src/core/result.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { op_list } from "../src/ops/index.ts";
 import { parseInput } from "../src/ops/parse.ts";
 import { problems, type JsonSchema, type Schema } from "../vendor/surface/index.ts";

@@ -3,12 +3,12 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { driverFolder } from "../conformance.ts";
 import { connect } from "../sdk.ts";
-import { now, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { lockPath } from "../src/core/lock.ts";
-import { HIDDEN } from "../src/core/redact.ts";
-import { runThread } from "../src/core/runner.ts";
-import { claimTurn, readResult, turnFiles } from "../src/core/turns.ts";
+import { now, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { lockPath } from "../src/core/process/lock.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { claimTurn, readResult, turnFiles } from "../src/core/thread-store/turns.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -46,7 +46,7 @@ const stored = (state: string): string =>
 test("a fork whose copy is named after a handed value is refused by name and keeps no ref", async () => {
   const env = {
     ...testEnv(rig),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driver", join(rig.base, "t-drivers")),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driver", join(rig.base, "t-drivers")),
   };
   const plain = connect({ env, home: rig.base });
   const source = ok(await plain.thread_create({ harness: "echo-t", prompt: "hello" }));
@@ -69,7 +69,7 @@ test("a fork whose copy is named after a handed value is refused by name and kee
 test("a protected fork source is refused before the fork hook receives its argv", async () => {
   const env = {
     ...testEnv(rig),
-    OMO_HARNESS_DRIVERS: driverFolder(ECHO_T, "driver", join(rig.base, "t-drivers")),
+    FAP_DRIVERS_PATH: driverFolder(ECHO_T, "driver", join(rig.base, "t-drivers")),
   };
   const plain = connect({ env, home: rig.base });
   const { thread } = ok(await plain.thread_create({ harness: "echo-t", prompt: "hello" })).thread;

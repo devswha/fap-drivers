@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Capabilities } from "../src/driver/capabilities.ts";
-import { kit } from "../src/driver/kit.ts";
+import type { Capabilities } from "../src/driver-kit/capabilities.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { driver as agyAcpDriver } from "../src/drivers/agy-acp.ts";
 import { driver as agyDriver } from "../src/drivers/agy.ts";
 import { driver as claudeDriver } from "../src/drivers/claude.ts";
@@ -51,7 +51,7 @@ const supports = (
 
 const CITED = /\b(?:references|scripts|src|tests)\/[A-Za-z0-9_./-]+/g;
 // What a spec row may wait on: a section of a pull request, or a call by its name.
-const WAITED_ON = /^(?:#\d+ section \d+|[a-z][a-z_]*)$/;
+const WAITED_ON = /^(?:(?:[\w.-]+\/[\w.-]+)?#\d+ section \d+|[a-z][a-z_]*)$/;
 
 const resolveCited = (path: string): string =>
   path.startsWith("tests/") ? resolve(scripts, path) : resolve(root, path);
@@ -130,7 +130,7 @@ export function render(table: readonly InputRow[] = rows): string {
     `t3code coverage: ${table.length} rows, ${totals}, unclassified 0`,
     "",
     `Source: \`${source.repo}\` at \`${source.revision}\`, \`${source.adapter}\` and the \`t3_*\` tools.`,
-    "Spec rows name what they wait on: a section of the event-vocabulary pull request #39, or a call the design specifies. Planned rows name their slice in the legend below and the call it adds.",
+    "Spec rows name what they wait on: a section of the event-vocabulary pull request sisyphuslabs/omo-harness-skill#39, or a call the design specifies. Planned rows name their slice in the legend below and the call it adds.",
     "",
     "| ID | t3code names | Meaning | Verdict | Evidence or dependency |",
     "| --- | --- | --- | --- | --- |",

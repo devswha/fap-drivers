@@ -1,9 +1,9 @@
 import { deviceLease } from "./caller-writers.ts";
-import { withOperation } from "../core/operation.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord, now, type Json } from "../core/files.ts";
-import { cached, cachedRefusal, Refusal } from "../core/result.ts";
-import { endSelection } from "../core/writers.ts";
+import { withOperation } from "../core/receipts/operation.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord, now, type Json } from "../core/disk/files.ts";
+import { cached, cachedRefusal, Refusal } from "../core/primitives/result.ts";
+import { endSelection } from "../core/process/writers.ts";
 import { decodeAs, type DeviceClosed } from "./decode.ts";
 import { retirePointer } from "./pointer-claims.ts";
 import { loadPointers, pointerAt, refreshPointer, type Pointer } from "./pointers.ts";

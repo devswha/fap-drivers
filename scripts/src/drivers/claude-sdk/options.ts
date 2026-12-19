@@ -1,7 +1,7 @@
-import type { Level, Preset } from "../../driver/capabilities.ts";
-import type { SessionRef, ThreadContext } from "../../driver/contract.ts";
-import { isRecord } from "../../core/files.ts";
-import { assertNever } from "../../core/result.ts";
+import type { Level, Preset } from "../../driver-kit/capabilities.ts";
+import type { SessionRef, ThreadContext } from "../../driver-kit/contract.ts";
+import { isRecord } from "../../core/disk/files.ts";
+import { assertNever } from "../../core/primitives/result.ts";
 import type { SdkEffort, SdkOptions } from "./load.ts";
 
 const EFFORTS: readonly SdkEffort[] = ["low", "medium", "high", "xhigh", "max"];

@@ -1,4 +1,4 @@
-import type { Capabilities, Preset } from "../driver/capabilities.ts";
+import type { Capabilities, Preset } from "../driver-kit/capabilities.ts";
 import type {
   Driver,
   DriverKit,
@@ -7,11 +7,11 @@ import type {
   ThreadContext,
   TurnOutcome,
   Usage,
-} from "../driver/contract.ts";
-import type { Ask, Frame, RpcSpec, Step } from "../driver/specs.ts";
-import { answerOmpDialog } from "../driver/omp-dialogs.ts";
-import { asNumber, asText, isRecord } from "../core/files.ts";
-import { piExitOf } from "../driver/omo-rpc-frames.ts";
+} from "../driver-kit/contract.ts";
+import type { Ask, Frame, RpcSpec, Step } from "../driver-kit/specs.ts";
+import { answerOmpDialog } from "../driver-kit/omp-dialogs.ts";
+import { asNumber, asText, isRecord } from "../core/disk/files.ts";
+import { piExitOf } from "../driver-kit/omo-rpc-frames.ts";
 
 // omp in its line RPC mode: one process for the runner's lifetime, the message in a `prompt`
 // frame on stdin. omp names its session only in the replies of `get_state` and

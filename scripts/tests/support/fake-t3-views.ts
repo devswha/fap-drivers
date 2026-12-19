@@ -1,4 +1,4 @@
-import { asNumber, asText, isRecord, type Json } from "../../src/core/files.ts";
+import { asNumber, asText, isRecord, type Json } from "../../src/core/disk/files.ts";
 import { CAPABILITIES, itemView, viewOf, type Thread } from "./fake-t3-store.ts";
 
 // The stand-in's answers that only read: orchestrator_capabilities, narrowed by its search the way

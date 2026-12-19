@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { resolveSettings } from "../src/core/env.ts";
-import { isRecord } from "../src/core/files.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import type { Transport } from "../src/device/reach.ts";
 import { readOn } from "../src/link/exec.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
@@ -68,7 +68,7 @@ test("a device receipt names device paths as remote and its watch command runs o
   });
   expect(receipt).not.toHaveProperty("result_path");
   expect(receipt?.watch_command).toBe(
-    `OMO_HARNESS_STATE='${join(rig.base, "state")}' bun '${join(import.meta.dir, "..", "cli.ts")}' watch 'far-box/${created.thread.thread}' --from 't0001'`,
+    `FAP_DRIVERS_STATE='${join(rig.base, "state")}' bun '${join(import.meta.dir, "..", "cli.ts")}' watch 'far-box/${created.thread.thread}' --from 't0001'`,
   );
 });
 
@@ -134,7 +134,7 @@ test("a link that drops is unavailable, with the output tail and the install hin
 
 test("a machine without the skill is unavailable and names install()", async () => {
   const opened = over("hc");
-  unlinkSync(join(opened.far, ".agents", "skills", "omo-harness"));
+  unlinkSync(join(opened.far, ".agents", "skills", "fap-drivers"));
 
   const listed = await opened.client().device("far-box").thread_list();
   const created = await opened
@@ -193,7 +193,7 @@ test("a long read waits in slices, none longer than its bound, and stops at its 
 }, 60_000);
 
 test("asking for another machine with no transport installed is unsupported", async () => {
-  const bare = over("ssh").client({ OMO_HARNESS_TRANSPORT: "", PATH: join(rig.base, "empty") });
+  const bare = over("ssh").client({ FAP_DRIVERS_TRANSPORT: "", PATH: join(rig.base, "empty") });
 
   const refused = await bare.device("far-box").thread_list();
 

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide } from "../driver/approvals.ts";
+import { decide } from "../driver-kit/approvals.ts";
 import {
   acpBench,
   errorCodeOf,

@@ -18,7 +18,7 @@ const FAKE = join(import.meta.dir, "fake-reach.sh");
 export type ReachLine = {
   readonly program: string;
   /** `link`: a pipe opened to `link serve`; every other kind is the per-call route's. */
-  readonly kind: "call" | "poll" | "stream" | "terminal" | "roster" | "link";
+  readonly kind: "call" | "poll" | "batch" | "stream" | "terminal" | "roster" | "link";
   readonly pid: number;
 };
 
@@ -46,7 +46,7 @@ export type Reach = {
 };
 
 /** The env that lifts the rig's pin on the per-call route: a call picks its route as a caller's does. */
-export const CHOOSING = { OMO_HARNESS_LINK: "" };
+export const CHOOSING = { FAP_DRIVERS_LINK: "" };
 
 /** The kinds of the starts a route made; herdr-core's roster lookup, which resolves a name, is none. */
 export const routeStarts = (reach: Reach): string[] =>
@@ -61,6 +61,7 @@ const parseLine = (line: string): ReachLine | undefined => {
   switch (kind) {
     case "call":
     case "poll":
+    case "batch":
     case "stream":
     case "terminal":
     case "roster":
@@ -80,7 +81,7 @@ export const makeReach = (rig: Rig, transport: Transport): Reach => {
   mkdirSync(join(far, ".agents", "skills"), { recursive: true });
   if (!existsSync(join(bin, "hc"))) symlinkSync(FAKE, join(bin, "hc"));
   if (!existsSync(join(bin, "ssh"))) symlinkSync(FAKE, join(bin, "ssh"));
-  const skill = join(far, ".agents", "skills", "omo-harness");
+  const skill = join(far, ".agents", "skills", "fap-drivers");
   if (!existsSync(skill)) symlinkSync(REPOSITORY, skill);
   const base = testEnv(rig);
   // The tests of this rig pin the per-call route they were written for; the route a caller picks
@@ -88,15 +89,15 @@ export const makeReach = (rig: Rig, transport: Transport): Reach => {
   const env = {
     ...base,
     PATH: `${bin}:${base["PATH"] ?? ""}`,
-    OMO_HARNESS_TRANSPORT: transport,
-    OMO_HARNESS_LINK: "exec",
+    FAP_DRIVERS_TRANSPORT: transport,
+    FAP_DRIVERS_LINK: "exec",
     FAKE_REMOTE_HOME: far,
     FAKE_REACH_LOG: log,
   };
   // The fake reach's own switches are this process's too, so a client never hands them over.
   rig.set("FAKE_REMOTE_HOME", far);
   rig.set("FAKE_REACH_LOG", log);
-  const state = join(far, ".local", "state", "omo-harness");
+  const state = join(far, ".local", "state", "fap-drivers");
   const program = (name: string, body: string) => {
     const dir = join(rig.base, `${name}-bin`);
     mkdirSync(dir, { recursive: true });
@@ -115,12 +116,12 @@ export const makeReach = (rig: Rig, transport: Transport): Reach => {
       return connect({ env: { ...env, ...extra }, home: rig.base });
     },
     there: connect({
-      env: { ...env, HOME: far, OMO_HARNESS_STATE: state, OMO_HARNESS_WORKSPACE: far },
+      env: { ...env, HOME: far, FAP_DRIVERS_STATE: state, FAP_DRIVERS_WORKSPACE: far },
       home: far,
     }),
     owner: (extra = {}) =>
       connect({
-        env: { ...env, HOME: far, OMO_HARNESS_STATE: state, OMO_HARNESS_WORKSPACE: far, ...extra },
+        env: { ...env, HOME: far, FAP_DRIVERS_STATE: state, FAP_DRIVERS_WORKSPACE: far, ...extra },
         home: far,
       }),
     program,

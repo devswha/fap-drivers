@@ -1,13 +1,14 @@
-import type { Settings } from "../core/env.ts";
-import { refuseHandedToTools } from "../core/handed.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { refuseHandedToTools } from "../core/calls/handed.ts";
 import { deviceLease } from "./caller-writers.ts";
-import { asNumber, asText, asTexts, isRecord, now, type Json } from "../core/files.ts";
-import type { ReadParams } from "../core/reading.ts";
-import { cached, cachedRefusal, Refusal } from "../core/result.ts";
-import { requireContent, requiredPrompt } from "../core/content.ts";
-import type { SendParams } from "../core/send.ts";
+import { asNumber, asText, asTexts, isRecord, now, type Json } from "../core/disk/files.ts";
+import type { ReadParams } from "../core/calls/reading.ts";
+import { cached, cachedRefusal, Refusal } from "../core/primitives/result.ts";
+import { requireContent, requiredPrompt } from "../core/content/content.ts";
+import type { SendParams } from "../core/calls/send.ts";
 import { driver as omoDriver } from "../drivers/omo.ts";
-import type { CloseParams, InterruptParams } from "../core/stop.ts";
+import type { InterruptParams } from "../core/calls/stop.ts";
+import type { CloseParams } from "../core/calls/close.ts";
 import { retirePointer } from "./pointer-claims.ts";
 import { refreshPointer, type ToolsPointer } from "./pointers.ts";
 import {
@@ -22,7 +23,7 @@ import {
 } from "./tools-port.ts";
 
 import { relayCall, type ToolsRoute } from "./relay-call.ts";
-import { signed } from "../core/sender.ts";
+import { signed } from "../core/content/sender.ts";
 export type { ToolsRoute } from "./relay-call.ts";
 
 export const monitorFor = (target: string): ToolsMonitor => ({ type: "rpc", target });
@@ -73,8 +74,8 @@ export const toolWarning = (answer: Json) =>
  * The text omo's thread tools are sent: they take text, so a block omo does not take is refused,
  * and the rest is its text. Read before the call is made, so the refusal says nothing was sent.
  */
-export const toolsMessage = (params: SendParams): string => {
-  const prompt = requiredPrompt(params.message, params.content);
+export const toolsMessage = (params: SendParams, here: boolean): string => {
+  const prompt = requiredPrompt(params.message, params.content, params.attachments, here);
   requireContent(omoDriver(), prompt);
   return signed(params.sender, prompt).message;
 };

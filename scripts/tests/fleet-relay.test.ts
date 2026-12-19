@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { resolveSettings } from "../src/core/env.ts";
-import { localNodes, type FleetNode } from "../src/core/fleet.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { localNodes, type FleetNode } from "../src/core/fleet/fleet.ts";
 import { renderFleet } from "../src/faces/cli/fleet-render.ts";
-import { assemble } from "../src/core/fleet-tree.ts";
+import { assemble } from "../src/core/fleet/fleet-tree.ts";
 import { loadPointers, savePointer } from "../src/device/pointers.ts";
 import { listKnown } from "../src/device/threads.ts";
 import { testEnv } from "./support/client.ts";
@@ -49,7 +49,7 @@ const relayListing = (threads?: readonly Record<string, unknown>[]) => {
   chmodSync(join(bin, "omo"), 0o755);
   const env = testEnv(rig);
   return resolveSettings({
-    env: { ...env, OMO_HARNESS_MACHINE: MACHINE, PATH: `${bin}:${env["PATH"] ?? ""}` },
+    env: { ...env, FAP_DRIVERS_MACHINE: MACHINE, PATH: `${bin}:${env["PATH"] ?? ""}` },
   });
 };
 

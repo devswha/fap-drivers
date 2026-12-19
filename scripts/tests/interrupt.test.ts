@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { gone } from "../src/conformance/waits.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { runThread } from "../src/core/runner.ts";
-import { readResult, turnFiles } from "../src/core/turns.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { readResult, turnFiles } from "../src/core/thread-store/turns.ts";
 import { WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

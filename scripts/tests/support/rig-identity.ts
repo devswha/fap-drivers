@@ -1,10 +1,10 @@
-import { hasCode } from "../../src/core/files.ts";
+import { hasCode } from "../../src/core/disk/files.ts";
 import {
   identify,
   oneReading,
   processLiveness,
   type Identity,
-} from "../../src/core/process-identity.ts";
+} from "../../src/core/process/process-identity.ts";
 import { safeSignal } from "./safe-signal.ts";
 
 export type RecordsByPid = ReadonlyMap<number, readonly (string | undefined)[]>;

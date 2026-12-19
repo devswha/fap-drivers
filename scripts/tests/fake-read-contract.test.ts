@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
-import { ITEM_FLOOR_SINCE, MESSAGES_SINCE } from "../src/driver/relay-recover.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { ITEM_FLOOR_SINCE, MESSAGES_SINCE } from "../src/driver-kit/relay-recover.ts";
 import { capabilityProblems, READ_CAPABILITIES } from "./support/fake-relay-wire.ts";
 import { relayWorld } from "./support/fake-relay-world.ts";
 import { makeRig, type Rig } from "./support/rig.ts";

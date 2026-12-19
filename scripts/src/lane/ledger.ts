@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { hasCode, isRecord } from "../core/files.ts";
+import { hasCode, isRecord } from "../core/disk/files.ts";
 
 /** One call `lane_send` made, so adherence is counted from records, never from transcripts. */
 export type LedgerRow = {

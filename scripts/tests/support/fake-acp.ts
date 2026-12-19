@@ -163,6 +163,10 @@ const grantedNow = (): Json => {
   return { ...capabilities, promptCapabilities: { ...granted, image: false } };
 };
 
+// A probe may initialize without the value. Only the process serving a request needs it.
+const required = options["require_env"];
+const credential = typeof required === "string" ? env[required] : undefined;
+
 const initialize = (id: unknown, asked: unknown): void => {
   recordFact(env, { kind: "ready" });
   const version = chosen(asked);
@@ -184,15 +188,22 @@ const initialize = (id: unknown, asked: unknown): void => {
       agentCapabilities: grantedNow(),
       agentInfo: { name: "fake-acp", version: "1.0.0" },
       authMethods: list(options["auth_methods"]),
+      ...(typeof required === "string" ? { _meta: { hasEnv: credential !== undefined } } : {}),
       ...(isJson(options["meta"]) ? { _meta: options["meta"] } : {}),
     },
   });
 };
 
 const handle = (method: string, id: unknown, params: Json): void => {
+  if (method !== "initialize" && typeof required === "string") {
+    if (!credential || process.argv.some((arg) => arg.includes(credential))) {
+      emit({ id, error: { code: -32603, message: "expected a value only in the environment" } });
+      return;
+    }
+  }
   const refusal = isJson(options["refuse"]) ? options["refuse"][method] : undefined;
   if (typeof refusal === "number" && id !== undefined) {
-    emit({ id, error: { code: refusal, message: "refused" } });
+    emit({ id, error: { code: refusal, message: credential ?? "refused" } });
     return;
   }
   const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";

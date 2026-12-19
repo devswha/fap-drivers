@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ThreadId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { controlSocket } from "../src/drivers/codex-app/client.ts";
 import { appears } from "./support/fake-codex-app-wire.ts";
 import { ok, quietAll } from "./support/client.ts";
@@ -30,8 +30,8 @@ beforeEach(async () => {
     ...reach.env,
     PATH: codexPath,
     HOME: reach.far,
-    OMO_HARNESS_STATE: join(reach.far, ".local", "state", "omo-harness"),
-    OMO_HARNESS_WORKSPACE: reach.far,
+    FAP_DRIVERS_STATE: join(reach.far, ".local", "state", "fap-drivers"),
+    FAP_DRIVERS_WORKSPACE: reach.far,
     HARNESS_KIT_RECORD: join(rig.base, "server-facts.ndjson"),
   };
   const socket = controlSocket({}, reach.far);
@@ -92,7 +92,7 @@ test("a create forwarded with the caller's env skips the device's shared server"
 
 test("a send forwarded with the caller's env to a thread on the device's shared server is refused", async () => {
   const thread = await farThread();
-  const turns = join(threadPath(farEnv["OMO_HARNESS_STATE"] ?? "", ThreadId(thread)), "turns");
+  const turns = join(threadPath(farEnv["FAP_DRIVERS_STATE"] ?? "", ThreadId(thread)), "turns");
   const before = [connections(), readdirSync(turns).length];
 
   const sent = await reach

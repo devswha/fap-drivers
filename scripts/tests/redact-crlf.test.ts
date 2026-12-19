@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { lineRedactor, maskText } from "../src/core/redact.ts";
+import { lineRedactor, maskText } from "../src/core/redaction/redact.ts";
 
 // A line keeps the terminator it came with: the CR of a real CRLF stays outside whatever masking
 // writes, whether or not a value's match reaches into it, unless the match is that CR alone. A CR

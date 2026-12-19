@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, type Pipe, type PipeProvider } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { recordOf } from "../src/link/record.ts";
 import { closeLinks } from "../src/link/select.ts";
 import { serveLink } from "../src/link/serve.ts";
@@ -83,7 +83,7 @@ afterAll(() => {
 
 // A client whose one way to "box" is a provider passed to connect({ pipes }), an in-memory pipe to
 // the kit's far home served in this process: neither hc nor ssh is on its PATH, and it names no
-// transport (the kit clears OMO_HARNESS_TRANSPORT from the environment testEnv copies).
+// transport (the kit clears FAP_DRIVERS_TRANSPORT from the environment testEnv copies).
 const pipedBox = () => {
   const { rig, clock } = kit();
   const pairs: PipePair[] = [];
@@ -95,7 +95,7 @@ const pipedBox = () => {
     return Promise.resolve(pair.near);
   });
   const client = connect({
-    env: { ...testEnv(rig), PATH: bare, OMO_HARNESS_LINK: "" },
+    env: { ...testEnv(rig), PATH: bare, FAP_DRIVERS_LINK: "" },
     home: rig.base,
     pipes: [memory],
   });
@@ -131,7 +131,7 @@ test("a thread is created, sent to, followed and closed through a provider passe
 
     expect({
       onPath: [Bun.which("hc", { PATH: bare }), Bun.which("ssh", { PATH: bare })],
-      transport: client.settings.env["OMO_HARNESS_TRANSPORT"],
+      transport: client.settings.env["FAP_DRIVERS_TRANSPORT"],
       replies: events.flatMap((event) => (event.kind === "assistant" ? [event.text] : [])),
       closed: refusal(closed),
       route: (await recordOf(client.settings.stateDir, "box"))?.route,
@@ -151,7 +151,7 @@ test("a thread is created, sent to, followed and closed through a provider passe
 
 // The oldest skill this one is tested against (mixed-version.test.ts). It reads a pointer as this
 // skill does: a reach it does not know makes the state folder corrupt.
-const OLDER = "3112847";
+const OLDER = "d01c0c8881cd";
 
 test(`a skill on ${OLDER}, reading the same state folder, lists the thread a create over a passed pipe left`, async () => {
   const tree = await skillAt(OLDER, join(kit().rig.base, `skill-${OLDER}`));
@@ -166,7 +166,8 @@ test(`a skill on ${OLDER}, reading the same state folder, lists the thread a cre
     const older = Bun.spawn(
       [process.execPath, join(tree, "scripts", "cli.ts"), "call", "thread_list"],
       {
-        env: testEnv(rig),
+        // A machine running both skills still sets the name the older one reads.
+        env: { ...testEnv(rig), OMO_HARNESS_STATE: testEnv(rig)["FAP_DRIVERS_STATE"] ?? "" },
         stdin: new Blob(["{}"]),
         stdout: "pipe",
         stderr: "pipe",

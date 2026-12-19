@@ -3,11 +3,11 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { until } from "../src/conformance/waits.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { isLive, readLock } from "../src/core/lock.ts";
-import { readTurns, turnFiles } from "../src/core/turns.ts";
-import { clientFor, ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { isLive, readLock } from "../src/core/process/lock.ts";
+import { readTurns, turnFiles } from "../src/core/thread-store/turns.ts";
+import { clientFor, ok, quietAllWith, testEnv, WAIT_MS, waitForHeld } from "./support/client.ts";
 import { noProcfs } from "./support/ps-gate.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { endProcess, seenToExit } from "./support/rig-runners.ts";
@@ -29,10 +29,17 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (stopped !== undefined) expect(endProcess(stopped)).toBe(true);
-  rig.release();
-  await quietAll(client);
-  rig.dispose();
+  try {
+    if (stopped !== undefined) expect(endProcess(stopped)).toBe(true);
+    rig.release();
+    await quietAllWith(client, AbortSignal.timeout(WAIT_MS));
+  } finally {
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
+  }
 });
 
 // The runner holding the first turn is stopped, so it runs nothing more, as a runner killed and
@@ -42,7 +49,7 @@ const queuedToTheDead = async (mode: "print" | "rpc"): Promise<string> => {
   const dir = await rig.thread({ mode });
   const thread = basename(dir);
   ok(await client.thread_send({ thread, message: "first" }));
-  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+  expect(await waitForHeld(rig.held, turnFiles(dir, TurnId("t0001")).result, 45_000)).toBe(true);
   const runner = (await readLock(dir))?.pid;
   if (runner === undefined) throw new Error("the held turn has no runner");
   safeSignal(runner, "SIGSTOP");
@@ -62,7 +69,7 @@ test("a turn queued to a runner that then dies runs once someone reads the threa
   ok(await client.thread_send({ thread, message: "second" }));
   await die();
 
-  const read = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+  const read = ok(await client.thread_read({ thread, wait_ms: 45_000 }));
 
   expect(read.turn).toMatchObject({ turn_id: T2, status: "success" });
 }, 60_000);

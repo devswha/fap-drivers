@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { connect, type Harness } from "../../sdk.ts";
-import { isRecord } from "../../src/core/files.ts";
+import { isRecord } from "../../src/core/disk/files.ts";
 import { quietAll, testEnv } from "../support/client.ts";
 import { makeRig } from "../support/rig.ts";
 
@@ -44,15 +44,15 @@ export const baseline = () => {
         "TMPDIR",
         "NODE_COMPILE_CACHE",
         "BUN_RUNTIME_TRANSPILER_CACHE_PATH",
-        "OMO_HARNESS_STATE",
-        "OMO_HARNESS_WORKSPACE",
-        "OMO_HARNESS_DRIVERS",
-        "OMO_HARNESS_SKILL_ROOTS",
-        "OMO_HARNESS_MEMORY_ROOT",
+        "FAP_DRIVERS_STATE",
+        "FAP_DRIVERS_WORKSPACE",
+        "FAP_DRIVERS_PATH",
+        "FAP_DRIVERS_SKILL_ROOTS",
+        "FAP_DRIVERS_MEMORY_ROOT",
       ].includes(key),
     ),
   );
-  env["OMO_HARNESS_MACHINE"] = "fixture";
+  env["FAP_DRIVERS_MACHINE"] = "fixture";
   env["HC_TERMINAL_ID"] = "fixture";
   // fleet_local includes the checkout revision. Give both faces the same revision after a move.
   const bin = join(rig.base, "bin");

@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
-import { waitForFile } from "../core/files.ts";
-import { TurnId } from "../core/ids.ts";
-import { readResult, readTurns, turnFiles } from "../core/turns.ts";
+import { waitForFile } from "../core/disk/files.ts";
+import { TurnId } from "../core/primitives/ids.ts";
+import { readResult, readTurns, turnFiles } from "../core/thread-store/turns.ts";
 import { gone, until, WAIT_MS } from "./waits.ts";
 import {
   judge,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { kit } from "../src/driver/kit.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { driver } from "../src/drivers/agy-acp.ts";
 import { acpEngine, chunk, ioWith, THREAD, turn, update, USAGE } from "./support/acp-engine.ts";
 import { scriptedChild } from "./support/scripted-rpc.ts";
@@ -60,4 +60,39 @@ test("an answer that only quotes such a notice before going on stays a success",
     response: `\n⚠ ${REFUSED}\nThat is the error you saw.`,
   });
   expect(outcome).not.toHaveProperty("error");
+});
+
+test("a region-blocked closing notice carries error_kind region_blocked and next_action while keeping error verbatim", async () => {
+  const child = scriptedChild(
+    acpEngine({
+      turn: (out) => {
+        out(chunk("agent_message_chunk", `\n⚠ ${REFUSED}\n`));
+        return { stopReason: "end_turn" };
+      },
+    }),
+  );
+  const outcome = await driver(kit).open(THREAD).run(turn("go"), ioWith(child, []));
+
+  expect(outcome).toMatchObject({
+    status: "error",
+    error: REFUSED,
+    error_kind: "region_blocked",
+    next_action: expect.stringContaining("location"),
+  });
+});
+
+test("a non-region closing notice does not tag region_blocked", async () => {
+  const QUOTA = "RESOURCE_EXHAUSTED (code 429): Quota exceeded.";
+  const child = scriptedChild(
+    acpEngine({
+      turn: (out) => {
+        out(chunk("agent_message_chunk", `\n⚠ ${QUOTA}\n`));
+        return { stopReason: "end_turn" };
+      },
+    }),
+  );
+  const outcome = await driver(kit).open(THREAD).run(turn("go"), ioWith(child, []));
+
+  expect(outcome).toMatchObject({ status: "error", error: QUOTA });
+  expect(outcome.error_kind).toBeUndefined();
 });

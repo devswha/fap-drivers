@@ -1,18 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { hasCode, isRecord } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
-import { exclusively } from "../core/writes.ts";
+import { hasCode, isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { exclusively } from "../core/create/writes.ts";
+import { hostSetting } from "../core/primitives/host-names.ts";
 
 // An environment value is compared across machines without any digest of the device's value ever
 // leaving it. The device answers a challenge (a salt it picks, good for one match and a minute),
 // the caller sends the salted digest of its own value per name, and the device answers only which
 // names matched. Each match costs a challenge, and challenges are limited per caller and per
 // device, so guessing a value through the answer is slow; only names the device's owner listed in
-// OMO_HARNESS_ENV_CHECK_NAMES may be asked at all.
+// FAP_DRIVERS_ENV_CHECK_NAMES may be asked at all.
 
-export const ALLOW_VAR = "OMO_HARNESS_ENV_CHECK_NAMES";
+export const ALLOW_VAR = "FAP_DRIVERS_ENV_CHECK_NAMES";
 export const CHALLENGE_MS = 60_000;
 export const WINDOW_MS = 3_600_000;
 export const PER_CALLER = 5;
@@ -39,7 +40,7 @@ export const digestsOf = (
 
 export const listed = (env: Readonly<Record<string, string | undefined>>): Set<string> =>
   new Set(
-    (env[ALLOW_VAR] ?? "")
+    (hostSetting(env, ALLOW_VAR) ?? "")
       .split(",")
       .map((name) => name.trim())
       .filter((name) => name !== ""),

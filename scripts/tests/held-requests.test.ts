@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TurnId } from "../src/core/ids.ts";
-import { heldRequests, type RequestLog } from "../src/core/request-log.ts";
-import { readJson } from "../src/core/files.ts";
-import { takeOverClaim, type Turns } from "../src/core/turns.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { heldRequests, type RequestLog } from "../src/core/requests/request-log.ts";
+import { readJson } from "../src/core/disk/files.ts";
+import { takeOverClaim, type Turns } from "../src/core/thread-store/turns.ts";
 
 // A pending request can be answered only by the runner that raised it: listed while the lock's
 // holder is the claimer of the request's turn, and not while any other process holds the lock.

@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bytesRedactor, HIDDEN, maskText } from "../src/core/redact.ts";
-import type { VocabularyBody } from "../src/core/vocabulary.ts";
+import { bytesRedactor, HIDDEN, maskText } from "../src/core/redaction/redact.ts";
+import type { VocabularyBody } from "../src/core/events/vocabulary.ts";
 import { openTerminals, type Terminals } from "../src/wire/acp/terminal.ts";
 
 // A terminal's output is stored as base64 `terminal_chunk` events, which no text masker can read:

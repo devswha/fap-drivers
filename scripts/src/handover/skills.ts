@@ -1,8 +1,8 @@
 import { mkdir, readdir, rm } from "node:fs/promises";
-import { checkPublication, writeText } from "../core/publication.ts";
+import { checkPublication, writeText } from "../core/redaction/publication.ts";
 import { join } from "node:path";
-import { asText, hasCode } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import { asText, hasCode } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { describe, frontmatter } from "./frontmatter.ts";
 
 export type Handover =

@@ -1,9 +1,9 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import { requestPolicy, type Resolved } from "../../core/requests.ts";
-import type { PeerIo } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import { requestPolicy, type Resolved } from "../../core/requests/requests.ts";
+import type { PeerIo } from "../../driver-kit/specs.ts";
 import { requestMetaFits, requestText } from "./request-text.ts";
 
-// elicitation/create as a request (core/requests.ts) of kind `elicitation`: a form carries the
+// elicitation/create as a request (core/requests/requests.ts) of kind `elicitation`: a form carries the
 // agent's schema, a URL its link and id. Only a person can answer a question, so the fallback
 // declines under every preset. A caller answers with `{ action, content? }`; the agent's
 // elicitation/complete finishes a URL request itself (the peer hands that in as `withdrawn`).

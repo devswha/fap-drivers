@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { writeText } from "../core/publication.ts";
+import { writeText } from "../core/redaction/publication.ts";
 import { join } from "node:path";
 import type { DescribedSkill } from "./skills.ts";
 import type { MemoryIndex, Note } from "./memory.ts";

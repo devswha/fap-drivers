@@ -188,7 +188,7 @@ test("a host row names a file of the generic wire, src/wire/acp/, that answers t
     "host 1",
   );
   const id = "v1:client:session/request_permission";
-  expect(() => one(id, true, "host src/driver/acp-frames.ts", ["A07"])).toThrow(
+  expect(() => one(id, true, "host src/driver-kit/acp-frames.ts", ["A07"])).toThrow(
     `Invalid verdict for ${id}`,
   );
 });

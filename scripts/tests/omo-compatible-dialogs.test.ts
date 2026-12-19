@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import type { HarnessEvent, ThreadContext } from "../src/driver/contract.ts";
-import { kit } from "../src/driver/kit.ts";
-import { rpcDriver } from "../src/driver/rpc.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { HarnessEvent, ThreadContext } from "../src/driver-kit/contract.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import { rpcDriver } from "../src/driver-kit/rpc.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { driver } from "../src/drivers/omo-compatible.ts";
-import { answerFrames, systemClock, type Clock } from "../src/driver/rpc-answers.ts";
-import type { RpcChild } from "../src/driver/rpc-child.ts";
-import { answerDialog } from "../src/driver/omo-dialogs.ts";
+import { answerFrames, systemClock, type Clock } from "../src/driver-kit/rpc-answers.ts";
+import type { RpcChild } from "../src/driver-kit/rpc-child.ts";
+import { answerDialog } from "../src/driver-kit/omo-dialogs.ts";
 import { ioFor, manualClock, scriptedChild } from "./support/scripted-rpc.ts";
 
 const THREAD: ThreadContext = {

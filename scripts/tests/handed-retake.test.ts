@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { envCheck } from "../src/core/env-check.ts";
-import type { TurnId } from "../src/core/ids.ts";
-import * as lock from "../src/core/lock.ts";
-import { runThread } from "../src/core/runner.ts";
-import { openTurn, readResult } from "../src/core/turns.ts";
-import * as waiters from "../src/core/waiters.ts";
+import { envCheck } from "../src/core/env-secrets/env-check.ts";
+import type { TurnId } from "../src/core/primitives/ids.ts";
+import * as lock from "../src/core/process/lock.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { openTurn, readResult } from "../src/core/thread-store/turns.ts";
+import * as waiters from "../src/core/turn-runner/waiters.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { NAME } from "./support/two-turns.ts";

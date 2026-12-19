@@ -10,8 +10,8 @@ import type {
   Surface,
   ThreadContext,
   Usable,
-} from "../../driver/contract.ts";
-import { Refusal } from "../../core/result.ts";
+} from "../../driver-kit/contract.ts";
+import { Refusal } from "../../core/primitives/result.ts";
 import {
   listModels,
   requireAccess,
@@ -160,7 +160,7 @@ const forked =
     if (source.session === undefined)
       throw new Error("the source thread has no T3 Code thread to fork");
     const { session } = await reach(seams, host, source.binary);
-    const copy = await fork(session, source.session.id, `omo-harness fork of ${source.thread}`);
+    const copy = await fork(session, source.session.id, `fap-drivers fork of ${source.thread}`);
     recordLaunch(stateDir(host), copy, host.env);
     return { id: copy };
   };

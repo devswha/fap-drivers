@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { readLock } from "../src/core/lock.ts";
+import { readLock } from "../src/core/process/lock.ts";
 import { reached, startCall } from "./support/call-gate.ts";
 import { clientFor, quiet, testEnv } from "./support/client.ts";
 import { noProcfs } from "./support/ps-gate.ts";

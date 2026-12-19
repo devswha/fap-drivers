@@ -1,7 +1,7 @@
-import type { Settings } from "../core/env.ts";
-import { now, asText } from "../core/files.ts";
-import { cached } from "../core/result.ts";
-import type { RenameParams, SetModelParams, SetReasoningParams } from "../core/manage.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { now, asText } from "../core/disk/files.ts";
+import { cached } from "../core/primitives/result.ts";
+import type { RenameParams, SetModelParams, SetReasoningParams } from "../core/calls/manage.ts";
 import { refreshPointer } from "./pointers.ts";
 import { callPointer, toolWarning, type ToolsRoute } from "./tools-calls.ts";
 import { toolViewOf, type ToolsUpdated } from "./tools-port.ts";

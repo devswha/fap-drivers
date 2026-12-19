@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import * as tail from "../src/core/tail.ts";
+import * as tail from "../src/core/disk/tail.ts";
 import { expect, spyOn, test } from "bun:test";
 import { connect } from "../sdk.ts";
 import { loadPointers } from "../src/device/pointers.ts";
@@ -190,7 +190,7 @@ for (const preIndex of [false, true])
       const old = ok(await original.device("STATION.local").thread_create(asked));
       if (!("pointer" in old)) throw new Error("expected a device pointer");
       ok(await original.thread_close({ thread: old.pointer }));
-      // 5e7985d kept the claim and lineage alias, but no spelling index when the pointer closed.
+      // A skill from before the spelling index kept the claim and lineage alias when the pointer closed.
       if (preIndex)
         rmSync(join(original.settings.stateDir, "remotes", "retired-keys"), {
           recursive: true,

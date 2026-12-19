@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { ok, quietAll, refusal, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -42,7 +42,7 @@ const start = (fake: object, acp?: object) => {
   writeFileSync(join(drivers, "configured.json"), JSON.stringify(spec));
   rig.set("FAKE_ACP", JSON.stringify(fake));
   rig.set("HARNESS_KIT_RECORD", join(rig.base, "facts.ndjson"));
-  client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+  client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
 };
 beforeEach(() => {
   rig = makeRig();

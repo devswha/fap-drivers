@@ -1,5 +1,5 @@
-import { isRecord } from "../core/files.ts";
-import type { ErrorBody } from "../core/result.ts";
+import { isRecord } from "../core/disk/files.ts";
+import type { ErrorBody } from "../core/primitives/result.ts";
 import { lastAnswered } from "../device/fleet-memory.ts";
 import { recordOf } from "./record.ts";
 

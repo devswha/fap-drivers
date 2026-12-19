@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import {
   host,
+  hostSetting,
   Refusal,
   same_node,
   type ErrorCode,
@@ -18,7 +19,7 @@ type ServeOptions = {
   readonly host?: string;
   /** Default 7787; 0 picks a free port. */
   readonly port?: number;
-  /** Every request must carry `Authorization: Bearer <token>`. Default: OMO_HARNESS_SERVE_TOKEN. */
+  /** Every request must carry `Authorization: Bearer <token>`. Default: FAP_DRIVERS_SERVE_TOKEN. */
   readonly token?: string;
   /** Passed to every stream; a test injects its clock and intervals here. */
   readonly stream?: Omit<FleetStreamParams, "signal" | "machines" | "include_archived">;
@@ -152,7 +153,7 @@ const route = async (
     const [, machine = "", thread = ""] = node;
     // The whole fleet, so the node keeps the children and chain the overview shows for it. A
     // fleet that cannot be read is answered as /v1/fleet answers it. The node is found under its
-    // id, or under the one a skill from before #87 gave its machine.
+    // id, or under the one a skill from before sisyphuslabs/omo-harness-skill#87 gave its machine.
     const snapshot = await client.fleet({ include_archived: true });
     if (snapshot.kind === "error") return failure(snapshot.error.code, snapshot.error.message);
     const found = snapshot.nodes.find((each) => same_node(`${machine}/${thread}`, each.id));
@@ -169,12 +170,12 @@ const route = async (
  */
 export const serve = (client: Harness, options: ServeOptions = {}) => {
   const hostname = options.host ?? "127.0.0.1";
-  const given = options.token ?? client.settings.env["OMO_HARNESS_SERVE_TOKEN"];
+  const given = options.token ?? hostSetting(client.settings.env, "FAP_DRIVERS_SERVE_TOKEN");
   // A blank token guards nothing, so it counts as none.
   const token = given === undefined || given.trim() === "" ? undefined : given;
   if (!LOOPBACK.includes(hostname) && token === undefined) {
-    throw new Refusal("scope_denied", `Serving on ${hostname} needs OMO_HARNESS_SERVE_TOKEN.`, {
-      next_action: "Bind 127.0.0.1, or set OMO_HARNESS_SERVE_TOKEN and send it as a bearer token.",
+    throw new Refusal("scope_denied", `Serving on ${hostname} needs FAP_DRIVERS_SERVE_TOKEN.`, {
+      next_action: "Bind 127.0.0.1, or set FAP_DRIVERS_SERVE_TOKEN and send it as a bearer token.",
       details: { reason: "serve_token_required" },
     });
   }

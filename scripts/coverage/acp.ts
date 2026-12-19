@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { harness } from "../sdk.ts";
 import { ACP_CLAUSES } from "../src/conformance/acp.ts";
 import { ROUNDTRIP_CLAUSES } from "../src/conformance/roundtrip.ts";
-import { VOCABULARY_KINDS } from "../src/core/vocabulary.ts";
+import { VOCABULARY_KINDS } from "../src/core/events/vocabulary.ts";
 import { ACP_CAPABILITIES, type CapabilityMap } from "../src/wire/acp/capabilities.ts";
 import { extract, type Row } from "./acp-extract.ts";
 import { clauses, proofs } from "./acp-proofs.ts";
@@ -12,7 +12,7 @@ import { verdicts, type Verdict } from "./acp-verdicts.ts";
 
 const rowsFile = join(import.meta.dir, "acp-rows.json");
 const tableFile = join(import.meta.dir, "../../references/coverage-acp.md");
-/** An `event` verdict names a kind of the entity vocabulary (core/vocabulary.ts). */
+/** An `event` verdict names a kind of the entity vocabulary (core/events/vocabulary.ts). */
 export const EVENT_TARGETS: ReadonlySet<string> = new Set(VOCABULARY_KINDS);
 const calls = new Set(
   Object.entries(harness.here)

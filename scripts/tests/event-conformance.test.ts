@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { driverFolder, EVENT_CLAUSES, runConformance, specFactory } from "../conformance.ts";
 import { EVENT_CHECKS, NOT_BUILT } from "../src/conformance/events.ts";
-import type { FapSpec } from "../src/driver/fap-spec.ts";
+import type { FapSpec } from "../src/driver-kit/fap-spec.ts";
 import { driverRpcAsks } from "./support/echo-driver.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -55,7 +55,7 @@ test("a harness that asks for approvals passes every built event clause", async 
   const results = await runConformance(driverRpcAsks, {
     binary: FAKE_ECHO,
     state_dir: join(rig.base, "kit"),
-    env: { OMO_HARNESS_DRIVERS: driverFolder(ECHO_DRIVER, "driverRpcAsks", join(rig.base, "d")) },
+    env: { FAP_DRIVERS_PATH: driverFolder(ECHO_DRIVER, "driverRpcAsks", join(rig.base, "d")) },
     events: true,
     clauses: [...EVENT_CLAUSES],
   });
@@ -73,7 +73,7 @@ test("a harness that asks for approvals passes every built event clause", async 
     })),
   );
   const notBuilt = results.filter((result) => result.verdict === "not_built");
-  expect(notBuilt.every((result) => result.detail.startsWith("spec only, #188: "))).toBe(true);
+  expect(notBuilt.every((result) => result.detail.startsWith("spec only, #10: "))).toBe(true);
 }, 300_000);
 
 test("an ACP agent passes the event clauses only an ACP agent can", async () => {
@@ -93,7 +93,7 @@ test("an ACP agent passes the event clauses only an ACP agent can", async () => 
     surface: "acp-v1",
     state_dir: join(rig.base, "acp"),
     env: {
-      OMO_HARNESS_DRIVERS: specs,
+      FAP_DRIVERS_PATH: specs,
       FAKE_ACP: JSON.stringify({
         caps: { loadSession: true, sessionCapabilities: { resume: {} } },
       }),

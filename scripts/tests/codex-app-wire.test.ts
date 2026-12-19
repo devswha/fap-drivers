@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
-import { approvalNotice, decide } from "../src/driver/approvals.ts";
-import { PRESETS } from "../src/driver/capabilities.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import { approvalNotice, decide } from "../src/driver-kit/approvals.ts";
+import { PRESETS } from "../src/driver-kit/capabilities.ts";
 import { accountOf } from "../src/drivers/codex-app/surfaces.ts";
-import { answerFor } from "../src/drivers/codex-app/wire.ts";
+import { context } from "./support/fake-codex-app-child.ts";
+import { openThread, forkThread, answerFor } from "../src/drivers/codex-app/wire.ts";
 
 const KINDS = ["command", "file_change", "permission", "question"] as const;
 const METHODS: Readonly<Record<(typeof KINDS)[number], string>> = {
@@ -14,34 +13,27 @@ const METHODS: Readonly<Record<(typeof KINDS)[number], string>> = {
   question: "item/tool/requestUserInput",
 };
 
-// What the reply lets codex do, read from its wire shape alone; a reply of no known shape is no
-// answer at all.
-const allows = (reply: Frame | undefined): boolean | undefined => {
-  if (!isRecord(reply?.["result"])) return undefined;
-  const result = reply["result"];
-  if ("decision" in result) return result["decision"] === "accept";
-  if (isRecord(result["permissions"])) return Object.keys(result["permissions"]).length > 0;
-  if (isRecord(result["answers"])) return Object.keys(result["answers"]).length > 0;
-  return undefined;
-};
-
 test("every preset answers each approval kind as the table decides, in that request's own shape", () => {
   const asked = { network: { enabled: true }, fileSystem: null };
-  const answers = PRESETS.flatMap((preset) =>
-    KINDS.map((kind) => ({
-      preset,
-      kind,
-      allowed: allows(
-        answerFor(preset)({ id: 1, method: METHODS[kind], params: { permissions: asked } })?.reply,
-      ),
-    })),
-  );
-
-  expect(answers).toEqual(
-    PRESETS.flatMap((preset) =>
-      KINDS.map((kind) => ({ preset, kind, allowed: decide(preset, kind) === "allow" })),
-    ),
-  );
+  for (const preset of PRESETS) {
+    const expected = {
+      command: { decision: decide(preset, "command") === "allow" ? "accept" : "decline" },
+      file_change: { decision: decide(preset, "file_change") === "allow" ? "accept" : "decline" },
+      permission: {
+        permissions: decide(preset, "permission") === "allow" ? { network: { enabled: true } } : {},
+        scope: "turn",
+      },
+      question: { answers: {} },
+    };
+    for (const kind of KINDS) {
+      const answer = answerFor(preset)({
+        id: 1,
+        method: METHODS[kind],
+        params: { permissions: asked },
+      });
+      expect(answer?.reply).toEqual({ id: 1, result: expected[kind] });
+    }
+  }
 });
 
 test("a request with no allow form is declined with an error under every preset", () => {
@@ -126,5 +118,20 @@ test("command and file-change approvals answer the exact decision literals codex
   ]) {
     expect(reply("full-access", method)).toEqual({ id: 2, result: { decision: "accept" } });
     expect(reply("read-only", method)).toEqual({ id: 2, result: { decision: "decline" } });
+  }
+});
+
+test("thread start, resume and fork select a provider only when configured", () => {
+  const thread = context();
+  const ref = { id: "existing" };
+  for (const provider of [undefined, "custom"]) {
+    for (const frame of [
+      openThread(thread, undefined, provider).params,
+      openThread(thread, ref, provider).params,
+      forkThread(thread, ref, provider),
+    ]) {
+      if (provider === undefined) expect(frame).not.toHaveProperty("modelProvider");
+      else expect(frame["modelProvider"]).toBe(provider);
+    }
   }
 });

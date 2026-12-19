@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pinnedSurface } from "../src/core/drivers.ts";
-import { claimKey, fingerprint } from "../src/core/idempotency.ts";
-import { ThreadId } from "../src/core/ids.ts";
+import { pinnedSurface } from "../src/core/drivers/drivers.ts";
+import { claimKey, fingerprint } from "../src/core/receipts/idempotency.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
 import { ok, quiet } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { surfaceRig, errorOf } from "./support/surface-rig.ts";
@@ -19,8 +19,8 @@ const { rig, envWith, client } = surfaceRig();
 
 test("a create forwarded to another machine carries the caller's env_given", async () => {
   const reach = makeReach(rig(), "ssh");
-  const drivers = envWith()["OMO_HARNESS_DRIVERS"] ?? "";
-  const caller = reach.client({ OMO_HARNESS_DRIVERS: drivers, OMO_HARNESS_ECHO_T_SHARED: "1" });
+  const drivers = envWith()["FAP_DRIVERS_PATH"] ?? "";
+  const caller = reach.client({ FAP_DRIVERS_PATH: drivers, FAP_DRIVERS_ECHO_T_SHARED: "1" });
 
   ok(await caller.device("far-box").thread_create({ harness: "echo-t" }));
   const there = ok(await reach.there.thread_list({ all_scope: true }));
@@ -34,11 +34,11 @@ test("a create forwarded to another machine carries the caller's env_given", asy
 test("an env-given client's discovery on another machine never reaches a shared surface", async () => {
   const reach = makeReach(rig(), "ssh");
   const log = join(rig().base, "far-asked.log");
-  const drivers = envWith()["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = envWith()["FAP_DRIVERS_PATH"] ?? "";
   const caller = reach.client({
-    OMO_HARNESS_DRIVERS: drivers,
-    OMO_HARNESS_ECHO_T_SHARED: "1",
-    OMO_HARNESS_ECHO_T_ASKED: log,
+    FAP_DRIVERS_PATH: drivers,
+    FAP_DRIVERS_ECHO_T_SHARED: "1",
+    FAP_DRIVERS_ECHO_T_ASKED: log,
   });
 
   const models = await caller.device("far-box").models({ harness: "echo-t" });
@@ -140,8 +140,8 @@ test("a keyed fork whose maker died mid-copy hands its retry a still-marked clai
 
 test("a thread read through device(name) shows the surface it runs on", async () => {
   const reach = makeReach(rig(), "ssh");
-  const drivers = envWith()["OMO_HARNESS_DRIVERS"] ?? "";
-  const far = reach.client({ OMO_HARNESS_DRIVERS: drivers }).device("far-box");
+  const drivers = envWith()["FAP_DRIVERS_PATH"] ?? "";
+  const far = reach.client({ FAP_DRIVERS_PATH: drivers }).device("far-box");
 
   const made = ok(await far.thread_create({ harness: "echo-t" }));
   const listed = ok(await far.thread_list({ all_scope: true }));

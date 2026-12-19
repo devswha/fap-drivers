@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importAgy, type ImportReport } from "../src/core/import-agy.ts";
+import { importAgy, type ImportReport } from "../src/core/create/import-agy.ts";
 import { makeZombie } from "./support/zombie.ts";
 import { safeSignal } from "./support/safe-signal.ts";
 

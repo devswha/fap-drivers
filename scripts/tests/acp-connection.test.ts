@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { Json } from "../src/core/files.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { openConnection, type Served } from "../src/wire/acp/connection.ts";
 import { ACP_ERRORS, AcpError, readFrames, RpcRefusal } from "../src/wire/acp/jsonrpc.ts";
 

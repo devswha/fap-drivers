@@ -10,7 +10,7 @@ Who the creator is, first match wins:
 
 | Kind | When | `by.id` |
 |---|---|---|
-| `harness_thread` | `OMO_HARNESS_THREAD` is set: the caller runs inside a harness thread | `<machine>/<thread>`, the machine from `OMO_HARNESS_MACHINE` |
+| `harness_thread` | `FAP_DRIVERS_THREAD` is set: the caller runs inside a harness thread | `<machine>/<thread>`, the machine from `FAP_DRIVERS_MACHINE` |
 | `omo_session` | `PI_SESSION_ID` is set | `session:<id>`, with `session_file` from `PI_SESSION_FILE` |
 | `terminal` | `HC_TERMINAL_ID` is set | `terminal:<id>@<machine>` |
 | `process` | none of these | `process:<parent pid>@<machine>`, with `pid`, `ppid` and `command` |
@@ -24,7 +24,7 @@ A create on another machine works the creator out on the calling machine (the de
 
 A thread that runs under another id leaves an alias at create time in `<state>/lineage/<id>.json`, `{ node, origin, recorded_at }`: a thread of the caller's thread tools under its thread id (which is its omo session id), a device thread under its thread id, and a local thread under its harness session id once the runner learns it. Aliases are written once and never removed, not by `thread_close` and not with a pointer.
 
-An omo session cannot be handed `OMO_HARNESS_THREAD`, so a thread created inside one names `session:<id>` as its creator. When a snapshot is assembled, a parent `session:<id>` (or a bare thread id) resolves to the thread an alias any machine reported for it names; the alias is authoritative. Only without an alias does it resolve to the live node whose `thread` or `session_id` is that id. A thread known only by its alias is followed up through its own recorded parent, alias by alias. The node's view then takes the resolved id as `parent`, the resolved thread's chain plus that thread as `ancestors` (at most 32, the newest kept, `truncated: true` when cut) and its `root`. The stored `origin` stays as written.
+An omo session cannot be handed `FAP_DRIVERS_THREAD`, so a thread created inside one names `session:<id>` as its creator. When a snapshot is assembled, a parent `session:<id>` (or a bare thread id) resolves to the thread an alias any machine reported for it names; the alias is authoritative. Only without an alias does it resolve to the live node whose `thread` or `session_id` is that id. A thread known only by its alias is followed up through its own recorded parent, alias by alias. The node's view then takes the resolved id as `parent`, the resolved thread's chain plus that thread as `ancestors` (at most 32, the newest kept, `truncated: true` when cut) and its `root`. The stored `origin` stays as written.
 
 ### Child identity
 
@@ -32,14 +32,14 @@ The runner sets two variables for every harness child, after the driver's own sc
 
 | Variable | Value |
 |---|---|
-| `OMO_HARNESS_THREAD` | The child's own thread id |
-| `OMO_HARNESS_MACHINE` | The machine id of the runner |
+| `FAP_DRIVERS_THREAD` | The child's own thread id |
+| `FAP_DRIVERS_MACHINE` | The machine id of the runner |
 
 A child that creates a thread of its own, through this SDK on any machine, is therefore recorded as that thread's parent.
 
 ### Machine id and node id
 
-Use the complete `nodes[].id` from `fleet --json` as `thread` for `thread_read` and `thread_send`. A machine ID is the normalized `OMO_HARNESS_MACHINE` or whole hostname (lowercase, without a final `.local`); an internal dot is retained. A name longer than 63 characters, the most an address carries, keeps its first 54 characters and ends in `-` and 8 hex digits of its SHA-256 (`references/link.md` section 7). A skill from before that rule cut such a name to its first 63 characters, and that ID still names the machine: an address with it reaches the machine, a parent recorded with it is that machine's node of the same thread, and a node an older skill reports under it counts on the machine's row.
+Use the complete `nodes[].id` from `fleet --json` as `thread` for `thread_read` and `thread_send`. A machine ID is the normalized `FAP_DRIVERS_MACHINE` or whole hostname (lowercase, without a final `.local`); an internal dot is retained. A name longer than 63 characters, the most an address carries, keeps its first 54 characters and ends in `-` and 8 hex digits of its SHA-256 (`references/link.md` section 7). A skill from before that rule cut such a name to its first 63 characters, and that ID still names the machine: an address with it reaches the machine, a parent recorded with it is that machine's node of the same thread, and a node an older skill reports under it counts on the machine's row.
 
 For a process thread and a CLI-controlled `omo` thread, the fleet address is `<controller-machine>/<harness-UUID>`. Both select the record and turn history on the controller. For the latter, `machine` identifies the execution device and `session_id` identifies the upstream OmO session. `<relay-device-ID>/<session_id>` addresses that session **directly** with a receiver-bound tools port; `<relay-device-ID>/<controller-harness-UUID>` is not its address. A direct session write is not a new controller turn. For a thread opened through `connect({ tools })`, the fleet address uses the original receiver's device ID and whole thread ID, not a placement label that may have moved.
 
@@ -99,14 +99,14 @@ For a process thread and a CLI-controlled `omo` thread, the fleet address is `<c
 ## 3. Calls
 
 ```js
-const snapshot = await harness.fleet()                              // every reachable machine
-await harness.fleet({ machines: "local" })                          // this machine only
-await harness.fleet({ machines: ["build-box"], include_archived: true, timeout_ms: 5000 })
-await harness.device("build-box").call("fleet_local", {})           // one machine's own rows
+const snapshot = await fap.fleet()                              // every reachable machine
+await fap.fleet({ machines: "local" })                          // this machine only
+await fap.fleet({ machines: ["build-box"], include_archived: true, timeout_ms: 5000 })
+await fap.device("build-box").call("fleet_local", {})           // one machine's own rows
 ```
 
 - `fleet({ machines?, include_archived?, timeout_ms? })` answers a `FleetSnapshot`. `machines` is `"all"`, `"local"`, or a list of names (`local` or this machine's id names this machine). Machines are asked at once; each has `timeout_ms` (default 20000) to answer. One machine failing never fails the call.
-- `"all"` (the default) lists this machine, every roster row whatever its state, every device this machine created threads on, and every machine that answered a fleet read before (kept in `<state>/fleet/machines.json`, a list of `{ machine, last_ok_at, last_seen_state }`). A device known only through a thread-tools pointer is a `cached` row with `error: "tools_only"`. The roster read has the same `timeout_ms` as a device. One machine is one row: every name (roster, relay, pointer, memory) is compared by its machine id, the rule of `OMO_HARNESS_MACHINE`'s default (whole, lowercased, without a final `.local`), and a relay label that names a host (`omo CLI on <host>.local`) by that host, so `Build-Box` and `omo CLI on build-box.local` join the roster's `build-box`, and a name that is this machine's id adds no row. The first source to name a machine keeps its row. A relay device that matches no roster machine is a row of its own, under its plain name when the relay has one. A roster row that is not `connected` is not asked: its row is `unreachable` with `error: "roster:<state>"`, or `cached` with `error: "relay_only"` when the relay lists that machine online. A device only the account relay lists is asked under ssh, and under herdr-core is a `cached` row with `error: "relay_only"`. When the herdr-core roster cannot be read, a machine known only from an earlier answer is `unreachable` with `error: "roster_unavailable"`.
+- `"all"` (the default) lists this machine, every roster row whatever its state, every device this machine created threads on, and every machine that answered a fleet read before (kept in `<state>/fleet/machines.json`, a list of `{ machine, last_ok_at, last_seen_state }`). A device known only through a thread-tools pointer is a `cached` row with `error: "tools_only"`. The roster read has the same `timeout_ms` as a device. One machine is one row: every name (roster, relay, pointer, memory) is compared by its machine id, the rule of `FAP_DRIVERS_MACHINE`'s default (whole, lowercased, without a final `.local`), and a relay label that names a host (`omo CLI on <host>.local`) by that host, so `Build-Box` and `omo CLI on build-box.local` join the roster's `build-box`, and a name that is this machine's id adds no row. The first source to name a machine keeps its row. A relay device that matches no roster machine is a row of its own, under its plain name when the relay has one. A roster row that is not `connected` is not asked: its row is `unreachable` with `error: "roster:<state>"`, or `cached` with `error: "relay_only"` when the relay lists that machine online. A device only the account relay lists is asked under ssh, and under herdr-core is a `cached` row with `error: "relay_only"`. When the herdr-core roster cannot be read, a machine known only from an earlier answer is `unreachable` with `error: "roster_unavailable"`.
 - `device(name).call("fleet_local", { include_archived? })`, the internal call `fleet()` reads each machine with, answers `{ machine, as_of, nodes, aliases, skill_head?, error? }`: that machine's threads of every workspace, its thread-tools threads and its lineage aliases. A thread record that cannot be read is skipped and named in `error`. A thread-tools thread takes its live status and model from `tools.thread_list` on a client connected with thread tools, and on any other client from the account relay's `omo thread list --all-scope --json` (every state), as the `omo` harness reads the relay. A thread the listing shows `inactive` (resumable, no live runtime) is `inactive`, which the CLI tree prints as `inactive  stopped`; one it shows closed, or no longer lists, is `archived`. Only when neither answers is it `unknown` and `cached`, and the CLI prints `?` for what is unknown. The fleet view writes no pointer from what it reads; `thread_list` on a client without thread tools does not ask the relay and lists a tools thread as its pointer has it, with `stale: true`.
 - In this process `fleet()` also takes `now` and `timer` (`(machine, ms) => AbortSignal`, the deadline of one read), which a test injects; neither crosses the wire.
 - `fleet_events({ ...fleet params, local_interval_ms?, device_interval_ms?, signal?, clock? })` is an async iterator of `FleetEvent`s; it throws `invalid_arguments` for a bad parameter.
@@ -134,8 +134,8 @@ bun scripts/cli.ts fleet --local --archived
 bun scripts/cli.ts fleet --machines build-box,local
 bun scripts/cli.ts fleet --watch                  # draw again on every change
 bun scripts/cli.ts fleet --watch --json           # one FleetEvent per line
-bun scripts/cli.ts call fleet <<< '{"machines":"local"}'
-bun scripts/cli.ts call fleet_local --device build-box <<< '{}'
+bun scripts/cli.ts call fleet '{"machines":"local"}'
+bun scripts/cli.ts call fleet_local --device build-box
 ```
 
 The tree prints one line per machine, then each outside creator with the nodes it created and each root with its own, indented with `├─ `, `└─ ` and `│  `:
@@ -169,7 +169,7 @@ Errors use the SDK's error shape. Any other method answers 405.
 
 Security defaults:
 
-- It binds `127.0.0.1` by default. A host other than `127.0.0.1`, `::1` or `localhost` is refused (exit 2) unless `OMO_HARNESS_SERVE_TOKEN` is set to a non-blank value.
-- With `OMO_HARNESS_SERVE_TOKEN` set, every request needs `Authorization: Bearer <token>`; without it the answer is 401. The comparison takes the same time for any guess.
+- It binds `127.0.0.1` by default. A host other than `127.0.0.1`, `::1` or `localhost` is refused (exit 2) unless `FAP_DRIVERS_SERVE_TOKEN` is set to a non-blank value.
+- With `FAP_DRIVERS_SERVE_TOKEN` set, every request needs `Authorization: Bearer <token>`; without it the answer is 401. The comparison takes the same time for any guess.
 - `Access-Control-Allow-Origin` is sent only to a page on `http(s)://localhost[:port]` or `127.0.0.1[:port]`.
 - No route changes anything, and no answer carries message or response text. A device's rows are rebuilt field by field from this shape, and anything else it sends is dropped.

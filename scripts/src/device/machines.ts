@@ -1,8 +1,8 @@
-import type { Settings } from "../core/env.ts";
-import { deviceKey, LABEL_HOST } from "../core/origin.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { deviceKey, LABEL_HOST } from "../core/thread-store/origin.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { confirmed } from "./machine-probe.ts";
-import { isDeviceName } from "../core/target.ts";
+import { isDeviceName } from "../core/thread-store/target.ts";
 import { LOCAL, transportOf } from "./reach.ts";
 import {
   joinRelay,
@@ -15,7 +15,8 @@ import {
   type RelayRow,
   type SelfNames,
 } from "./machine-drafts.ts";
-import { reachRoster, relayRoster, type Relay, type RosterRow } from "./roster.ts";
+import { relayRoster, type Relay } from "./relay-roster.ts";
+import { reachRoster, type RosterRow } from "./roster.ts";
 
 // One rule says which machine a name names, applied once where a call names its machine (the PR
 // body's design note); the Machine it returns is carried to every step after. The machines are
@@ -185,7 +186,7 @@ export const machineIn = (sources: Sources, name: string, aliases = true): Machi
       "is a host more than one roster machine carries",
     );
   if (carrying[0] !== undefined) return machineOf(carrying[0], name, sources);
-  // An id a skill from before #87 cut a long machine name to (core/origin.ts cutKey), which the
+  // An id a skill from before sisyphuslabs/omo-harness-skill#87 cut a long machine name to (core/thread-store/origin.ts cutKey), which the
   // addresses that machine printed then carry, still names it: after its whole names and hosts,
   // before a short name is read as an alias.
   const cut = drafts.filter((draft) => draft.cuts?.has(id) === true);

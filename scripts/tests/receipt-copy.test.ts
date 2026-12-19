@@ -3,7 +3,7 @@ import { chmodSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { driverFolder } from "../conformance.ts";
 import { connect } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { ok, testEnv } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
@@ -14,7 +14,7 @@ test("a typed refusal after the receiver copied never releases the fork or advis
   const rig = makeRig();
   const reach = makeReach(rig, "ssh");
   const client = reach.client({
-    OMO_HARNESS_DRIVERS: driverFolder(surface, "driver", join(rig.base, "surfaces")),
+    FAP_DRIVERS_PATH: driverFolder(surface, "driver", join(rig.base, "surfaces")),
     ECHO_T_FORK_THROW: "not_found",
   });
   const far = client.device("peer");
@@ -52,7 +52,7 @@ test("confirmed copy without a local thread reports its copy id and a persistenc
     home: rig.base,
     env: {
       ...testEnv(rig),
-      OMO_HARNESS_DRIVERS: driverFolder(surface, "driver", join(rig.base, "surfaces")),
+      FAP_DRIVERS_PATH: driverFolder(surface, "driver", join(rig.base, "surfaces")),
     },
   });
   try {

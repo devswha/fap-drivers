@@ -1,12 +1,16 @@
-import type { Clock } from "../../core/clock.ts";
-import { asText, isRecord, type Json } from "../../core/files.ts";
+import type { Clock } from "../../core/primitives/clock.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import { HttpUnreachable } from "../../core/primitives/http.ts";
 
 // T3 Code's MCP endpoint over streamable HTTP (protocol 2025-06-18): one POST per JSON-RPC
 // message, the session named by the `mcp-session-id` header the server answers initialize with.
 // Every request has a deadline from the injected clock, so a server that stops answering never
 // holds a caller; the network comes in through `fetch`, so a test serves it.
 
-export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+export type Fetch = (
+  url: string,
+  init: RequestInit & { readonly signal: AbortSignal },
+) => Promise<Response>;
 
 /** What T3 talks through: the network and time, both replaceable by a test. */
 export type Wire = { readonly fetch: Fetch; readonly clock: Clock };
@@ -59,7 +63,7 @@ export const withDeadline = async <T>(
     return await work(expired.signal);
   } catch (error) {
     if (expired.signal.aborted) throw new Unreachable(`${what}: no answer within ${ms} ms`);
-    if (error instanceof TypeError) throw new Unreachable(`${what}: ${error.message}`);
+    if (error instanceof HttpUnreachable) throw new Unreachable(`${what}: ${error.message}`);
     throw error;
   } finally {
     done.abort();
@@ -172,7 +176,7 @@ export const openSession = async (wire: Wire, origin: string, token: string): Pr
     {
       protocolVersion: PROTOCOL,
       capabilities: {},
-      clientInfo: { name: "omo-harness", version: "1" },
+      clientInfo: { name: "fap-drivers", version: "1" },
     },
     CALL_MS,
   );

@@ -3,16 +3,16 @@ import { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import type { Settings } from "../../src/core/env.ts";
-import * as follow from "../../src/core/follow.ts";
-import * as keys from "../../src/core/idempotency.ts";
+import type { Settings } from "../../src/core/env-secrets/env.ts";
+import * as follow from "../../src/core/calls/follow.ts";
+import * as keys from "../../src/core/receipts/idempotency.ts";
 import * as linkFollow from "../../src/link/follow.ts";
-import { Refusal } from "../../src/core/result.ts";
-import { locate } from "../../src/core/target.ts";
-import * as ledger from "../../src/core/writer-ledger.ts";
-import * as streams from "../../src/device/streams.ts";
+import { Refusal } from "../../src/core/primitives/result.ts";
+import { locate } from "../../src/core/thread-store/target.ts";
+import * as ledger from "../../src/core/process/writer-ledger.ts";
+import * as streams from "../../src/device/events.ts";
 
-// The post-idle detector. Contract (#16): once `idle` was answered for a thread, no call that was
+// The post-idle detector. Contract (sisyphuslabs/omo-harness-skill#16): once `idle` was answered for a thread, no call that was
 // already under way writes anything of that thread again; only a call that registered as a writer
 // after that answer may. It is checked at every filesystem mutation the enrolment audit sees.
 //
@@ -26,7 +26,7 @@ import * as streams from "../../src/device/streams.ts";
 //   the process holds a lease on; caller-side records (forwarded-keys/, remotes/, lineage/, a
 //   forwarded key's repair record) to `caller`.
 // - Every state folder an idle was recorded for is judged (each SDK state of a process, not only
-//   OMO_HARNESS_STATE).
+//   FAP_DRIVERS_STATE).
 // - It is a violation, logged as `AFTER-IDLE`, when a scope has an idle answer and this process
 //   holds no lease on that scope (the thread's folder, or the caller lease) enrolled after it: a
 //   write after its lease left, or under another thread's lease, is caught either way.
@@ -45,7 +45,7 @@ const held = new Map<string, { readonly dir: string; readonly stamp: number }>()
 const keyThread = new AsyncLocalStorage<string>();
 const SRC = join(import.meta.dir, "..", "..", "src");
 
-// Read as the ledger's own readers read it (src/core/writer-ledger.ts): a commit in another
+// Read as the ledger's own readers read it (src/core/process/writer-ledger.ts): a commit in another
 // process holds the database for a moment, and a read without a busy timeout fails at once
 // (SQLITE_BUSY) instead of waiting it out.
 const total = (state: string): number => {
@@ -64,7 +64,7 @@ const total = (state: string): number => {
 };
 
 const enrol = ledger.enrol;
-void mock.module("../../src/core/writer-ledger.ts", () => ({
+void mock.module("../../src/core/process/writer-ledger.ts", () => ({
   ...ledger,
   enrol: (...args: Parameters<typeof enrol>) => {
     const [dir, token] = args;
@@ -92,7 +92,7 @@ void mock.module("../../src/core/writer-ledger.ts", () => ({
 }));
 
 const remember = keys.remember;
-void mock.module("../../src/core/idempotency.ts", () => ({
+void mock.module("../../src/core/receipts/idempotency.ts", () => ({
   ...keys,
   remember: (...args: Parameters<typeof remember>) =>
     keyThread.run(args[2].thread, () => remember(...args)),
@@ -117,7 +117,7 @@ const recordIdle = async (settings: Settings, address: string | undefined, all?:
 const pollThread = follow.pollThread;
 const followEvents = linkFollow.followEvents;
 const deviceEvents = streams.deviceEvents;
-void mock.module("../../src/core/follow.ts", () => ({
+void mock.module("../../src/core/calls/follow.ts", () => ({
   ...follow,
   pollThread: async (...args: Parameters<typeof pollThread>) => {
     const poll = await pollThread(...args);
@@ -135,7 +135,7 @@ void mock.module("../../src/link/follow.ts", () => ({
     }
   },
 }));
-void mock.module("../../src/device/streams.ts", () => ({
+void mock.module("../../src/device/events.ts", () => ({
   ...streams,
   deviceEvents: async function* (...args: Parameters<typeof deviceEvents>) {
     for await (const event of deviceEvents(...args)) {
@@ -174,7 +174,7 @@ const leaseOf = (state: string, scope: string) =>
 
 /**
  * Judges one mutation of `path`, under whichever state folder an idle was recorded for (every SDK
- * state of the process, not only OMO_HARNESS_STATE); logs `AFTER-IDLE` on a violation.
+ * state of the process, not only FAP_DRIVERS_STATE); logs `AFTER-IDLE` on a violation.
  */
 export const judgeAfterIdle = (op: string, path: string): void => {
   const log = env("WRITE_AUDIT");

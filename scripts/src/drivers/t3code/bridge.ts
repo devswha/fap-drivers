@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { homedir } from "node:os";
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import { ThreadId } from "../../core/ids.ts";
-import { readRecord, threadPath } from "../../core/store.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import { ThreadId } from "../../core/primitives/ids.ts";
+import { readRecord, threadPath } from "../../core/thread-store/store.ts";
 import { conforms, s } from "../../../vendor/surface/index.ts";
 import { interrupt, send } from "./client.ts";
 import { connect, stateDirOf, Unavailable } from "./connect.ts";

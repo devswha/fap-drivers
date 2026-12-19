@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import { connect, type Harness } from "../../sdk.ts";
-import { ThreadId } from "../core/ids.ts";
-import { loadRecords, threadPath } from "../core/store.ts";
+import { ThreadId } from "../core/primitives/ids.ts";
+import { loadRecords, threadPath } from "../core/thread-store/store.ts";
 import { clientFor, ok, quietAll, testEnv } from "../../tests/support/client.ts";
 import { makeRig, type Rig } from "../../tests/support/rig.ts";
 
@@ -53,7 +53,7 @@ test("a second writer is refused, and the owner's handoff makes the second the h
 
 test("the holding thread itself may hand its resource on", async () => {
   const { first, second } = await setUp();
-  const holder = as({ OMO_HARNESS_THREAD: first });
+  const holder = as({ FAP_DRIVERS_THREAD: first });
 
   expect(ok(await holder.writes_handoff({ resource: PR, to: second }))).toMatchObject({
     to: second,
@@ -64,7 +64,7 @@ test("the holding thread itself may hand its resource on", async () => {
 test("a third party is refused not_permitted and the hold is unchanged", async () => {
   const { first, second } = await setUp();
   const terminal = as({ HC_TERMINAL_ID: "someone-else" });
-  const otherThread = as({ OMO_HARNESS_THREAD: second });
+  const otherThread = as({ FAP_DRIVERS_THREAD: second });
 
   for (const caller of [terminal, otherThread]) {
     expect(await caller.writes_handoff({ resource: PR, to: second })).toEqual({

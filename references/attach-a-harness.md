@@ -48,7 +48,7 @@ if (mode === "print") {
 
 ## 4. Write the driver
 
-A driver file has one named export, `driver`, a function of the kit. It imports nothing: the types it needs are declared in the file, as a subset of `scripts/src/driver/contract.ts` and `specs.ts`. That keeps the file self-contained wherever it is copied, and the sha256 the registry pins covers all of its code.
+A driver file has one named export, `driver`, a function of the kit. It imports nothing: the types it needs are declared in the file, as a subset of `scripts/src/driver-kit/contract.ts` and `specs.ts`. That keeps the file self-contained wherever it is copied, and the sha256 the registry pins covers all of its code.
 
 ```ts
 export const driver = <Made>(kit: {
@@ -138,7 +138,7 @@ The capability object is what `harnesses()` shows a caller, and every call check
 | `fork` | `thread_create({ fork_from })` copies a thread's conversation. Claim it only with a `fork` function on the surface (section 5.1); a plain driver keeps it `false`. |
 | `structured_output` | `native`: the harness enforces a JSON schema itself. `prompted`: the core appends the schema to the message and parses the last JSON block of the answer. |
 | `usage` | What the result's usage holds: `tokens`, `tokens+cost` or `none`. |
-| `presets` | Only presets the harness can run without a human. A request it raises is answered by the one approval table (`driver/approvals.ts`, `decide(preset, kind)` for kind `command`, `file_change`, `permission`, `question` or `other`, reported as a notice); a preset whose requests no path of the driver can answer would hang the turn. |
+| `presets` | Only presets the harness can run without a human. A request it raises is answered by the one approval table (`driver-kit/approvals.ts`, `decide(preset, kind)` for kind `command`, `file_change`, `permission`, `question` or `other`, reported as a notice); a preset whose requests no path of the driver can answer would hang the turn. |
 | `reasoning` | The levels the driver maps to the harness's own setting; any other level is refused. |
 | `handover` | How the parent's skills and memory reach the child: `native` (the harness has its own), `skill-dir` (a folder of pointer skills), `index` (a context rule passed on every launch). |
 | `models` | `listed`: the driver has a `models` function and only those ids run. `free`: any name is passed through unchecked. |
@@ -169,9 +169,9 @@ const capabilities: Capabilities = {
 
 ### 5.1 Several surfaces
 
-A driver may list several ways of running its harness in `surfaces`, richest first. Each surface has its own `id` (unique in the driver), `label`, `capabilities`, `locate` and `open`, and may add `usable` (a check that costs no turn, answering `{ ok: false, reason, next_action? }`), `models`, `account`, `fork`, `prepare`, `interrupt_idle`, `close_thread`, `reconfigure` and `shared_server: true` (it attaches to a server other clients share). `account` and `fork` come exactly with their capability, or the registry rejects the file and says which. `ownSurface(driver, id)` in `driver/surfaces.ts` makes a surface from the driver's own fields, and a thread created before surfaces runs on that one. A driver without `surfaces` is one surface named `default`, so every existing driver file loads unchanged.
+A driver may list several ways of running its harness in `surfaces`, richest first. Each surface has its own `id` (unique in the driver), `label`, `capabilities`, `locate` and `open`, and may add `usable` (a check that costs no turn, answering `{ ok: false, reason, next_action? }`), `models`, `account`, `fork`, `prepare`, `interrupt_idle`, `close_thread`, `reconfigure` and `shared_server: true` (it attaches to a server other clients share). `account` and `fork` come exactly with their capability, or the registry rejects the file and says which. `ownSurface(driver, id)` in `driver-kit/surfaces.ts` makes a surface from the driver's own fields, and a thread created before surfaces runs on that one. A driver without `surfaces` is one surface named `default`, so every existing driver file loads unchanged.
 
-`thread_create` takes the first surface that is located, usable and offers what the call needs, and the thread keeps it for good. A built-in `terminal` surface (`driver/terminal-surface.ts`) runs a CLI in a herdr-core terminal and offers only `full-access`, because the bridge cannot answer a dialog.
+`thread_create` takes the first surface that is located, usable and offers what the call needs, and the thread keeps it for good. A built-in `terminal` surface (`driver-kit/terminal-surface.ts`) runs a CLI in a herdr-core terminal and offers only `full-access`, because the bridge cannot answer a dialog.
 
 ## 6. Run the kit
 
@@ -193,11 +193,11 @@ For a driver with surfaces, add `--surface <id>`: every clause judges that surfa
 
 ## 7. Install it, or contribute it
 
-To use the driver on one machine, put the file in `~/.config/omo-harness/drivers/`, or in a folder named by `OMO_HARNESS_DRIVERS` (an absolute path). The registry imports every `.ts` file there, so keep only driver files in it. `harnesses()` then lists the driver with `origin: "external"`; a file that fails to load is listed under `rejected` with its path and the reason, and an id that is already taken stays with the first driver that took it, built-ins first. `driver` finds its binary through `locate` on that machine, or the caller names one with `bins`. The test's client does both, pointing the folder at the examples and the binary at the stand-in:
+To use the driver on one machine, put the file in `~/.config/fap-drivers/drivers/`, or in a folder named by `FAP_DRIVERS_PATH` (an absolute path). The registry imports every `.ts` file there, so keep only driver files in it. `harnesses()` then lists the driver with `origin: "external"`; a file that fails to load is listed under `rejected` with its path and the reason, and an id that is already taken stays with the first driver that took it, built-ins first. `driver` finds its binary through `locate` on that machine, or the caller names one with `bins`. The test's client does both, pointing the folder at the examples and the binary at the stand-in:
 
 ```ts
   connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
     home: rig.base,
     bins: { example: FAKE },
   });
@@ -211,13 +211,13 @@ A thread on it is created and read like any other:
   expect(read.turn).toMatchObject({ status: "success", response: "echo: hello" });
 ```
 
-A thread records the driver file's real path and sha256. When the file changes, the next turn sent to an existing thread is refused with `driver_changed`: restore the file or create a new thread. `thread_close` still closes such a thread; the driver's `close_thread` hook is skipped and the answer carries a `warning` saying so. To use the driver on another machine, install the file in that machine's drivers folder; `harness.device(name).harnesses()` answers from that machine's registry.
+A thread records the driver file's real path and sha256. When the file changes, the next turn sent to an existing thread is refused with `driver_changed`: restore the file or create a new thread. `thread_close` still closes such a thread; the driver's `close_thread` hook is skipped and the answer carries a `warning` saying so. To use the driver on another machine, install the file in that machine's drivers folder; `fap.device(name).harnesses()` answers from that machine's registry.
 
-To contribute the driver to this skill, move it to `scripts/src/drivers/<id>.ts` (a built-in may import the contract types from `scripts/src/driver/`), add the fake under `scripts/tests/support/`, the recorded wire under `scripts/tests/fixtures/wire/`, and a test that runs `runConformance` on it against the fake and expects no `fail`, as `scripts/tests/agy.test.ts` does.
+To contribute the driver to this skill, move it to `scripts/src/drivers/<id>.ts` (a built-in may import the contract types from `scripts/src/driver-kit/`), add the fake under `scripts/tests/support/`, the recorded wire under `scripts/tests/fixtures/wire/`, and a test that runs `runConformance` on it against the fake and expects no `fail`, as `scripts/tests/agy.test.ts` does.
 
 ## 8. What is not built
 
 These attachments do not exist yet. Each note says what it would need from the contract.
 
 - **A terminal screen shim without herdr-core.** Path (b) relies on herdr-core for the terminal that outlives each runner and for the working or idle status that ends a turn. A shim of its own would be an rpc driver whose child owns a pseudo-terminal, with `settled` derived from a status it would have to detect on its own and the answer cut from the screen as `scripts/src/bridges/screen.ts` does. The contract has what it needs; the missing piece is a reliable turn-end signal.
-- **The Claude Agent SDK and the Codex app server** arrive as surfaces of the built-in `claude` and `codex` drivers, ahead of `print` and `exec` (issue #28).
+- **The Claude Agent SDK and the Codex app server** arrive as surfaces of the built-in `claude` and `codex` drivers, ahead of `print` and `exec` (issue sisyphuslabs/omo-harness-skill#28).

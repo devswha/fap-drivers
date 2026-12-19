@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
-import type { CreateParams, Host, ThreadContext } from "../src/driver/contract.ts";
-import { kit } from "../src/driver/kit.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import type { CreateParams, Host, ThreadContext } from "../src/driver-kit/contract.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { controlSocket } from "../src/drivers/codex-app/client.ts";
 import { appServerSurfaces } from "../src/drivers/codex-app/surfaces.ts";
 import { driver as codexDriver } from "../src/drivers/codex.ts";
@@ -230,7 +230,7 @@ test("two processes checking one binary at once share a single handshake", async
   const record = join(base, "facts.ndjson");
   const script = `
     const { appServerSurfaces } = await import(${JSON.stringify(join(import.meta.dir, "..", "src", "drivers", "codex-app", "surfaces.ts"))});
-    const { kit } = await import(${JSON.stringify(join(import.meta.dir, "..", "src", "driver", "kit.ts"))});
+    const { kit } = await import(${JSON.stringify(join(import.meta.dir, "..", "src", "driver-kit", "kit.ts"))});
     const host = {
       env: { ...process.env, CODEX_HOME: ${JSON.stringify(join(base, "own"))}, HARNESS_KIT_RECORD: ${JSON.stringify(record)} },
       home: ${JSON.stringify(base)},

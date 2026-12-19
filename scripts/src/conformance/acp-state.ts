@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { signalProcess } from "../core/child.ts";
-import { isRecord } from "../core/files.ts";
-import { TurnId } from "../core/ids.ts";
-import { readLock } from "../core/lock.ts";
-import { turnFiles } from "../core/turns.ts";
+import { signalProcess } from "../core/process/group-ending.ts";
+import { isRecord } from "../core/disk/files.ts";
+import { TurnId } from "../core/primitives/ids.ts";
+import { readLock } from "../core/process/lock.ts";
+import { turnFiles } from "../core/thread-store/turns.ts";
 import { acpBench, calls, onV2, paramsOf, resumable } from "./acp-kit.ts";
 import {
   ClauseFailed,
@@ -74,7 +74,7 @@ const prompted = (bench: AcpBench, said: string): number =>
 // The agent holds its idle state after its answer (`hold_reply`); the runner is cut once its record
 // holds that answer, leaving the orphan agent alive. The next turn is sent immediately: recovery
 // ends the still-running orphan, waits boundedly for it to exit, and collects the cut turn
-// uniformly through `session/status` (core/recover.ts).
+// uniformly through `session/status` (core/turn-runner/recover.ts).
 const recovered = async (kit: Kit): Promise<Conditions> => {
   const caps = { session: { status: {} } };
   const bench = acpBench(kit, "recover", { caps }, ["hold_reply"]);

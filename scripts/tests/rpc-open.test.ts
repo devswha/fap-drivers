@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { openUnlessInterrupted } from "../src/driver/rpc-open.ts";
+import { openUnlessInterrupted } from "../src/driver-kit/rpc-open.ts";
 
 // A child's open races the turn's interrupt: an open the agent never answers must not hold the
 // turn, and one that answered first keeps its ref.

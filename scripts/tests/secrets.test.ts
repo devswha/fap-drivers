@@ -2,16 +2,16 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { HIDDEN } from "../src/core/redact.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
 import {
   appendText,
   checkPublication,
   withPublication,
   writeText,
-} from "../src/core/publication.ts";
-import { threadPath } from "../src/core/store.ts";
+} from "../src/core/redaction/publication.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { HANDED_OPS, op_list } from "../src/ops/index.ts";
-import { isRecord, type Json } from "../src/core/files.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import { callerFrame, encode } from "../src/link/frames.ts";
 import { linkTo } from "../src/link/link.ts";
 import { answer, framesOn } from "./support/link-kit/by-hand.ts";
@@ -41,7 +41,7 @@ const TOKEN = "tok_9f8e7d6c5b4a3210";
 // so the test's own secret value is NEVER placed in process.env.
 const writePieceAcpDriver = (base: string, dir: string, id: string, mode: "fail" | "ok"): void => {
   mkdirSync(dir, { recursive: true });
-  // Keep the runnable agent outside OMO_HARNESS_DRIVERS so loadDrivers never imports it as a driver.
+  // Keep the runnable agent outside FAP_DRIVERS_PATH so loadDrivers never imports it as a driver.
   const agentPath = join(base, `${id}-agent.ts`);
   writeFileSync(
     agentPath,
@@ -102,7 +102,7 @@ test("a secret token printed alone is hidden in events, thread_read, error and t
   const drivers = join(rig.base, "drivers-piece-1");
   writePieceAcpDriver(rig.base, drivers, "acp-piece-1", "fail");
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
     secrets: { API_AUTH: `Bearer ${TOKEN}` },
     home: rig.base,
   });
@@ -138,7 +138,7 @@ test("JSON-escaped and ASCII-escaped secret parts in a tool call input are hidde
   const drivers = join(rig.base, "drivers-piece-2");
   writePieceAcpDriver(rig.base, drivers, "acp-piece-2", "ok");
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
     secrets: { API_AUTH: `Bearer ${secretPiece}` },
     home: rig.base,
   });
@@ -334,7 +334,7 @@ test("device calls carry secrets only on HANDED_OPS (L19) and older far hosts re
   expect(JSON.stringify(execHello)).not.toContain(TOKEN);
   await execLink.close();
 
-  const olderSkill = join(execReach.far, ".agents", "skills", "omo-harness");
+  const olderSkill = join(execReach.far, ".agents", "skills", "fap-drivers");
   unlinkSync(olderSkill);
   mkdirSync(join(olderSkill, "scripts"), { recursive: true });
   writeFileSync(

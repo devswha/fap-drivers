@@ -3,16 +3,16 @@ import { mkdtempSync, readdirSync, realpathSync, rmSync, statSync, utimesSync } 
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { reserveSlot } from "../src/core/slots.ts";
-import * as slots from "../src/core/slots.ts";
-import * as steers from "../src/core/steers.ts";
-import { ringBell } from "../src/core/inbox-bell.ts";
-import { runThread } from "../src/core/runner.ts";
-import { publishSteer, readSteer, type SteerSlot } from "../src/core/steers.ts";
-import { watchPaths } from "../src/core/tail.ts";
-import { turnFiles } from "../src/core/slots.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { reserveSlot } from "../src/core/thread-store/slots.ts";
+import * as slots from "../src/core/thread-store/slots.ts";
+import * as steers from "../src/core/thread-store/steers.ts";
+import { ringBell } from "../src/core/thread-store/inbox-bell.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { publishSteer, readSteer, type SteerSlot } from "../src/core/thread-store/steers.ts";
+import { watchPaths } from "../src/core/disk/tail.ts";
+import { turnFiles } from "../src/core/thread-store/slots.ts";
 import { quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { noticedWatching } from "./support/notices.ts";
 import { makeRig } from "./support/rig.ts";
@@ -108,7 +108,7 @@ test("a runner whose inbox never rescans takes a steer sent through the SDK into
   const read = spyOn(steers, "readSteer");
   try {
     rig.hold();
-    rig.set("OMO_HARNESS_RESCAN_MS", String(NO_RESCAN_MS));
+    rig.set("FAP_DRIVERS_RESCAN_MS", String(NO_RESCAN_MS));
     const client = connect({ env: testEnv(rig), home: rig.base });
     const home = await rig.thread({ mode: "rpc" });
     const thread = basename(home);

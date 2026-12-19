@@ -242,10 +242,12 @@ const EVERY_FIELD: Request[] = [
     _meta: { k: "v" },
   },
 ];
+// How many keys and strings the face sends an editor for each request above.
+const SENT_STRINGS = { v1: [49, 26], v2: [50, 26] };
 
 test("every string of every field the face puts to an editor is stripped and cut", async () => {
   for (const version of ["v1", "v2"] as const)
-    for (const request of EVERY_FIELD) {
+    for (const [at, request] of EVERY_FIELD.entries()) {
       const keepIds = hostileRequest(request);
       const editor = { elicitation: { form: {}, url: {} } };
       const { asking, sent } = rig(
@@ -257,7 +259,7 @@ test("every string of every field the face puts to an editor is stripped and cut
       await ask(asking, "s", keepIds, new AbortController().signal);
       expect(sent.length).toBe(1);
       const all = strings(sent[0]);
-      expect(all.length).toBeGreaterThan(5);
+      expect(all).toHaveLength(SENT_STRINGS[version][at] ?? 0);
       for (const each of all) {
         expect([version, each.slice(0, 12), unshown(each)]).toEqual([
           version,

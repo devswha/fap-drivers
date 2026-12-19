@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { Readable, Writable } from "node:stream";
-import { signalGroup } from "../../core/child.ts";
-import type { ChildHandle, SpawnCommand } from "../../driver/contract.ts";
+import { signalGroup } from "../../core/process/group-ending.ts";
+import type { ChildHandle, SpawnCommand } from "../../driver-kit/contract.ts";
 import type { ErrorListener, ExitListener, SdkSpawned, SdkSpawnOptions } from "./load.ts";
 
 // The SDK starts Claude Code through `spawnClaudeCodeProcess`. Handing it the core's child keeps

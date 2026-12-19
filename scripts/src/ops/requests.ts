@@ -1,4 +1,4 @@
-import { answerRequest } from "../core/request-answer.ts";
+import { answerRequest } from "../core/requests/request-answer.ts";
 import { refuseRequests } from "../device/tools-route.ts";
 import { operation } from "./define.ts";
 import { inputs } from "./fields.ts";

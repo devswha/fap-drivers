@@ -18,9 +18,9 @@ export const skillAt = async (revision: string, dir: string): Promise<string> =>
   return dir;
 };
 
-/** The far home's skill as `cli.ts` is reached there: `$HOME/.agents/skills/omo-harness`. */
+/** The far home's skill as `cli.ts` is reached there: `$HOME/.agents/skills/fap-drivers`. */
 export const farSkill = (reach: Reach): string =>
-  join(reach.far, ".agents", "skills", "omo-harness");
+  join(reach.far, ".agents", "skills", "fap-drivers");
 
 /**
  * Makes the far home's skill one from before `link serve`: it answers every command this skill
@@ -43,9 +43,9 @@ export const withoutLinkServe = (reach: Reach): void => {
   );
 };
 
-/** Writes `~/.config/omo-harness/links.json` under `home`: the pipe command for each device. */
+/** Writes `~/.config/fap-drivers/links.json` under `home`: the pipe command for each device. */
 export const writeLinks = (home: string, pipes: Readonly<Record<string, readonly string[]>>) => {
-  const path = join(home, ".config", "omo-harness", "links.json");
+  const path = join(home, ".config", "fap-drivers", "links.json");
   mkdirSync(dirname(path), { recursive: true });
   const links = Object.fromEntries(Object.entries(pipes).map(([name, pipe]) => [name, { pipe }]));
   writeFileSync(path, JSON.stringify(links));
@@ -55,5 +55,5 @@ export const writeLinks = (home: string, pipes: Readonly<Record<string, readonly
 export const standInCommand = (rigBase: string): readonly string[] => [
   join(rigBase, "reach-bin", "ssh"),
   "far-box",
-  `exec bun "$HOME/.agents/skills/omo-harness/scripts/cli.ts" link serve`,
+  `exec bun "$HOME/.agents/skills/fap-drivers/scripts/cli.ts" link serve`,
 ];

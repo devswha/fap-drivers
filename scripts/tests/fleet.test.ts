@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { localNodes, scanLocal } from "../src/core/fleet.ts";
+import { localNodes, scanLocal } from "../src/core/fleet/fleet.ts";
 import { fleetSnapshot } from "../src/device/fleet.ts";
-import { assemble } from "../src/core/fleet-tree.ts";
-import { writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { turnFiles } from "../src/core/turns.ts";
+import { assemble } from "../src/core/fleet/fleet-tree.ts";
+import { writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
 import {
   fleetSettings,
   MACHINE,

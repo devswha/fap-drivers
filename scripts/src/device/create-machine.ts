@@ -1,5 +1,5 @@
-import type { Settings } from "../core/env.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { ownNames } from "./machine-drafts.ts";
 import { confirmed } from "./machine-probe.ts";
 import { machineIn, readSources, type Machine, type Sources } from "./machines.ts";

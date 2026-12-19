@@ -13,7 +13,7 @@ import { makeRig, type Rig } from "./support/rig.ts";
 // would ignore the flag and answer today's stream, so the caller refuses before it subscribes.
 // And a command line that names a vocabulary this skill does not serve is refused, not ignored.
 
-const BEFORE_VOCABULARY = "db2ca74";
+const BEFORE_VOCABULARY = "29f84f6de7cc";
 
 let rig: Rig;
 let reach: Reach;

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HarnessEvent } from "../src/driver/contract.ts";
-import { isRecord, type Json } from "../src/core/files.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import type { Capabilities } from "../src/drivers/t3code/answers.ts";
 import {
   levelsOf,

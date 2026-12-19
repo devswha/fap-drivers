@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeJson } from "../src/core/files.ts";
-import { spawnRecorded } from "../src/core/launch.ts";
-import { lockPath } from "../src/core/lock.ts";
+import { writeJson } from "../src/core/disk/files.ts";
+import { spawnRecorded } from "../src/core/turn-runner/spawn-record.ts";
+import { lockPath } from "../src/core/process/lock.ts";
 import { takePointerLock } from "../src/device/pointer-lock.ts";
 import { makeZombie } from "./support/zombie.ts";
 

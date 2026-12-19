@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { pollThread } from "../src/core/follow.ts";
+import { pollThread } from "../src/core/calls/follow.ts";
 import { gateCall, reached, startCall } from "./support/call-gate.ts";
 import { clientFor, ok, quiet } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
@@ -16,7 +16,7 @@ test("a keyed rename parked before its key entry writes nothing after idle", asy
   try {
     const client = clientFor(rig);
     const thread = basename(await rig.thread({ mode: "print" }));
-    const call = await gateCall(rig, "idempotency.ts:remember", "thread_rename", {
+    const call = await gateCall(rig, "receipts/idempotency.ts:remember", "thread_rename", {
       thread,
       name: "renamed once",
       idempotency_key: "rename-key",
@@ -40,7 +40,7 @@ for (const pointer of [true, false]) {
       const address = `far-box/${thread}`;
       const call = await gateCall(
         rig,
-        "receipt-index.ts:indexReceipt",
+        "receipts/receipt-index.ts:indexReceipt",
         "thread_rename",
         { thread: address, name: "moved", idempotency_key: "device-rename" },
         {},
@@ -72,7 +72,7 @@ for (const reuse of [false, true]) {
       const a = ok(await client.thread_create({ harness: "echo", name: "one" })).thread.thread;
       const b = ok(await client.thread_create({ harness: "echo", name: "two" })).thread.thread;
       const params = { thread: "one", message: "first only", idempotency_key: "send-key" };
-      const sender = await gateCall(rig, "idempotency.ts:remember", "thread_send", params);
+      const sender = await gateCall(rig, "receipts/idempotency.ts:remember", "thread_send", params);
       sender.proc.kill("SIGKILL");
       await sender.done;
       await quiet(client, a);

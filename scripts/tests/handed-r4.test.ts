@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { threadPath } from "../src/core/store.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -77,8 +77,8 @@ test("a send with env to a terminal-wire thread made without it is refused by na
       command: [join(import.meta.dir, "support", "fake-fap.ts")],
     }),
   );
-  const plain = through.client({ OMO_HARNESS_DRIVERS: specs });
-  const handed = through.client({ OMO_HARNESS_DRIVERS: specs, [NAME]: "synthetic-blue-value" });
+  const plain = through.client({ FAP_DRIVERS_PATH: specs });
+  const handed = through.client({ FAP_DRIVERS_PATH: specs, [NAME]: "synthetic-blue-value" });
   const { thread } = ok(await plain.thread_create({ harness: "term-echo" })).thread;
 
   const sent = await handed.thread_send({ thread, message: "hello" });
@@ -98,7 +98,7 @@ const PREVIOUS_CLI = [
 ].join("\n");
 
 const replaceSkill = (far: string, cli: string): void => {
-  const skill = join(far, ".agents", "skills", "omo-harness");
+  const skill = join(far, ".agents", "skills", "fap-drivers");
   unlinkSync(skill);
   mkdirSync(join(skill, "scripts"), { recursive: true });
   writeFileSync(join(skill, "scripts", "cli.ts"), cli);

@@ -1,9 +1,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readJson, writeJson } from "../src/core/files.ts";
-import { processStart } from "../src/core/lock.ts";
-import * as tail from "../src/core/tail.ts";
+import { readJson, writeJson } from "../src/core/disk/files.ts";
+import { processStart } from "../src/core/process/lock.ts";
+import * as tail from "../src/core/disk/tail.ts";
 import { clientFor, ok, quiet } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { op_list, type Harness } from "../sdk.ts";
 import { FAIL_TEXT, KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { awaitTurn, READ_LIMIT_MS, report } from "../src/faces/cli/turn-wait.ts";
 import { withWaits } from "../src/faces/cli/waiting.ts";
 import { op, s } from "../vendor/surface/index.ts";

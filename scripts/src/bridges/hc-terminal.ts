@@ -1,8 +1,17 @@
-// Speaks FAP (src/driver/fap-spec.ts) on stdin and stdout for an agent that knows nothing of it:
+// Speaks FAP (src/driver-kit/fap-spec.ts) on stdin and stdout for an agent that knows nothing of it:
 // the agent runs in a herdr-core terminal, a message goes in with `hc send --wait`, the turn ends
 // when herdr-core sees the agent stop working, and the answer is what the screen shows after the
 // message. Run as `bun hc-terminal.ts -- <agent argv>`; the spec's `wire: "terminal"` does that.
-import { asText, isRecord } from "../core/files.ts";
+import { asText, isRecord } from "../core/disk/files.ts";
+import {
+  hcTerminalGet,
+  hcTerminalInterrupt,
+  hcTerminalRead,
+  hcTerminalRun,
+  hcTerminalSend,
+  hcTerminalWait,
+} from "../core/fleet/hc-client.ts";
+import { existingHcSocket } from "../core/fleet/hc-socket.ts";
 import { readAnswer } from "./screen.ts";
 import { terminalName } from "./terminal-name.ts";
 import { json, startTerminal, statusOf, type Frame } from "./terminal-start.ts";
@@ -19,8 +28,110 @@ const emit = (frame: Frame): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`);
 };
 
+const numberFlag = (args: readonly string[], flag: string): number | undefined => {
+  const index = args.indexOf(flag);
+  if (index < 0) return undefined;
+  const parsed = Number(args[index + 1]);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const stringFlag = (args: readonly string[], flag: string): string | undefined => {
+  const index = args.indexOf(flag);
+  return index >= 0 ? args[index + 1] : undefined;
+};
+
+const positionalArgs = (args: readonly string[]): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "--") {
+      out.push(...args.slice(i + 1));
+      break;
+    }
+    if (arg === "--lines" || arg === "--timeout" || arg === "--name" || arg === "--cwd") {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    out.push(arg);
+  }
+  return out;
+};
+
+const hcViaSocket = async (
+  socket: string,
+  args: readonly string[],
+): Promise<{ code: number; out: string }> => {
+  const [verb = "", ...rest] = args;
+  const caller = process.env["HC_TERMINAL_ID"] || undefined;
+  try {
+    switch (verb) {
+      case "get": {
+        const target = positionalArgs(rest)[0] ?? "";
+        const res = await hcTerminalGet(socket, target);
+        return { code: 0, out: JSON.stringify(res) };
+      }
+      case "read": {
+        const target = positionalArgs(rest)[0] ?? "";
+        const lines = numberFlag(rest, "--lines");
+        const res = await hcTerminalRead(socket, target, lines);
+        const out = res.text === "" || res.text.endsWith("\n") ? res.text : `${res.text}\n`;
+        return { code: 0, out };
+      }
+      case "run": {
+        const dash = rest.indexOf("--");
+        const flags = dash >= 0 ? rest.slice(0, dash) : rest;
+        const argv = dash >= 0 ? rest.slice(dash + 1) : [];
+        const cwd = stringFlag(flags, "--cwd");
+        const target = stringFlag(flags, "--name") ?? "";
+        const res = await hcTerminalRun(socket, {
+          name: target,
+          argv,
+          ...(cwd === undefined ? {} : { cwd }),
+          no_notify: flags.includes("--no-notify"),
+          outlive_parent: flags.includes("--outlive-parent"),
+          rm: flags.includes("--rm"),
+          wait: false,
+          ...(caller === undefined ? {} : { caller }),
+        });
+        return { code: 0, out: JSON.stringify(res) };
+      }
+      case "send": {
+        const [target = "", text = ""] = positionalArgs(rest);
+        const timeout = numberFlag(rest, "--timeout");
+        const wait = rest.includes("--wait");
+        const res = await hcTerminalSend(socket, target, text, {
+          wait,
+          ...(timeout === undefined ? {} : { timeout }),
+          ...(caller === undefined ? {} : { caller }),
+        });
+        return { code: 0, out: JSON.stringify(res) };
+      }
+      case "wait": {
+        const target = positionalArgs(rest)[0] ?? "";
+        const timeout = numberFlag(rest, "--timeout");
+        const res = await hcTerminalWait(socket, target, timeout);
+        return { code: 0, out: JSON.stringify(res) };
+      }
+      case "interrupt": {
+        const target = positionalArgs(rest)[0] ?? "";
+        const res = await hcTerminalInterrupt(socket, target);
+        return { code: 0, out: JSON.stringify(res) };
+      }
+      default:
+        return { code: 1, out: `unsupported hc verb: ${verb}` };
+    }
+  } catch (error) {
+    return { code: 1, out: error instanceof Error ? error.message : String(error) };
+  }
+};
+
 const hc = async (...args: string[]): Promise<{ code: number; out: string }> => {
-  const child = Bun.spawn(["hc", ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const socket = existingHcSocket(process.env);
+  if (socket !== undefined) return hcViaSocket(socket, args);
+  const bin = Bun.which("hc");
+  if (bin === null) return { code: 127, out: "hc is not on PATH.\n" };
+  const child = Bun.spawn([bin, ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),

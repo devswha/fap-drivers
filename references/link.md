@@ -34,7 +34,7 @@ A caller never holds one: `connect()` and `device(name)` pick the Link for each 
 
 Two methods of a client do not cross the local link. `fleet_events` is a stream the Link has no frame for: it reads this machine's rows in this process, and each device's through that device's link (`fleet_local`). `watch_all` follows this machine's threads from their files, and each device thread through its device's link.
 
-With `OMO_HARNESS_LINK_STRICT=1` the local link passes every parameter and result through `JSON.stringify` and `JSON.parse`, so a call on this machine sees its parameters and its answer as a call to another machine would. This machine's part of `fleet_events` and `watch_all` does not cross the local link, so the variable does not reach it.
+With `FAP_DRIVERS_LINK_STRICT=1` the local link passes every parameter and result through `JSON.stringify` and `JSON.parse`, so a call on this machine sees its parameters and its answer as a call to another machine would. This machine's part of `fleet_events` and `watch_all` does not cross the local link, so the variable does not reach it.
 
 ## 2. The routes
 
@@ -52,38 +52,38 @@ An answer reads the same on every route. A path names a file on the machine that
 
 The route to a machine is chosen per caller before its first call there, and every later call and subscription of that caller rides it for ten minutes, as long as a link record is trusted (section 7). The call after that chooses again; the pipe the old choice held takes no new request and ends once what rides it is done (`link/select.ts`). The choice is held in the caller's process; the link record's `route` says what it chose once the machine has answered (section 7). A caller is its state folder, its home, its environment and the pipes it passed to `connect()`. Two clients that agree on all four share one route and one pipe to each machine; each call still carries its own client's facts. A client's `close()` stops what that client started, its calls under way and its subscriptions, on every route, and nothing of another client: it lets its caller's choices go, and each pipe they held takes no new request and ends once nothing rides it, so another client's subscription and call under way go on (`link/scope.ts`). A closed client is not refused: its next call opens a fresh pipe, and only a call on a link that was itself closed answers `link_closed` (section 6). `close()` on the link a choice handed out (`link/selected.ts`) ends its caller's pipe to that machine at once; a subscription another link of the caller held on it ends with `link_closed`, never as if it were done. Either way the next call chooses again. The order:
 
-1. `OMO_HARNESS_LINK=exec`: the per-call route.
+1. `FAP_DRIVERS_LINK=exec`: the per-call route.
 2. Each provider passed to `connect({ pipes })`, in order. One that answers nothing for the machine passes the choice to the next.
-3. The command configured for the machine in `~/.config/omo-harness/links.json` (section 4).
-4. ssh, when ssh is the transport: `OMO_HARNESS_TRANSPORT=ssh` is set, or `hc` is not on `PATH` and `ssh` is.
-5. Otherwise the per-call route over herdr-core. With `OMO_HARNESS_LINK=pipe` the call is refused instead: `unsupported`, reason `no_pipe`.
+3. The command configured for the machine in `~/.config/fap-drivers/links.json` (section 4).
+4. ssh, when ssh is the transport: `FAP_DRIVERS_TRANSPORT=ssh` is set, or `hc` is not on `PATH` and `ssh` is.
+5. Otherwise the per-call route over herdr-core. With `FAP_DRIVERS_LINK=pipe` the call is refused instead: `unsupported`, reason `no_pipe`.
 
-A pipe is chosen by opening it and asking `hello`; a valid answer selects it. A skill from before the pipe route has no `link serve`: it prints its usage on stderr, after any warning ssh prints there first, writes nothing on stdout and exits with code 2. That one answer falls back. The caller records `old_skill` for the machine and serves it on the per-call route, and for ten minutes it does not try that pipe again. When `OMO_HARNESS_LINK=pipe` is set, or this machine has neither `hc` nor `ssh` to run a command there, the answer is a refusal instead, and nothing is recorded: `unsupported`, reason `link_serve_missing`, `next_action: device("<name>").install()`.
+A pipe is chosen by opening it and asking `hello`; a valid answer selects it. A skill from before the pipe route has no `link serve`: it prints its usage on stderr, after any warning ssh prints there first, writes nothing on stdout and exits with code 2. That one answer falls back. The caller records `old_skill` for the machine and serves it on the per-call route, and for ten minutes it does not try that pipe again. When `FAP_DRIVERS_LINK=pipe` is set, or this machine has neither `hc` nor `ssh` to run a command there, the answer is a refusal instead, and nothing is recorded: `unsupported`, reason `link_serve_missing`, `next_action: device("<name>").install()`.
 
 Any other failure to open the pipe fails the call, and no other route is tried. The fallback happens only before a call frame is written: a pipe that fails after that is answered by the failure classes of section 6 and is never replayed on the per-call route. A choice that failed is made again at the next call. Nothing is installed, updated or relinked on a machine while its route is chosen.
 
-| `OMO_HARNESS_LINK` | Effect |
+| `FAP_DRIVERS_LINK` | Effect |
 |---|---|
 | unset | The order above |
 | `exec` | Every call to another machine takes the per-call route, even where a pipe could be held |
 | `pipe` | A pipe or a refusal: `no_pipe` when none can be held, `link_serve_missing` for a skill without `link serve` |
 
-`OMO_HARNESS_LINK` is read from the client's environment, `process.env` or what `connect({ env })` was given.
+`FAP_DRIVERS_LINK` is read from the client's environment, `process.env` or what `connect({ env })` was given.
 
 ## 4. Reaching a machine without herdr-core
 
 A machine needs no herdr-core when something can hold a two-way pipe to it. Each of these puts every call on one pipe to `cli.ts link serve` on that machine:
 
-- ssh. Set `OMO_HARNESS_TRANSPORT=ssh`, or have `ssh` and no `hc` on `PATH`. The caller runs `ssh -o BatchMode=yes -o ConnectTimeout=10 <device>` with the remote command `PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin"; exec bun "$HOME/.agents/skills/omo-harness/scripts/cli.ts" link serve` under `sh -c`, as every per-call command runs, so a login shell that is not POSIX (fish, csh) reads it the same (`link/providers.ts`). The device name is the ssh host, so an alias from `~/.ssh/config` works; the login may not ask for a password; the machine needs bun, and this skill at `~/.agents/skills/omo-harness`, which `device(name).install()` clones and links there. Under ssh, `devices()` lists only `local` and the relay's devices, and any host ssh can log in to works with `device(name)`.
+- ssh. Set `FAP_DRIVERS_TRANSPORT=ssh`, or have `ssh` and no `hc` on `PATH`. The caller runs `ssh -o BatchMode=yes -o ConnectTimeout=10 <device>` with the remote command `PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin"; exec bun "$HOME/.agents/skills/fap-drivers/scripts/cli.ts" link serve` under `sh -c`, as every per-call command runs, so a login shell that is not POSIX (fish, csh) reads it the same (`link/providers.ts`). The device name is the ssh host, so an alias from `~/.ssh/config` works; the login may not ask for a password; the machine needs bun, and this skill at `~/.agents/skills/fap-drivers`, which `device(name).install()` clones and links there. Under ssh, `devices()` lists only `local` and the relay's devices, and any host ssh can log in to works with `device(name)`.
 - A command in `links.json`, for a machine ssh does not reach as it is: another port, a jump host, a container.
 - A provider passed to `connect({ pipes })` (section 5), for a route this skill does not ship.
 
-`~/.config/omo-harness/links.json`, under the `home` the client was made with, names a pipe command per machine:
+`~/.config/fap-drivers/links.json`, under the `home` the client was made with, names a pipe command per machine:
 
 ```json
 {
-  "build-box": { "pipe": ["ssh", "-p", "2222", "build-box", "$HOME/.bun/bin/bun $HOME/.agents/skills/omo-harness/scripts/cli.ts link serve"] },
-  "lab": { "pipe": ["docker", "exec", "-i", "lab", "bun", "/opt/omo-harness/scripts/cli.ts", "link", "serve"] }
+  "build-box": { "pipe": ["ssh", "-p", "2222", "build-box", "$HOME/.bun/bin/bun $HOME/.agents/skills/fap-drivers/scripts/cli.ts link serve"] },
+  "lab": { "pipe": ["docker", "exec", "-i", "lab", "bun", "/opt/fap-drivers/scripts/cli.ts", "link", "serve"] }
 }
 ```
 
@@ -92,7 +92,7 @@ A machine needs no herdr-core when something can hold a two-way pipe to it. Each
 - A file that is not a JSON object, or a `pipe` that is not a list of words, answers `unsupported`, reason `links_invalid`, naming the file.
 - An entry wins over the transport, herdr-core included, and a configured command counts as private (section 5).
 
-`device(name).install()` takes the same route (`device/install-pipe.ts`). Over a pipe from `links.json` or `connect({ pipes })` it asks the skill there to install itself; when that machine's git cannot reach GitHub, the caller sends a git bundle of its own checkout in the next install call on the same pipe, then ends the pipe so the next call reaches the new skill. Such a pipe starts the skill there, so the first install over it is made by hand: clone the skill to `~/.omo-harness-skill-src` and link `~/.agents/skills/omo-harness` to it. A machine on ssh or herdr-core is installed with one command over that reach, which needs no skill there yet.
+`device(name).install()` takes the same route (`device/install-pipe.ts`). Over a pipe from `links.json` or `connect({ pipes })` it asks the skill there to install itself; when that machine's git cannot reach GitHub, the caller sends a git bundle of its own checkout in the next install call on the same pipe, then ends the pipe so the next call reaches the new skill. Such a pipe starts the skill there, so the first install over it is made by hand: clone the skill to `~/.fap-drivers-skill-src` and link `~/.agents/skills/fap-drivers` to it. A machine on ssh or herdr-core is installed with one command over that reach, which needs no skill there yet.
 
 ## 5. A pipe handed to `connect({ pipes })`
 
@@ -120,9 +120,9 @@ For each machine the handed providers are asked first, in order, ahead of `links
 
 The far end must speak the frames of section 8. Run `cli.ts link serve` there, or call `host.serve_link()` in a process whose stdin and stdout are the pipe.
 
-A caller needs neither `hc` nor `ssh`, and no `OMO_HARNESS_TRANSPORT`, when a passed provider or a command in `links.json` reaches the machine: every thread call to it, `device(name).thread_create` included, rides that pipe. The pointer a device create writes (`<state_dir>/remotes/<id>.json`) and the `origin` it hands that machine name a transport, in `reach` and `via`, and never the route. Both take the caller's transport (`OMO_HARNESS_TRANSPORT`, else `hc` when it is on `PATH`, else `ssh` when it is), and `ssh` on a caller that has neither, since of the two only ssh holds a pipe. Nothing routes by them, because the route is chosen per caller and machine (section 3). They stay `hc` or `ssh` because an older skill reading the same state folder takes any other `reach` for a corrupt pointer, and a machine takes any other `via` for a bad origin and refuses the create.
+A caller needs neither `hc` nor `ssh`, and no `FAP_DRIVERS_TRANSPORT`, when a passed provider or a command in `links.json` reaches the machine: every thread call to it, `device(name).thread_create` included, rides that pipe. The pointer a device create writes (`<state_dir>/remotes/<id>.json`) and the `origin` it hands that machine name a transport, in `reach` and `via`, and never the route. Both take the caller's transport (`FAP_DRIVERS_TRANSPORT`, else `hc` when it is on `PATH`, else `ssh` when it is), and `ssh` on a caller that has neither, since of the two only ssh holds a pipe. Nothing routes by them, because the route is chosen per caller and machine (section 3). They stay `hc` or `ssh` because an older skill reading the same state folder takes any other `reach` for a corrupt pointer, and a machine takes any other `via` for a bad origin and refuses the create.
 
-`scripts/tests/link-provider.test.ts` hands in a provider with no process behind it, an in-memory pipe pair whose far end is a link server on a second state folder. The kit of section 9 passes over it; section 9 says how its pipes are opened. A thread is created, sent to, followed and closed through `connect()` with neither `hc` nor `ssh` on `PATH` and no transport named, and the skill at `3112847`, reading the same state folder, lists that thread.
+`scripts/tests/link-provider.test.ts` hands in a provider with no process behind it, an in-memory pipe pair whose far end is a link server on a second state folder. The kit of section 9 passes over it; section 9 says how its pipes are opened. A thread is created, sent to, followed and closed through `connect()` with neither `hc` nor `ssh` on `PATH` and no transport named, and the skill at `d01c0c8881cd`, reading the same state folder, lists that thread.
 
 ## 6. When a call fails
 
@@ -149,19 +149,20 @@ On every route one table decides whether a failed call that changes a thread may
 | `hello_failed` | `device_unavailable` | The far end did not answer `hello`: the pipe did not start or its process ended, `hello` passed its deadline, the answer was no hello, or on the per-call route the reach brought no answer back. Nothing was sent | Check the machine with `devices()`, update it with `device(name).install()`, call again |
 | `device_unknown` | `not_found` | The call's `hello` met the reach's own word that no machine has that name: herdr-core knows no such machine, or ssh could not resolve that very name to any address. `details.device` names it; nothing was sent | Call a machine `devices()` lists, by the name it lists |
 | `link_serve_missing` | `unsupported` | The skill there has no `link serve`, and the per-call route may not serve it (section 3). Nothing was sent | `device(name).install()`, then call again |
-| `no_pipe` | `unsupported` | `OMO_HARNESS_LINK=pipe`, and no pipe can be held to that machine. Nothing was sent | Pass `connect({ pipes })` a provider for it, configure `links.json`, use ssh, or unset `OMO_HARNESS_LINK` |
+| `no_pipe` | `unsupported` | `FAP_DRIVERS_LINK=pipe`, and no pipe can be held to that machine. Nothing was sent | Pass `connect({ pipes })` a provider for it, configure `links.json`, use ssh, or unset `FAP_DRIVERS_LINK` |
 | `link_version` | `unsupported` | The far end speaks another link version. Nothing was sent | Update the skill on both machines |
 | `links_invalid`, `program_missing` | `unsupported` | `links.json` cannot be read for that machine, or its command's program is not on `PATH`. Nothing was sent | Fix the entry, or install the program |
 | `not_served` | `device_unavailable` | A provider passed to `connect({ pipes })` answers nothing for that machine. Nothing was sent | Pass one that serves it |
 | `env_not_private` | `unsupported` | A client made with `connect({ env })` met a pipe that is not private. Nothing was sent | Connect without `env` for that machine, or use a private pipe |
 | `host_changed` | `device_unavailable` | Another machine answers to that name (section 7). Nothing was sent | Confirm the machine, remove its link record, call again |
 | `cursor_unknown` | `device_unavailable` | A subscription's pipe or reach was lost after it was asked for and before its start came back, and it named no start of its own | Subscribe again with `from_seq`, `from_turn` or `replay`; `watch --all` prints a notice and starts it again on the next change |
+| `exec_cap` | `device_unavailable` | hc refused to start the command because the device's concurrent exec slots were full; the bounded retry budget ended | Let a slot free, then retry the call. The phase is `not_reached`. |
 | `aborted` | `device_unavailable` | The caller's signal, or its client's `close()`, stopped the call. Before the line was written nothing was sent; after it the host was sent `cancel`, and a late reply is dropped | A call that changes a thread and was stopped after its line went out is answered as `delivery_unknown` |
 | `link_closed` | `device_unavailable` | The link was closed before the call was sent, or another link of the caller ended the pipe a subscription rode before it could start again. A client's `close()` closes no link of its own: the client's next call chooses its route again (section 3). Nothing was sent | Call, or subscribe from the last `seq`, again through a link that is open; its route is chosen again |
 
 ## 7. The host id and the link record
 
-A machine's id in node ids is `OMO_HARNESS_MACHINE` when that is set, else its whole host name, under the machine-id rule (`deviceKey`, `scripts/src/core/origin.ts`): lowercased, without a `.local` suffix, and with every run of characters an address cannot carry made one `-`. A key longer than 63 characters, the most an address carries, keeps its first 54 characters and ends in `-` and the first 8 hex digits of the SHA-256 of the whole key, so two long names that start alike stay two machines. A skill from before that rule cut such a key to its first 63 characters, and that id still names the machine wherever a node id, an address or a fleet row is matched (`references/fleet.md`). A rename or another route can change that id under the machine. The host id does not change: `<state_dir>/host.json` holds `{ "host_id": "<uuid>" }`, made once with an exclusive create, so two processes that start on an empty state folder at the same moment agree on one id (`scripts/src/core/host-id.ts`). `hello` reports it. Node ids, pointers and lineage never hold it.
+A machine's id in node ids is `FAP_DRIVERS_MACHINE` when that is set, else its whole host name, under the machine-id rule (`deviceKey`, `scripts/src/core/thread-store/origin.ts`): lowercased, without a `.local` suffix, and with every run of characters an address cannot carry made one `-`. A key longer than 63 characters, the most an address carries, keeps its first 54 characters and ends in `-` and the first 8 hex digits of the SHA-256 of the whole key, so two long names that start alike stay two machines. A skill from before that rule cut such a key to its first 63 characters, and that id still names the machine wherever a node id, an address or a fleet row is matched (`references/fleet.md`). A rename or another route can change that id under the machine. The host id does not change: `<state_dir>/host.json` holds `{ "host_id": "<uuid>" }`, made once with an exclusive create, so two processes that start on an empty state folder at the same moment agree on one id (`scripts/src/core/fleet/host-id.ts`). `hello` reports it. Node ids, pointers and lineage never hold it.
 
 A caller keeps what it learned about each machine in `<state_dir>/links/<device>.json` (`link/record.ts`):
 
@@ -260,10 +261,10 @@ The pipe route speaks JSON-RPC 2.0, one object per line (`link/frames.ts`). The 
 
 A skill from before the pipe route has no `link serve`, and section 3 says what a caller does then: it records `old_skill` in its link record and answers the call on the per-call route, which that skill still speaks. That fallback is temporary. It is removed in this order:
 
-1. One release before it is removed, the fallback becomes a refusal: `unsupported`, with `details.reason: "link_serve_missing"` and `next_action: device("<name>").install()`. That is what `OMO_HARNESS_LINK=pipe` answers today.
+1. One release before it is removed, the fallback becomes a refusal: `unsupported`, with `details.reason: "link_serve_missing"` and `next_action: device("<name>").install()`. That is what `FAP_DRIVERS_LINK=pipe` answers today.
 2. The `old_skill` branch of `link/select.ts` may be deleted once both of these hold:
    - No caller has recorded `old_skill` for 14 days: no `<state_dir>/links/<device>.json` on any machine holds `route.reason: "old_skill"` with a `route.at` in the last 14 days.
-   - `fleet()` shows every machine of `devices()` at a `skill_head` that contains the commit that turned the pipe route on, `feat(link): calls to another machine ride one pipe where one can be held` (`880cf7c`). In a clone of this skill, `git merge-base --is-ancestor 880cf7c <skill_head>` exits 0 for each.
+   - `fleet()` shows every machine of `devices()` at a `skill_head` that contains the commit that turned the pipe route on, `feat(link): calls to another machine ride one pipe where one can be held` (`46bb64e`). In a clone of this skill, `git merge-base --is-ancestor 46bb64e <skill_head>` exits 0 for each.
 
 Until then a machine on the new skill keeps answering what older callers send it: `call`, `call-forwarded`, `poll` and `events`, the `caller_outdated` refusal included.
 

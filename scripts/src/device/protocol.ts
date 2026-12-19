@@ -1,4 +1,4 @@
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 
 // Protocol 4 peers did not carry env facts or the receiver-only receipt operation.
 export const PROTOCOL = "5";

@@ -1,5 +1,5 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { Frame } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
 import {
   ACP_ERRORS,
   AcpError,

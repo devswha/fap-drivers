@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect, type Harness } from "../sdk.ts";
-import { BACKLOG_CAP } from "../src/core/fleet-stream.ts";
-import { Refusal } from "../src/core/result.ts";
+import { BACKLOG_CAP } from "../src/core/fleet/fleet-stream.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { savePointer } from "../src/device/pointers.ts";
 import { serve } from "../src/faces/http.ts";
 import { join } from "node:path";
@@ -26,7 +26,7 @@ afterEach(async () => {
   rig.dispose();
 });
 
-const env = () => ({ ...testEnv(rig), OMO_HARNESS_MACHINE: HERE });
+const env = () => ({ ...testEnv(rig), FAP_DRIVERS_MACHINE: HERE });
 
 const started = (options: Parameters<typeof serve>[1] = {}) => {
   const server = serve(connect({ env: env(), home: rig.base }), { port: 0, ...options });
@@ -194,15 +194,15 @@ test("a blank token is no token: a host off the loopback is still refused", () =
 test("a node read on its own keeps the children it has on other machines", async () => {
   const reach = makeReach(rig, "ssh");
   const caller = (extra: Record<string, string> = {}) =>
-    reach.client({ OMO_HARNESS_MACHINE: HERE, FAKE_REMOTE_MACHINE: "far-box", ...extra });
+    reach.client({ FAP_DRIVERS_MACHINE: HERE, FAKE_REMOTE_MACHINE: "far-box", ...extra });
   const parent = ok(await caller().thread_create({ harness: "echo", name: "lead" })).thread.thread;
   const child = ok(
-    await caller({ OMO_HARNESS_THREAD: parent })
+    await caller({ FAP_DRIVERS_THREAD: parent })
       .device("far-box")
       .thread_create({ harness: "echo" }),
   ).thread.thread;
   const client = connect({
-    env: { ...reach.env, OMO_HARNESS_MACHINE: HERE, FAKE_REMOTE_MACHINE: "far-box" },
+    env: { ...reach.env, FAP_DRIVERS_MACHINE: HERE, FAKE_REMOTE_MACHINE: "far-box" },
     home: rig.base,
   });
   const server = serve(client, { port: 0 });

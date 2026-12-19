@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { op_list } from "../sdk.ts";
 
 // Fails when an op, or a field of an op's input at any depth, has a name that references/names.md
-// does not give for omo-harness: the FAP / omo-harness column of its table and its list of names
+// does not give for fap-drivers: the FAP / fap-drivers column of its table and its list of names
 // in use. A name only another system's column gives (dori-link's `client_id`, the local SDK's
 // `outcome`) is caught where it is introduced, since it means something else there.
 
@@ -13,7 +13,7 @@ const ticked = (text: string): string[] =>
   [...text.matchAll(/`([^`\s]+)`/g)].map((match) => match[1] ?? "");
 
 const IN_USE = "## Names in use";
-// The table's columns: concept, FAP / omo-harness, dori-link / dori.bot, local Dori SDK.
+// The table's columns: concept, FAP / fap-drivers, dori-link / dori.bot, local Dori SDK.
 const OURS = 2;
 
 export const knownNames = (text: string): Set<string> => {

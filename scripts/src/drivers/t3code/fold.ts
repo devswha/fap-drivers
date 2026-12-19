@@ -1,5 +1,5 @@
-import type { HarnessEvent } from "../../driver/contract.ts";
-import { asText, isRecord, type Json } from "../../core/files.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
 
 // T3 Code's activity items (user_message, assistant_message, reasoning, command_execution,
 // dynamic_tool, todo_list, checkpoint, run_interrupt_request, measured on 0.1.13) folded into the

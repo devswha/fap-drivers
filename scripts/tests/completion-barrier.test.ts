@@ -2,17 +2,17 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { observeWork } from "../src/core/launch.ts";
-import { threadPath } from "../src/core/store.ts";
-import { watchPaths } from "../src/core/tail.ts";
-import { readTurns, turnFiles } from "../src/core/turns.ts";
-import { otherWriters } from "../src/core/writers.ts";
+import { readJson, waitForFile } from "../src/core/disk/files.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { observeWork } from "../src/core/turn-runner/observe-work.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { watchPaths } from "../src/core/disk/tail.ts";
+import { readTurns, turnFiles } from "../src/core/thread-store/turns.ts";
+import { otherWriters } from "../src/core/process/writers.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// The completion barrier (core/writers.ts), writer by writer: each writer process is paused at a
+// The completion barrier (core/process/writers.ts), writer by writer: each writer process is paused at a
 // step after it read the thread, while other processes finish all the work. No reader may see
 // the thread idle until the paused writer is done, and once idle nothing that could write is left.
 
@@ -95,7 +95,7 @@ test("a follow-up sender held before it starts a runner keeps the thread from re
   await quiet(client, thread);
   const dir = threadPath(client.settings.stateDir, thread);
 
-  const paused = await pausedCall("launch.ts:ensureRunner", "thread_send", {
+  const paused = await pausedCall("turn-runner/launch.ts:ensureRunner", "thread_send", {
     thread,
     message: "b",
   });
@@ -119,7 +119,7 @@ test("a keyed steer held before it records its key keeps the thread from reading
   ok(await client.thread_send({ thread, message: "first" }));
   expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
 
-  const paused = await pausedCall("idempotency.ts:remember", "thread_send", {
+  const paused = await pausedCall("receipts/idempotency.ts:remember", "thread_send", {
     thread,
     message: "steered",
     delivery: "steer",
@@ -132,12 +132,15 @@ test("a keyed steer held before it records its key keeps the thread from reading
   await release(paused);
 
   expect(held).toBe(true);
-  expect(readdirSync(join(client.settings.stateDir, "idempotency")).length).toBeGreaterThan(0);
+  const receipts = join(client.settings.stateDir, "idempotency");
+  expect(
+    await Promise.all(readdirSync(receipts).map((file) => readJson(join(receipts, file)))),
+  ).toEqual([expect.objectContaining({ thread, turn_id: "t0002" })]);
   await settledAfter(dir, thread);
 }, 30_000);
 
 test("a keyed create held before it records its key keeps its thread from reading idle", async () => {
-  const paused = await pausedCall("idempotency.ts:remember", "thread_create", {
+  const paused = await pausedCall("receipts/idempotency.ts:remember", "thread_create", {
     harness: "echo",
     prompt: "made",
     idempotency_key: "k",
@@ -159,7 +162,7 @@ test("a reader held after it registered to start a runner keeps the thread from 
   await rig.queue(dir, "queued");
   const thread = basename(dir);
 
-  const paused = await pausedCall("writers.ts:asWriter", "events", { thread }, true);
+  const paused = await pausedCall("process/writers.ts:asWriter", "events", { thread }, true);
   await observeWork(client.settings, dir);
   expect(await waitForFile(turnFiles(dir, TurnId("t0001")).result, WAIT_MS)).toBe(true);
   await untilNoRunner(dir);

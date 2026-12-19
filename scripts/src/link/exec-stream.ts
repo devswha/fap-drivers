@@ -1,6 +1,6 @@
-import type { FollowOptions } from "../core/follow.ts";
-import { asText, isRecord } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import type { FollowOptions } from "../core/calls/follow.ts";
+import { asText, isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import type { Delivered } from "./link.ts";
 import { linkFailure, type Phase } from "./outcome.ts";
 import { redials } from "./redial.ts";

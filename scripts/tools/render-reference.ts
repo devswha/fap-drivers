@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { op_list } from "../sdk.ts";
-import { asText, isRecord, type Json } from "../src/core/files.ts";
+import { asText, isRecord, type Json } from "../src/core/disk/files.ts";
 
 // The call table of references/sdk.md, rendered from the op registry (`op_list()`): a row for
 // each call, then a row for each of its parameters with what it takes and the description its

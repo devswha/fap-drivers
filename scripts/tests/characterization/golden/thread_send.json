@@ -7,7 +7,7 @@
     "delivery": "new_turn",
     "result_path": "<home>/state/threads/<id>/turns/t0001/result.json",
     "events_path": "<home>/state/threads/<id>/events.ndjson",
-    "watch_command": "OMO_HARNESS_STATE='<home>/state' bun '<scripts>/cli.ts' watch <id> --from t0001"
+    "watch_command": "FAP_DRIVERS_STATE='<home>/state' bun '<scripts>/cli.ts' watch <id> --from t0001"
   },
   "unknown parameter: details.accepted": {
     "kind": "error",
@@ -21,6 +21,7 @@
           "all_scope",
           "message",
           "content",
+          "attachments",
           "delivery",
           "expected_turn_id",
           "summary",

@@ -1,5 +1,5 @@
-import { asNumber, asText, isRecord, type Json } from "../../core/files.ts";
-import type { Ask, Frame } from "../../driver/specs.ts";
+import { asNumber, asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { Ask, Frame } from "../../driver-kit/specs.ts";
 
 // ACP's frames: JSON-RPC 2.0, one object per line. The host writes strictly (every frame built
 // here) and reads tolerantly (a reply is matched by its id alone, whatever else it carries).

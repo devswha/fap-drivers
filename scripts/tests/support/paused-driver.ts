@@ -1,4 +1,4 @@
-import type { Driver, DriverKit } from "../../src/driver/contract.ts";
+import type { Driver, DriverKit } from "../../src/driver-kit/contract.ts";
 import { driver as echo } from "./echo-driver.ts";
 import { pauseInWindow } from "./pause-gate.ts";
 

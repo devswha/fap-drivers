@@ -1,6 +1,6 @@
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord, type Json } from "../core/files.ts";
-import { Refusal, type ErrorBody } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal, type ErrorBody } from "../core/primitives/result.ts";
 import { linkTo } from "../link/link.ts";
 import { noSuchMachine } from "../link/outcome.ts";
 import { keptRelay, learnRelay, recordOf } from "../link/record.ts";

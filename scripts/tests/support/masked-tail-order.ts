@@ -2,13 +2,13 @@ import { mock } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import type { appendText } from "../../src/core/publication.ts";
+import type { appendText } from "../../src/core/redaction/publication.ts";
 
 // One masked tail in a process of its own, whose file appends are held while a flush is asked:
 // the child's line is being kept when the driver flushes. The held appends are then let go
 // newest first, each to its end. Prints the file and the line count the flush returned.
 
-const PUBLICATION = join(import.meta.dir, "..", "..", "src", "core", "publication.ts");
+const PUBLICATION = join(import.meta.dir, "..", "..", "src", "core", "redaction", "publication.ts");
 const real: Record<string, unknown> = { ...(await import(PUBLICATION)) };
 const found = real["appendText"];
 if (typeof found !== "function") throw new TypeError("publication.ts exports no appendText");
@@ -28,7 +28,7 @@ void mock.module(PUBLICATION, () => ({
     return done;
   },
 }));
-const { maskedTail } = await import("../../src/core/masked-tail.ts");
+const { maskedTail } = await import("../../src/core/process/masked-tail.ts");
 
 const dir = process.argv[2] ?? "";
 const path = join(dir, "out");

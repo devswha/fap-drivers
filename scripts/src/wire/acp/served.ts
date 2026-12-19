@@ -1,4 +1,4 @@
-import type { Json } from "../../core/files.ts";
+import type { Json } from "../../core/disk/files.ts";
 
 /** What the host answers a request of the agent's: a result, or an error it also says as a notice. */
 export type Served =

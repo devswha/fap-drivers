@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CheckExec, CheckExit, CheckRun } from "../src/core/check-exec.ts";
-import { outputHash } from "../src/core/check-hash.ts";
-import type { CheckSpec } from "../src/core/check-spec.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { runThread } from "../src/core/runner.ts";
-import { readResult, readTurns } from "../src/core/turns.ts";
-import { turnView } from "../src/core/views.ts";
+import type { CheckExec, CheckExit, CheckRun } from "../src/core/checks/check-exec.ts";
+import { outputHash } from "../src/core/checks/check-hash.ts";
+import type { CheckSpec } from "../src/core/checks/check-spec.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { readResult, readTurns } from "../src/core/thread-store/turns.ts";
+import { turnView } from "../src/core/views/views.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { virtualClock } from "./support/virtual-clock.ts";
 

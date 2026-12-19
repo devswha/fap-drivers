@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
-import type { Host } from "../src/driver/contract.ts";
-import { kit } from "../src/driver/kit.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import type { Host } from "../src/driver-kit/contract.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { controlSocket } from "../src/drivers/codex-app/client.ts";
 import { appServerSurfaces } from "../src/drivers/codex-app/surfaces.ts";
 import { appears } from "./support/fake-codex-app-wire.ts";

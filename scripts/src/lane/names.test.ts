@@ -22,7 +22,7 @@ test("a planted op or field name that the file does not give is reported", () =>
 
 test("a name only another system's column gives, or a nested field, is reported (QA-HARNESS-7)", () => {
   const known = knownNames(
-    "| Concept | FAP / omo-harness | dori-link / dori.bot | local Dori SDK |\n| retry key | `idempotency_key` | `client_id` | `key` |\n## Names in use\n`thread_send` `thread` `opts`",
+    "| Concept | FAP / fap-drivers | dori-link / dori.bot | local Dori SDK |\n| retry key | `idempotency_key` | `client_id` | `key` |\n## Names in use\n`thread_send` `thread` `opts`",
   );
   const planted = [
     {

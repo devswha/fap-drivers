@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until, WAIT_MS } from "../src/conformance/waits.ts";
-import { RESCAN_MS, type Watching } from "../src/core/tail.ts";
+import { RESCAN_MS, type Watching } from "../src/core/disk/tail.ts";
 import { noticedWatching } from "./support/notices.ts";
 import { virtualClock } from "./support/virtual-clock.ts";
 

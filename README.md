@@ -1,89 +1,135 @@
-# omo-harness
+# fap-drivers
 
-Run coding agents as background children of an agent: agy, Claude Code, Codex, omp, omo, or any
-agent attached through FAP (for agent protocol), on this machine or on a named one.
+`fap-drivers` is the reference host and agent skill for the [For Agent Protocol (FAP)](https://github.com/sisyphuslabs/fap). One thread API runs coding agents locally or across a fleet and wakes the caller when each turn ends.
 
-The calls have the shape of omo's thread tools: `thread_create`, `thread_send`, `thread_read`,
-`thread_interrupt`, `thread_close`, `thread_list` and the rest, each answering
-`{ kind: "ok", ... }` or `{ kind: "error", error: { code, message, next_action? } }`. The interface
-starts from a machine: `harness.device(name)` is the client of one machine, `harness.here` is this
-one, and `harnesses()` says which agents that machine can run. Every create and send answers with
-a receipt whose `watch_command` wakes the caller when the turn ends, so nothing polls.
+It ships built-in drivers for Antigravity (`agy`, `agy-acp`), Claude Code (`claude`, `claude-acp`), Codex (`codex`), [Vercel Labs fx](https://github.com/vercel-labs/fx) (`fx`), oh-my-pi (`omp`), omo (`omo`, `omo-compatible`), OpenCode (`opencode`), and T3 Code (`t3code`), and loads any external FAP or ACP agent from a spec file or TypeScript module. Every call (`thread_create`, `thread_send`, `thread_read`, `thread_interrupt`, `thread_close`, `thread_list`, `harnesses`, `fleet`) answers `{ kind: "ok", ... }` or `{ kind: "error", error: { code, message, next_action?, details? } }` and never throws when the caller can act on `next_action`.
+
+## Built-in drivers
+
+| Driver | Target agent | Transport modes (`surface`, tried in order) | Steer | Structured output |
+|---|---|---|---|---|
+| `agy` | Antigravity CLI (default `gemini-4-neon-high`) | `default` | no | native |
+| `agy-acp` | Antigravity CLI over ACP (`agy acp`) | `acp-v1` | no | prompted |
+| `claude` | Claude Code (default `opus`) | `sdk` (Agent SDK), `print`, `terminal` | `sdk` | native |
+| `claude-acp` | Claude Code over ACP (`claude-agent-acp`) | `acp-v1`, `acp-v2` | no | prompted |
+| `codex` | OpenAI Codex CLI (default `gpt-6-astra`) | `app-server`, `app-server-own`, `exec`, `terminal` | app-server | native |
+| `fx` | Vercel Labs fx (`fx ask --stream-events`) | `default` | no | prompted |
+| `omp` | oh-my-pi (`provider/model`) | `default` | yes | prompted |
+| `omo` | omo session on any device of the account | `default` | yes | prompted |
+| `omo-compatible` | Local omo, senpi, or pi process over RPC | `default` | yes | prompted |
+| `opencode` | OpenCode over ACP (`opencode acp`) | `acp-v1` | no | prompted |
+| `t3code` | T3 Code thread on any provider T3 runs | `mcp` | yes | native |
+
+Run `harnesses()` on any machine to see which drivers and modes are available there, what binary each uses, and why any unavailable mode failed to probe. Pass `{ account: true }` to inspect sign-in state without spending a turn.
 
 ## Install
 
-Requirements: [Bun](https://bun.com) 1.4 or newer, and at least one harness installed and signed
-in. macOS and Linux.
+Requirements: [Bun](https://bun.com) 1.4 or newer, macOS or Linux, and at least one supported agent installed and signed in. Nothing builds at install time because Bun runs the TypeScript sources directly with no runtime dependencies.
 
 ```sh
-gh repo clone sisyphuslabs/omo-harness-skill ~/.omo-harness-skill-src
+gh repo clone sisyphuslabs/fap-drivers ~/.fap-drivers-skill-src
 mkdir -p ~/.agents/skills
-ln -sfn ~/.omo-harness-skill-src ~/.agents/skills/omo-harness
+ln -sfn ~/.fap-drivers-skill-src ~/.agents/skills/fap-drivers
 ```
 
-Nothing is built: the SDK has no runtime dependency and Bun runs the TypeScript sources directly.
-To put the skill on another machine, call `harness.device("build-box").install()`.
+If you also use Claude Code, link `~/.claude/skills/fap-drivers` to `~/.fap-drivers-skill-src`.
 
-## Limiting what a machine runs
+To install or update the skill on another machine, call `fap.device("build-box").install()`. When that machine's git can't reach GitHub, the caller cuts a git bundle from its own checkout, checks it with `git bundle verify` on arrival, and checks out that exact commit.
 
-By default a machine answers every call and runs threads at any preset. To limit it, write
-`~/.config/omo-harness/access.json` on that machine:
+## Quick start
+
+From Bun TypeScript or an eval cell:
+
+```ts
+const { connect, brief, REPORT_SCHEMA, parseReport } = await import(
+  `${process.env.HOME}/.agents/skills/fap-drivers/scripts/sdk.ts`
+);
+const fap = connect();
+
+const made = await fap.thread_create({
+  harness: "codex",
+  name: "csv-parser",
+  cwd: "/abs/path/to/repo",
+  json_schema: REPORT_SCHEMA,
+  prompt: brief({
+    goal: "Implement parseCsv in src/csv.ts so src/csv.test.ts passes.",
+    context: "Bun 1.4, TypeScript strict, no runtime dependencies.",
+    contract: "export function parseCsv(text: string): string[][]",
+    files: { edit: ["src/csv.ts"], read: ["src/csv.test.ts"] },
+    verify: ["bun test src/csv.test.ts"],
+    done: ["Every test in src/csv.test.ts passes"],
+  }),
+});
+if (made.kind === "error") throw new Error(`${made.error.code}: ${made.error.next_action}`);
+
+const read = await fap.thread_read({ thread: "csv-parser", wait_ms: 120_000 });
+const report = parseReport(read.turn.structured_output);
+await fap.thread_close({ thread: "csv-parser" });
+```
+
+Four interfaces expose the exact same operation catalog:
+
+| Interface | Entry point |
+|---|---|
+| TypeScript SDK | `scripts/sdk.ts` (`connect()`, `brief()`, `REPORT_SCHEMA`, `parseReport()`) |
+| CLI | `bun ~/.agents/skills/fap-drivers/scripts/cli.ts thread create\|send\|read\|close\|list`, `harnesses`, `fleet`, `watch --all`, `call <op>` |
+| MCP server | `bun ~/.agents/skills/fap-drivers/scripts/cli.ts mcp` |
+| ACP agent | `bun ~/.agents/skills/fap-drivers/scripts/cli.ts acp --harness <id> [--device <name>]` |
+
+## Pairing with `omo-skills`
+
+`fap-drivers` hands omo's skill catalog and memory index to non-omo children automatically, and it pairs with [`code-yeongyu/omo-skills`](https://github.com/code-yeongyu/omo-skills) so non-omo agents read live skills and standing memory blocks from the installed omo.
+
+If the caller isn't `omo`, run `omo-skills memory` and `omo-skills list` before drafting the child's contract. When starting a child on a non-omo harness with shell access (`claude`, `codex`, `agy`, `agy-acp`, `fx`, `omp`, `t3code`, `claude-acp`, `opencode`), pass `skills: ["omo-skills", ...]` so turn one runs the `omo-skills` startup protocol. Skip `omo-skills` for `omo` and `omo-compatible` (they already run inside omo).
+
+## Multi-machine links and access ceilings
+
+The client starts from a machine. `fap.here` targets the local host, `fap.device(name)` reaches a remote machine over `herdr-core`, SSH (`FAP_DRIVERS_TRANSPORT=ssh`), or a pipe configured in `~/.config/fap-drivers/links.json`, and `fap.fleet()` returns the live thread tree across every reachable machine.
+
+To cap what a machine accepts, write `~/.config/fap-drivers/access.json` there:
 
 ```json
 { "access": "operate", "preset_ceiling": "auto" }
 ```
 
-- `access` is `read` (reads only), `operate` (thread calls, but no `install`) or `full`.
-- `preset_ceiling` is the most permissive preset a thread there may run with: `full-access`,
-  `auto`, `accept-edits` or `read-only`. Below `full-access`, `extra_args`, `checks` and handed
-  names that steer the agent (`FAP_*`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, model overrides) are
-  refused, and a create that names no preset gets the harness's default kept under the ceiling.
-- A field left out stays at the top. The file is read on every call, and again as each queued
-  turn starts: a turn queued before `preset_ceiling` dropped under its thread ends `error` with
-  the `scope_denied` a new send gets, its harness never started. A running turn goes on.
-- **A file that cannot be read or parsed fails closed**: the machine answers read calls only and
-  runs no thread above `read-only` until it is fixed, and every refusal says what is wrong with it.
+`access` limits calls to `read`, `operate` (threads without `install`), or `full`. `preset_ceiling` caps threads at `read-only`, `accept-edits`, `auto`, or `full-access`. Below `full-access`, `extra_args`, `checks`, and steering environment variables (`FAP_*`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, model overrides) are refused with `scope_denied`. An unreadable or invalid config fails closed to `read` and `read-only` until fixed.
 
-A call above a ceiling is refused with `scope_denied` (`details.reason` is `access_ceiling` or
-`preset_ceiling`) on every face: the SDK, `cli.ts`, the MCP server and calls from other machines,
-which also refuse it before sending once they have seen the machine's `hello`. Only the machine's
-own environment can point at another file (`OMO_HARNESS_ACCESS_CONFIG`); a caller cannot.
+Runtime state and configuration stay in `~/.local/state/fap-drivers` and `~/.config/fap-drivers` (overridable via `FAP_DRIVERS_STATE`, `FAP_DRIVERS_PATH`, and `FAP_DRIVERS_ACCESS_CONFIG`), so existing threads, driver specs, and installed SDK packages keep working across the rename from `omo-harness`.
 
-## Example
+## Adding your own driver
 
-```js
-const { connect } = await import(`${process.env.HOME}/.agents/skills/omo-harness/scripts/sdk.ts`)
-const harness = connect()
+Drop a FAP or ACP spec file (`<id>.json`) or a TypeScript driver (`<id>.ts`) into `~/.config/fap-drivers/drivers/` (or a folder listed in `FAP_DRIVERS_PATH`). It shows up in `harnesses()` with `origin: "external"`, and any load error shows up under `rejected` with the offending field.
 
-const far = harness.device("build-box")
-const made = await far.thread_create({ harness: "agy", prompt: "Reply with exactly: pong" })
-if (made.kind === "error") throw new Error(`${made.error.code}: ${made.error.next_action}`)
-// Arm made.prompt.watch_command as a monitor, then read the answer once it fires:
-const read = await harness.thread_read({ thread: `build-box/${made.thread.thread}`, wait_ms: 120_000 })
-await harness.thread_close({ thread: `build-box/${made.thread.thread}` })
+Run the built-in conformance suite against any custom driver:
+
+```sh
+bun ~/.agents/skills/fap-drivers/scripts/conformance.ts --driver my-agent.json --binary my-stand-in.ts
 ```
 
 ## Documentation
 
-| File | For |
+| File | Covers |
 |---|---|
-| [`SKILL.md`](SKILL.md) | What an agent reads: when to delegate and how |
-| [`references/fleet.md`](references/fleet.md) | The fleet view: every thread on every machine, who started it, the read-only HTTP API |
-| [`references/fap.md`](references/fap.md) | The interface: the calls, being woken, attaching an agent with a spec file |
-| [`references/attach-a-harness.md`](references/attach-a-harness.md) | Attaching an agent with a TypeScript driver, built on a working example |
+| [`SKILL.md`](SKILL.md) | Agent instructions for delegating, waking on turn end, checking results, and pairing with `omo-skills` |
+| [`references/sdk.md`](references/sdk.md) | Every op, parameter, result shape, error code, environment variable, and limit |
+| [`references/harnesses.md`](references/harnesses.md) | Per-driver modes, capabilities, sign-in checks, and measured traps |
+| [`references/fap.md`](references/fap.md) | The For Agent Protocol wire, spec files, and attaching a new agent |
+| [`references/attach-a-harness.md`](references/attach-a-harness.md) | Writing a TypeScript driver with a working example |
+| [`references/link.md`](references/link.md) | Remote machine transport, `links.json`, pipe framing, and host identity |
+| [`references/fleet.md`](references/fleet.md) | Fleet-wide thread view, origins, event stream, and read-only HTTP API |
+| [`references/monitors.md`](references/monitors.md) | `watch_command`, `watch --all`, and event stream formats |
+| [`references/prompting.md`](references/prompting.md) | Writing contracts with `brief()`, correcting failed turns, and per-driver notes |
 
-## Verify
+## Checks
 
 ```sh
 cd scripts
 bun install
-bun run verify     # type check, oxlint (type-aware), format check, tests
+bun run verify
 ```
 
-The tests run the real SDK and runner against stand-in binaries under `scripts/tests/support/`,
-which replay recorded wire, so they need no account, no network and no other machine.
+`bun run verify` runs TypeScript type checking, type-aware `oxlint`, format checks, and the full test suite against recorded stand-in binaries under `scripts/tests/support/`, so it needs no live accounts, no network access, and no second machine.
 
 ## License
 
-MIT. The lint plugin under `scripts/lint/oxlint-plugin` is MIT licensed by T3 Tools Inc.; its
-license file is kept beside it.
+MIT. The lint plugin under `scripts/lint/oxlint-plugin` is MIT licensed by T3 Tools Inc.; its license file stays beside it.

@@ -1,4 +1,4 @@
-import { isRecord } from "../core/files.ts";
+import { isRecord } from "../core/disk/files.ts";
 import {
   acpBench,
   calls,

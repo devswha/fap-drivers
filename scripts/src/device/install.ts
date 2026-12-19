@@ -1,16 +1,17 @@
-import type { Settings } from "../core/env.ts";
-import { isRecord } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
-import { checkReachName } from "../core/target.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { checkReachName } from "../core/thread-store/target.ts";
 import { reachLost } from "../link/outcome.ts";
 import { dropVolatile } from "../link/record.ts";
 import { SDK_PACKAGE, SDK_PIN } from "../drivers/claude-sdk/load.ts";
 import { CHECKOUT, cutBundle, FETCH, noBundle, SHIPPED, type Shipment } from "./install-bundle.ts";
 import { installOverPipe, installPipe } from "./install-pipe.ts";
 import { LOCAL, runScript, transportOf, type Output } from "./reach.ts";
+import { OLD_SKILL } from "../core/primitives/host-names.ts";
 import type { Params } from "./client-types.ts";
 
-/** install's input as its schema types it: `ref` is what to check out, origin/main by default. */
+/** install's input as its schema types it: `ref` is what to check out, origin/master by default. */
 export type InstallParams = Params<"install">;
 
 export type Installed = {
@@ -27,8 +28,8 @@ export type Installed = {
   readonly detail?: string;
 };
 
-const REPOSITORY = "https://github.com/sisyphuslabs/omo-harness-skill";
-const DEFAULT_REF = "origin/main";
+const REPOSITORY = "https://github.com/sisyphuslabs/fap-drivers";
+const DEFAULT_REF = "origin/master";
 const INSTALL_TIMEOUT_S = 300;
 
 // bun is reported first, so an install that stops early still says what that PATH holds. A skill
@@ -41,27 +42,32 @@ const INSTALL_TIMEOUT_S = 300;
 // caller, and the far side checks out exactly the commit it was told, from a bundle git verified:
 // it stops (exit 5) before touching its checkout when the bundle carries any other commit, and
 // after it when HEAD is anything else.
-// The Claude Agent SDK goes to ~/.config/omo-harness, never into the skill tree; a machine
+// The Claude Agent SDK goes to ~/.config/fap-drivers, never into the skill tree; a machine
 // without it still has the skill, and its claude threads run on the next surface.
 /**
  * The install script for a skill kept at `repository`; $1 is the ref to check out (default
- * origin/main), and $2, when given, the commit shipped as a bundle on stdin.
+ * origin/master), and $2, when given, the commit shipped as a bundle on stdin.
  */
 export const installScript = (repository: string): string => `set -e
 PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 echo "bun=$(command -v bun || true)"
 src="$HOME/${CHECKOUT}"
-link="$HOME/.agents/skills/omo-harness"
+link="$HOME/.agents/skills/fap-drivers"
 if [ -e "$link" ] && [ ! -L "$link" ]; then echo "$link exists and is not a link" >&2; exit 3; fi
+# A checkout made before the skill moved tracks the repository it moved from, and one made with a
+# single branch asks for a ref this repository does not have: both are pointed here, once.
+origin() {
+  git -C "$src" remote add origin ${repository} 2>/dev/null ||
+    git -C "$src" remote set-url origin ${repository}
+  git -C "$src" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+}
 ${FETCH}
 if [ -n "\${2:-}" ]; then
   bundle=$(mktemp)
   trap 'rm -f "$bundle"' EXIT
   base64 --decode >"$bundle"
-  if [ ! -d "$src/.git" ]; then
-    git init -q "$src"
-    git -C "$src" remote add origin ${repository}
-  fi
+  if [ ! -d "$src/.git" ]; then git init -q "$src"; fi
+  origin
   git -C "$src" bundle verify -q "$bundle" >/dev/null
   git -C "$src" fetch -q "$bundle" ${SHIPPED}
   carried=$(git -C "$src" rev-parse FETCH_HEAD)
@@ -73,6 +79,7 @@ else
     echo "access=none"; echo "no GitHub access" >&2; exit 1
   fi
   if [ ! -d "$src/.git" ]; then fetch clone -q ${repository} "$src"; fi
+  origin
   # A branch deleted upstream leaves its tracking ref behind, and a later branch that uses the
   # name as a folder (docs, then docs/surfaces) cannot be stored beside it: prune before updating.
   fetch -C "$src" fetch -q --prune origin
@@ -80,7 +87,11 @@ else
 fi
 mkdir -p "$HOME/.agents/skills"
 ln -sfn "$src" "$link"
-sdk="$HOME/.config/omo-harness"
+sdk="$HOME/.config/fap-drivers"
+# A machine set up before the rename keeps its config under the old name: it moves here, and the
+# old path is left as a link so an older skill still finds it.
+old="$HOME/.config/${OLD_SKILL}"
+if [ ! -e "$sdk" ] && [ -d "$old" ] && [ ! -L "$old" ]; then mv "$old" "$sdk" && ln -s "$sdk" "$old"; fi
 mkdir -p "$sdk"
 # bun adds a package to the nearest package.json at or above the folder. Without one of its own
 # here the SDK would land in a project further up, such as the home folder's, and still succeed.
@@ -130,7 +141,7 @@ const reached = (settings: Settings, device: string, output: Output): void => {
     "device_unavailable",
     `${via} did not reach ${device}: nothing was installed.`,
     {
-      next_action: `Check that ${via} reaches "${device}" (devices() lists what it knows), or configure a pipe for it in ~/.config/omo-harness/links.json.`,
+      next_action: `Check that ${via} reaches "${device}" (devices() lists what it knows), or configure a pipe for it in ~/.config/fap-drivers/links.json.`,
       details: { ...lost.body.details, via },
     },
   );

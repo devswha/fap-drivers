@@ -1,4 +1,4 @@
-import { isRecord, type Json } from "../../core/files.ts";
+import { isRecord, type Json } from "../../core/disk/files.ts";
 import v1 from "../../../vendor/acp/v1/schema.unstable.json" with { type: "json" };
 import v2 from "../../../vendor/acp/v2/schema.unstable.json" with { type: "json" };
 
@@ -7,7 +7,7 @@ import v2 from "../../../vendor/acp/v2/schema.unstable.json" with { type: "json"
 // known variant, a vendor field) passes unchanged both ways, so a value read in and written out is
 // the value the agent sent. Inside a value that is the agent's own and passed on unread (`_meta`, a
 // tool's raw input and output, a schema) nothing is renamed, and a content block of a type the
-// schema does not define is kept whole, as a send keeps it (core/content.ts). The one key that
+// schema does not define is kept whole, as a send keeps it (core/content/content.ts). The one key that
 // cannot come back as written is an agent's own key spelled as the snake form of a schema name.
 
 const OPAQUE = new Set(["_meta", "rawInput", "rawOutput", "raw_input", "raw_output", "schema"]);

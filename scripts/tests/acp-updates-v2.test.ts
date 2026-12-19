@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { newFold } from "../src/wire/acp/updates.ts";
 import { FOLDED_V2, foldUpdateV2 } from "../src/wire/acp/updates-v2.ts";
 import { UPDATE_KINDS_V2 as KINDS } from "../src/conformance/acp-updates.ts";

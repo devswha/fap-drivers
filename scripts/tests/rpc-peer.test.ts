@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { requestPolicy } from "../src/core/requests.ts";
-import type { HarnessEvent, ThreadContext, TurnInput } from "../src/driver/contract.ts";
-import { rpcDriver } from "../src/driver/rpc.ts";
-import type { Frame, Peer, PeerIo, RpcSpec } from "../src/driver/specs.ts";
+import { requestPolicy } from "../src/core/requests/requests.ts";
+import type { HarnessEvent, ThreadContext, TurnInput } from "../src/driver-kit/contract.ts";
+import { rpcDriver } from "../src/driver-kit/rpc.ts";
+import type { Frame, Peer, PeerIo, RpcSpec } from "../src/driver-kit/specs.ts";
 import { controlQueue } from "./support/control-queue.ts";
 import { ioFor, manualClock, scriptedChild } from "./support/scripted-rpc.ts";
 

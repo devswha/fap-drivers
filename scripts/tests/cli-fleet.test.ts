@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import type { FleetNode, FleetSnapshot } from "../src/core/fleet.ts";
+import type { FleetNode, FleetSnapshot } from "../src/core/fleet/fleet.ts";
 import { savePointer } from "../src/device/pointers.ts";
 import { renderFleet } from "../src/faces/cli/fleet-render.ts";
 import { clientFor, ok, quietAll, testEnv } from "./support/client.ts";

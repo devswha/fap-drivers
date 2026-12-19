@@ -1,24 +1,25 @@
 import {
   existsSync,
   mkdirSync,
-  watch,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Harness } from "../connect.ts";
-import { signalGroup } from "../core/child.ts";
-import { ThreadId, TurnId } from "../core/ids.ts";
-import { observeWork, workPaths } from "../core/launch.ts";
-import { isSameProcess, readLock } from "../core/lock.ts";
-import { threadPath } from "../core/store.ts";
-import { readResult, turnFiles, type TurnResult } from "../core/turns.ts";
-import type { Env } from "../driver/contract.ts";
+import { endGroup } from "../core/process/group-ending.ts";
+import { ThreadId, TurnId } from "../core/primitives/ids.ts";
+import { observeWork, workPaths } from "../core/turn-runner/observe-work.ts";
+import { isSameProcess, readLock } from "../core/process/lock.ts";
+import type { Watching } from "../core/disk/tail.ts";
+import { threadPath } from "../core/thread-store/store.ts";
+import { readResult, turnFiles, type TurnResult } from "../core/thread-store/turns.ts";
+import type { Env } from "../driver-kit/contract.ts";
 import { ClauseFailed } from "./clause.ts";
 import { kitClient } from "./kit-client.ts";
+import { serverEnv, startServer, type KitServer } from "./bench-server.ts";
 import {
   gone,
   holderOf,
@@ -31,14 +32,22 @@ import {
 
 // Earlier consumers took these from the bench.
 export { gone, WAIT_MS };
-import { heldFile, KIT_ENV, parseFacts, replyHeldFile, type Fact, type Mode } from "./protocol.ts";
+import {
+  finishedPart,
+  heldFile,
+  KIT_ENV,
+  parseFacts,
+  replyHeldFile,
+  type Fact,
+  type Mode,
+} from "./protocol.ts";
 
 export type KitOptions = {
   /** The harness binary the clauses run, handed to the SDK as `bins[driver.id]`. */
   readonly binary: string;
   /** Each clause gets its own folder under this one. */
   readonly state_dir: string;
-  /** Laid over this process's environment, e.g. `OMO_HARNESS_DRIVERS` for an external driver. */
+  /** Laid over this process's environment, e.g. `FAP_DRIVERS_PATH` for an external driver. */
   readonly env?: Env;
   /**
    * Merged into every thread_create of every clause. Its `device` entry is not a parameter: it
@@ -57,17 +66,8 @@ export type KitOptions = {
   readonly server?: KitServer;
   /** How long a wait on a runner that holds a thread may last; WAIT_MS unless set. */
   readonly wait_ms?: number;
-};
-
-/**
- * Every string may hold `{home}`, a folder of the bench's own. The server gets the bench's
- * environment (so the kit's modes reach it) plus `env`, never what a clause gives the caller.
- */
-export type KitServer = {
-  readonly argv: readonly string[];
-  readonly env?: Readonly<Record<string, string>>;
-  /** A path that exists once the server takes calls, such as its socket. */
-  readonly ready: string;
+  /** Watch/clock boundary used by idle(); defaults to the real filesystem watch and clock. */
+  readonly watching?: Watching;
 };
 
 export type BenchSetup = { readonly modes?: readonly Mode[]; readonly env?: Env };
@@ -116,94 +116,7 @@ const endRunner = async (threadDir: string): Promise<void> => {
     [lock?.pid, lock?.started_at],
   ] as const;
   for (const [pid, started_at] of owned) {
-    if (pid !== undefined && (await isSameProcess(pid, started_at))) signalGroup(pid, "SIGKILL");
-  }
-};
-
-type Served = { readonly serving: Promise<void>; readonly stop: () => Promise<void> };
-
-// A server's `{home}` is a short folder of the bench's own under /tmp: a Unix socket path must
-// stay within the 104 bytes macOS allows, which a folder under the bench's state never does.
-const serverFill =
-  (home: string) =>
-  (text: string): string =>
-    text.replaceAll("{home}", home);
-
-// What a server's env names (where it listens) also reaches the bench's client, as a real
-// caller's own settings name it; the kit's modes reach the server through the bench env.
-const serverEnv = (home: string, server: KitServer | undefined): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(server?.env ?? {}).map(([key, value]) => [key, serverFill(home)(value)]),
-  );
-
-const startServer = (
-  home: string,
-  server: KitServer,
-  env: Record<string, string>,
-): Served & { readonly pid: number } => {
-  const fill = serverFill(home);
-  // The ready path's folder is watched from the start, and a server makes it only once it runs.
-  const ready = fill(server.ready);
-  mkdirSync(dirname(ready), { recursive: true });
-  // The watch is taken before the server starts, so nothing that can fail runs after the spawn
-  // with the child already alive and no handle to end it.
-  const watcher = watch(dirname(ready));
-  let child: ReturnType<typeof Bun.spawn<"ignore", "ignore", "pipe">>;
-  try {
-    child = Bun.spawn(server.argv.map(fill), {
-      env,
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "pipe",
-      detached: true,
-    });
-  } catch (error) {
-    watcher.close();
-    throw error;
-  }
-  const stderr = new Response(child.stderr).text();
-  // The bench owns the wait for the ready path: it ends when the path appears, when the server
-  // exits first (failing at once with what it said), at the deadline, or at stop, whichever is
-  // first, and leaves no watcher or timer behind.
-  const settled = Promise.withResolvers<void>();
-  const timer = setTimeout(() => {
-    end(new Error(`the bench's server never created ${ready}`));
-  }, WAIT_MS);
-  function end(error?: Error): void {
-    clearTimeout(timer);
-    watcher.close();
-    if (error === undefined) settled.resolve();
-    else settled.reject(error);
-  }
-  watcher.on("change", () => {
-    if (existsSync(ready)) end();
-  });
-  if (existsSync(ready)) end();
-  void child.exited.then(async (code) => {
-    if (existsSync(ready)) return;
-    end(
-      new Error(`the bench's server exited with ${code} before ${ready}: ${(await stderr).trim()}`),
-    );
-  });
-  settled.promise.catch(() => undefined);
-  return {
-    pid: child.pid,
-    serving: settled.promise,
-    stop: async () => {
-      end(new Error("the bench closed before its server was ready"));
-      signalGroup(child.pid, "SIGKILL");
-      await child.exited;
-    },
-  };
-};
-
-// A server that cannot even be spawned leaves no short home behind.
-const startOrClean = <T>(home: string, start: () => T): T => {
-  try {
-    return start();
-  } catch (error) {
-    rmSync(home, { recursive: true, force: true });
-    throw error;
+    if (pid !== undefined && (await isSameProcess(pid, started_at))) await endGroup(pid, "SIGKILL");
   }
 };
 
@@ -224,10 +137,10 @@ export const openBench = (
     ...process.env,
     ...options.env,
     HOME: home,
-    OMO_HARNESS_STATE: stateDir,
-    OMO_HARNESS_WORKSPACE: root,
-    OMO_HARNESS_SKILL_ROOTS: join(root, "skills"),
-    OMO_HARNESS_MEMORY_ROOT: join(root, "memory"),
+    FAP_DRIVERS_STATE: stateDir,
+    FAP_DRIVERS_WORKSPACE: root,
+    FAP_DRIVERS_SKILL_ROOTS: join(root, "skills"),
+    FAP_DRIVERS_MEMORY_ROOT: join(root, "memory"),
     PI_SESSION_ID: "",
     PI_SESSION_FILE: "",
     [KIT_ENV.record]: record,
@@ -244,11 +157,10 @@ export const openBench = (
   const served =
     server === undefined || serverHome === undefined
       ? undefined
-      : startOrClean(serverHome, () =>
-          startServer(serverHome, server, present({ ...kitEnv, ...located })),
-        );
+      : startServer(serverHome, server, present({ ...kitEnv, ...located }));
   const dir = (thread: string): string => threadPath(stateDir, ThreadId(thread));
-  const facts = (): Fact[] => (existsSync(record) ? parseFacts(readFileSync(record, "utf8")) : []);
+  const facts = (): Fact[] =>
+    existsSync(record) ? parseFacts(finishedPart(readFileSync(record, "utf8"))) : [];
   const release = (): void => {
     writeFileSync(hold, "");
   };
@@ -258,6 +170,7 @@ export const openBench = (
       async () => !(await observeWork(client.settings, dir(thread))).active,
       workPaths(dir(thread)),
       wait_ms,
+      options.watching,
     );
   return {
     client,
@@ -309,7 +222,7 @@ export const openBench = (
           (fact.kind === "launch" && fact.in_process !== true) || fact.kind === "probe";
         if (!counted || fact.pid === served?.pid || (await gone(fact.pid))) continue;
         left.push(fact.pid);
-        if (await isSameProcess(fact.pid, fact.started_at)) signalGroup(fact.pid, "SIGKILL");
+        if (await isSameProcess(fact.pid, fact.started_at)) await endGroup(fact.pid, "SIGKILL");
       }
       await served?.stop();
       if (serverHome !== undefined) rmSync(serverHome, { recursive: true, force: true });

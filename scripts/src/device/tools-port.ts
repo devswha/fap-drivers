@@ -1,8 +1,8 @@
-import { LEVELS, PRESETS, type Level, type Preset } from "../driver/capabilities.ts";
-import { asNumber, asText, isRecord, type Json } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import { LEVELS, PRESETS, type Level, type Preset } from "../driver-kit/capabilities.ts";
+import { asNumber, asText, isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { extractPayload, refusalFromTool } from "./tools-answer.ts";
-import type { ThreadStatus } from "../core/views.ts";
+import type { ThreadStatus } from "../core/views/views.ts";
 
 /** What an eval cell's `tool.thread_*` call returns: parsed at the boundary from `details.result` or `text`. */
 export type ToolAnswer = {

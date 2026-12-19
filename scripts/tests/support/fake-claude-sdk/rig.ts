@@ -2,14 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, watch } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_ENV } from "../../../src/conformance/protocol.ts";
-import { spawnChild, type Spawned } from "../../../src/core/child.ts";
-import type { Preset } from "../../../src/driver/capabilities.ts";
+import { spawnChild, type Spawned } from "../../../src/core/process/child.ts";
+import type { Preset } from "../../../src/driver-kit/capabilities.ts";
 import type {
   HarnessEvent,
   SteerOffer,
   ThreadContext,
   TurnIo,
-} from "../../../src/driver/contract.ts";
+} from "../../../src/driver-kit/contract.ts";
 import { SDK_ENV } from "../../../src/drivers/claude-sdk/load.ts";
 
 export const FAKE_SDK = import.meta.dir;

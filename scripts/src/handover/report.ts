@@ -1,4 +1,4 @@
-import { asNumber, asText, asTexts, isRecord } from "../core/files.ts";
+import { asNumber, asText, asTexts, isRecord } from "../core/disk/files.ts";
 
 /** What a worker may say about its own work. Only the verifier's `lane_accept` says done. */
 export const LANE_STATUSES = ["delivered", "partial", "blocked"] as const;

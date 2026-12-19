@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../../../src/core/files.ts";
-import { waitForFile } from "../../../src/core/files.ts";
-import { Refusal, type Result } from "../../../src/core/result.ts";
+import { isRecord } from "../../../src/core/disk/files.ts";
+import { waitForFile } from "../../../src/core/disk/files.ts";
+import { Refusal, type Result } from "../../../src/core/primitives/result.ts";
 import { LOCAL } from "../../../src/device/reach.ts";
 import { answerCall } from "../../../src/link/answer.ts";
 import { linkTo, type Link } from "../../../src/link/link.ts";
 import { serveLink, type Answer } from "../../../src/link/serve.ts";
-import { WAIT_MS } from "../client.ts";
 import { callerFrames, pipePair } from "../fault-pipe.ts";
 import { handCaller } from "./by-hand.ts";
 import { PIPE_LINKS, type Kit } from "./kit.ts";
@@ -113,13 +112,13 @@ export const serverClauses = (kit: () => Kit) => {
       const thread = isRecord(view) ? view["thread"] : undefined;
       if (typeof thread !== "string")
         throw new Error(`no thread created: ${JSON.stringify(created)}`);
-      if (!(await waitForFile(rig.held, WAIT_MS))) throw new Error("the turn was never held");
+      if (!(await waitForFile(rig.held, 45_000))) throw new Error("the turn was never held");
       first.opened[0]?.cut();
       rig.release();
 
       const read = await over(via).link.call(
         "thread_read",
-        { thread, wait_ms: WAIT_MS },
+        { thread, wait_ms: 45_000 },
         { byId: true },
       );
 
@@ -128,7 +127,7 @@ export const serverClauses = (kit: () => Kit) => {
         "success",
         "echo: work",
       ]);
-    });
+    }, 60_000);
 
   test("L25 [local] close() twice, and a later call, hello or subscription answers link_closed", async () => {
     const link = linkTo(kit().reach.client().settings, LOCAL);

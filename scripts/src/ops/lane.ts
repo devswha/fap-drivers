@@ -1,9 +1,9 @@
 import { join } from "node:path";
-import type { Settings } from "../core/env.ts";
-import { callerOrigin } from "../core/origin.ts";
-import type { Json } from "../core/files.ts";
-import { Refusal, type Result } from "../core/result.ts";
-import { handoffWrites } from "../core/writes.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { callerOrigin } from "../core/thread-store/origin.ts";
+import type { Json } from "../core/disk/files.ts";
+import { Refusal, type Result } from "../core/primitives/result.ts";
+import { handoffWrites } from "../core/create/writes.ts";
 import { linkTo } from "../link/link.ts";
 import { cleanRun, keepEvidence } from "../lane/evidence.ts";
 import { issueChallenge, matchChallenge } from "../lane/env.ts";

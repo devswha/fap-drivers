@@ -67,7 +67,7 @@ export const openOn = (face: Ready, thread: string): { session: Session; fresh: 
   };
   // The tool call ids of the cards waiting for the person's answer, each counted once per request.
   // An update to one of them would redraw the card the person is about to approve (Zed merges it
-  // in), so it is dropped, with a line naming only the id, until that request resolves (#257).
+  // in), so it is dropped, with a line naming only the id, until that request resolves (sisyphuslabs/omo-harness-skill#257).
   const held = new Map<string, number>();
   const hold = (ids: readonly string[], by: number): void => {
     for (const id of ids) {

@@ -8,4 +8,4 @@ export {
   strippedText,
   TRUNCATED,
   unescapedText,
-} from "../../core/request-text.ts";
+} from "../../core/events/request-text.ts";

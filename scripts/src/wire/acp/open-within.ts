@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { relative, sep } from "node:path";
-import { hasCode } from "../../core/files.ts";
+import { hasCode } from "../../core/disk/files.ts";
 import {
   callOpenat,
   errnoNow,
@@ -24,7 +24,7 @@ import { within } from "./roots.ts";
 export { pathOfFd } from "./openat-ffi.ts";
 export type { PosixError } from "./openat-ffi.ts";
 
-// Kernel-anchored fs and terminal path walk (#195): walks every path segment from an opened root
+// Kernel-anchored fs and terminal path walk (sisyphuslabs/omo-harness-skill#195): walks every path segment from an opened root
 // directory fd via openat(O_NOFOLLOW | O_DIRECTORY) and mkdirat, never re-walking string paths
 // after place() checked roots. Guarded-name checks run per component in lowercase so
 // case-insensitive APFS volumes cannot bypass `.git` / `.omo` / `.mcp.json` via mixed case.

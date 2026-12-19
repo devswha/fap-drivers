@@ -60,6 +60,10 @@ test("forwarded calls carry exactly the fields understood by older receivers", (
     "thread_create",
     "thread_send",
     "thread_interrupt",
+    "sessions",
+    "session_delete",
+    "account_login",
+    "account_logout",
     "harnesses",
     "models",
   ];

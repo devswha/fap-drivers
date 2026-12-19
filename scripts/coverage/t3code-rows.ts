@@ -29,7 +29,7 @@ export type Works = {
 type Verdict =
   | Works
   | { kind: "partial"; detail: string }
-  /** `waits`: a section of the event-vocabulary pull request (`#39 section 6`) or a designed call. */
+  /** `waits`: a section of the event-vocabulary pull request (`sisyphuslabs/omo-harness-skill#39 section 6`) or a designed call. */
   | { kind: "spec"; waits: readonly string[]; topic: string }
   /** `call`: the call the slice adds for the row. */
   | { kind: "planned"; slice: string; call: string; note?: string }
@@ -142,7 +142,7 @@ export const rows: Row[] = [
     "permission mode",
     "Change the permission mode after creation.",
     partial(
-      "thread_config_set sets an agent's mode or permission option on the ACP wire from the next turn; no built-in harness is on that wire until agy-acp moves",
+      "thread_config_set sets an agent's mode or permission option on the ACP wire from the next turn, active for the built-in ACP harnesses (agy-acp, claude-acp); t3code/mcp does not offer post-create mode switches",
     ),
   ),
   row(
@@ -150,7 +150,7 @@ export const rows: Row[] = [
     "t3_thread_configure",
     "Set provider options beyond model and reasoning.",
     partial(
-      "thread_config_get and thread_config_set read and set an ACP agent's own options; no built-in harness is on that wire until agy-acp moves",
+      "thread_config_get and thread_config_set read and set an ACP agent's own options, active for the built-in ACP harnesses (agy-acp, claude-acp); t3code/mcp configures only model and reasoning",
     ),
   ),
   row(
@@ -158,14 +158,17 @@ export const rows: Row[] = [
     "t3_thread_send_attachments",
     "Send attachments along with text.",
     partial(
-      "thread_send and thread_create take content blocks beside text; no built-in surface takes an image yet",
+      "thread_send and thread_create take content blocks beside text; agy-acp accepts image, audio, and resource blocks, while t3code/mcp takes text only",
     ),
   ),
   row(
     "entities",
     "plans, todos, subagents, background tasks",
     "Show work within the turn.",
-    spec(["#39 section 3"], "event kinds for plans, todos, subagents and background tasks"),
+    spec(
+      ["sisyphuslabs/omo-harness-skill#39 section 3"],
+      "event kinds for plans, todos, subagents and background tasks",
+    ),
   ),
   row(
     "cancel-entity",

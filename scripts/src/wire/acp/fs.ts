@@ -1,6 +1,6 @@
-import { asNumber, asText, hasCode, isSystemError, type Json } from "../../core/files.ts";
-import { decide } from "../../driver/approvals.ts";
-import type { Preset } from "../../driver/capabilities.ts";
+import { asNumber, asText, hasCode, isSystemError, type Json } from "../../core/disk/files.ts";
+import { decide } from "../../driver-kit/approvals.ts";
+import type { Preset } from "../../driver-kit/capabilities.ts";
 import { ACP_ERRORS } from "./jsonrpc.ts";
 import {
   GuardedPathError,

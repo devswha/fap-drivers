@@ -3,10 +3,10 @@ import {
   decide,
   type ApprovalKind,
   APPROVAL_KINDS,
-} from "../../src/driver/approvals.ts";
+} from "../../src/driver-kit/approvals.ts";
 import { appendFileSync, chmodSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { Refusal } from "../../src/core/result.ts";
+import { Refusal } from "../../src/core/primitives/result.ts";
 import type {
   Conversation,
   Host,
@@ -16,16 +16,16 @@ import type {
   Surface,
   TurnInput,
   TurnIo,
-} from "../../src/driver/contract.ts";
-import type { RpcSpec } from "../../src/driver/specs.ts";
-import { ownSurface } from "../../src/driver/surfaces.ts";
+} from "../../src/driver-kit/contract.ts";
+import type { RpcSpec } from "../../src/driver-kit/specs.ts";
+import { ownSurface } from "../../src/driver-kit/surfaces.ts";
 import { printSpec, rpcSpec, type Echo } from "./echo-driver.ts";
 
 // A driver with two surfaces over fake-echo: `live`, an rpc conversation that claims every
-// surface feature, and `print`, the echo print driver's own fields. OMO_HARNESS_ECHO_T_LIVE_OFF
-// switches `live` off; with OMO_HARNESS_ECHO_T_SHARED set, `live` behaves as a shared server and
+// surface feature, and `print`, the echo print driver's own fields. FAP_DRIVERS_ECHO_T_LIVE_OFF
+// switches `live` off; with FAP_DRIVERS_ECHO_T_SHARED set, `live` behaves as a shared server and
 // refuses a client that was handed an env. The switches its probes read are facts of the machine,
-// so they are named as this SDK's machine settings (OMO_HARNESS_*), which no client hands over:
+// so they are named as this SDK's machine settings (FAP_DRIVERS_*), which no client hands over:
 // a probe never sees what a caller handed.
 
 // A switch of this fake is on when it is set to anything.
@@ -33,7 +33,7 @@ const switchedOn = (env: Readonly<Record<string, string | undefined>>, name: str
   (env[name] ?? "") !== "";
 
 const note = (host: Host, what: string): void => {
-  const file = host.env["OMO_HARNESS_ECHO_T_ASKED"];
+  const file = host.env["FAP_DRIVERS_ECHO_T_ASKED"];
   if (file !== undefined) appendFileSync(file, `${what}\n`);
 };
 
@@ -110,17 +110,17 @@ const live = (kit: DriverKit, own: Driver, restart: boolean): Surface => ({
   },
   locate: own.locate,
   usable: (host, _binary, client) => {
-    const probed = host.env["OMO_HARNESS_ECHO_T_PROBED"];
+    const probed = host.env["FAP_DRIVERS_ECHO_T_PROBED"];
     if (probed !== undefined) appendFileSync(probed, "live\n");
-    if (switchedOn(host.env, "OMO_HARNESS_ECHO_T_LIVE_OFF")) {
+    if (switchedOn(host.env, "FAP_DRIVERS_ECHO_T_LIVE_OFF")) {
       return Promise.resolve({ ok: false, reason: "switched_off", next_action: "Unset it." });
     }
-    if (switchedOn(host.env, "OMO_HARNESS_ECHO_T_SHARED") && client.env_given) {
+    if (switchedOn(host.env, "FAP_DRIVERS_ECHO_T_SHARED") && client.env_given) {
       return Promise.resolve({ ok: false, reason: "env_not_shared" });
     }
     return Promise.resolve({ ok: true });
   },
-  // OMO_HARNESS_ECHO_T_ASKED names a file each question to the surface is noted in, as a server notes a connection.
+  // FAP_DRIVERS_ECHO_T_ASKED names a file each question to the surface is noted in, as a server notes a connection.
   account: (host) => {
     note(host, "account");
     return Promise.resolve({ signed_in: true, kind: "api_key" });
@@ -233,7 +233,7 @@ export const driverSharedNoRef = (kit: DriverKit): Driver => {
   };
 };
 
-// One declared surface, `live`, which OMO_HARNESS_ECHO_T_LIVE_OFF switches off: a declared refusal stands.
+// One declared surface, `live`, which FAP_DRIVERS_ECHO_T_LIVE_OFF switches off: a declared refusal stands.
 export const driverSolo = (kit: DriverKit): Driver => {
   const made = make(kit, false);
   return { ...made, surfaces: (made.surfaces ?? []).filter((surface) => surface.id === "live") };

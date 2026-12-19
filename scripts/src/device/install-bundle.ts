@@ -1,11 +1,12 @@
 import { join } from "node:path";
-import type { Settings } from "../core/env.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { OLD_SHIPPED } from "../core/primitives/host-names.ts";
 import { LOCAL, runScript } from "./reach.ts";
 
 /** Where install keeps the skill's checkout on every machine, under its home. */
-export const CHECKOUT = ".omo-harness-skill-src";
+export const CHECKOUT = ".fap-drivers-skill-src";
 /** The one ref a shipped bundle carries. */
-export const SHIPPED = "refs/omo-harness/install";
+export const SHIPPED = "refs/fap-drivers/install";
 /** git with the GitHub CLI's credential where gh is installed. */
 export const FETCH = `fetch() {
   if command -v gh >/dev/null 2>&1; then
@@ -17,7 +18,7 @@ export const FETCH = `fetch() {
 
 // Run on the caller: the first line is the commit $2 names in the checkout at $1, the rest a
 // base64 git bundle of that commit and its history. A caller that reaches the repository fetches
-// first, so origin/main is the repository's and not a stale copy. The bundle is cut from a scratch
+// first, so origin/master is the repository's and not a stale copy. The bundle is cut from a scratch
 // repository that borrows the checkout's objects, so the checkout's own refs are never touched.
 const BUNDLE_SCRIPT = `set -e
 ${FETCH}
@@ -31,7 +32,8 @@ trap 'rm -rf "$scratch"' EXIT
 git init -q --bare "$scratch/ship"
 echo "$objects" >"$scratch/ship/objects/info/alternates"
 git -C "$scratch/ship" update-ref ${SHIPPED} "$commit"
-git -C "$scratch/ship" bundle create -q "$scratch/bundle" ${SHIPPED}
+git -C "$scratch/ship" update-ref ${OLD_SHIPPED} "$commit"
+git -C "$scratch/ship" bundle create -q "$scratch/bundle" ${SHIPPED} ${OLD_SHIPPED}
 echo "$commit"
 base64 <"$scratch/bundle"
 `;

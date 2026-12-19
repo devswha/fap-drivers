@@ -1,19 +1,30 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { Settings } from "../core/env.ts";
-import { admitAsync } from "../core/handed.ts";
-import { readJson } from "../core/files.ts";
-import { addressedCall, recordedKey, publishedSend, type Call } from "../core/idempotency.ts";
-import { cached, finalizeReceipt, Refusal, settle, type Result } from "../core/result.ts";
-import { readRecord, threadPath } from "../core/store.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { admitAsync } from "../core/calls/handed.ts";
+import { readJson } from "../core/disk/files.ts";
+import {
+  addressedCall,
+  recordedKey,
+  publishedSend,
+  type Call,
+} from "../core/receipts/idempotency.ts";
+import {
+  cached,
+  finalizeReceipt,
+  Refusal,
+  settle,
+  type Result,
+} from "../core/primitives/result.ts";
+import { readRecord, threadPath } from "../core/thread-store/store.ts";
 import { takePointerLock } from "./pointer-lock.ts";
 import { LOCAL } from "./reach.ts";
 import { absentOnDevice, type Route } from "./route.ts";
 import { type ToolsRoute } from "./tools-calls.ts";
 import { selectThread, type Selected } from "./selection.ts";
-import { parseAddress, requireWholeId } from "../core/target.ts";
-import { withOperation } from "../core/operation.ts";
-import { selecting } from "../core/writers.ts";
+import { parseAddress, requireWholeId } from "../core/thread-store/target.ts";
+import { withOperation } from "../core/receipts/operation.ts";
+import { selecting } from "../core/process/writers.ts";
 import { earlier, foreign, type Policy } from "./forward-receipts.ts";
 
 type Address = {

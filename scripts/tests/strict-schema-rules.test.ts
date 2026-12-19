@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { strictSchemaProblem, type StrictProblem } from "../src/core/strict-schema.ts";
+import { strictSchemaProblem, type StrictProblem } from "../src/core/content/strict-schema.ts";
 
 // A closed object requiring all its properties, as strict structured output wants every object.
 const closed = (properties: Readonly<Record<string, unknown>>, extra: object = {}) => ({

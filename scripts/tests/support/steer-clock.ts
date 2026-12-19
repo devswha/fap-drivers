@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { waitForFile } from "../../src/core/files.ts";
-import type { SteerClock } from "../../src/core/send.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
+import type { SteerClock } from "../../src/core/calls/send.ts";
 
 // A steer's clock that moves only when a test moves it: a wait on it ends when its file appears or
 // when the test moves past it.

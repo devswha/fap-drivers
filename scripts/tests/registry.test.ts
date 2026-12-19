@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { requireCapability } from "../src/driver/capabilities.ts";
-import type { Driver, DriverKit } from "../src/driver/contract.ts";
-import { loadDrivers } from "../src/driver/registry.ts";
-import { Refusal } from "../src/core/result.ts";
+import { requireCapability } from "../src/driver-kit/capabilities.ts";
+import type { Driver, DriverKit } from "../src/driver-kit/contract.ts";
+import { loadDrivers } from "../src/driver-kit/registry.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 
 const unused = (): Driver => {
   throw new Error("no factory in a registry test");
@@ -52,7 +52,7 @@ const put = (dir: string, name: string, text: string): string => {
 };
 
 const load = () =>
-  loadDrivers({ builtin_dir: builtin, home, env: { OMO_HARNESS_DRIVERS: external }, kit });
+  loadDrivers({ builtin_dir: builtin, home, env: { FAP_DRIVERS_PATH: external }, kit });
 
 beforeEach(() => {
   base = realpathSync(mkdtempSync(join(tmpdir(), "omo-harness-registry-")));
@@ -80,7 +80,7 @@ test("every driver file in the built-in folder is listed as a built-in", async (
 
 test("an external driver is pinned by its real path and the sha256 of its file", async () => {
   const path = put(external, "gamma.ts", source("gamma"));
-  put(join(home, ".config", "omo-harness", "drivers"), "delta.ts", source("delta"));
+  put(join(home, ".config", "fap-drivers", "drivers"), "delta.ts", source("delta"));
 
   const { drivers } = await load();
 
@@ -161,7 +161,7 @@ test("a relative drivers folder is taken from the working directory", async () =
   const { drivers, rejected } = await loadDrivers({
     builtin_dir: builtin,
     home,
-    env: { OMO_HARNESS_DRIVERS: relative(process.cwd(), external) },
+    env: { FAP_DRIVERS_PATH: relative(process.cwd(), external) },
     kit,
   });
 

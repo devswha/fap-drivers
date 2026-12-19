@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { machineIn, type Sources } from "../src/device/machines.ts";
 import { devicesFrom, type RosterRow } from "../src/device/roster.ts";
 import { closeLinks } from "../src/link/select.ts";
@@ -9,7 +9,7 @@ import { CHOOSING, makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // Machines made from one template often report one host name: the roster name is the machine,
-// the host only an alias spelling, and only while one row carries it (#88).
+// the host only an alias spelling, and only while one row carries it (sisyphuslabs/omo-harness-skill#88).
 
 const SHARED = "pool-template-host";
 const ROWS: RosterRow[] = [
@@ -62,7 +62,7 @@ test("each roster name that shares a host reaches its own machine, and devices()
 
 test("fleet() reads every roster machine that shares a host", async () => {
   const client = reach.client({
-    OMO_HARNESS_MACHINE: "desk",
+    FAP_DRIVERS_MACHINE: "desk",
     FAKE_HC_MACHINES: JSON.stringify({ machines: ROWS }),
   });
 

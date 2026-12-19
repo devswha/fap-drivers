@@ -1,5 +1,5 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { Role, VocabularyBody } from "../../core/vocabulary.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { Role, VocabularyBody } from "../../core/events/vocabulary.ts";
 import { fapObject } from "./names.ts";
 import { block, FOLDED, foldUpdate, metaOf, type Fold } from "./updates.ts";
 

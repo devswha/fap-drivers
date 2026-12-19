@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { waitForFile } from "../core/files.ts";
-import { TurnId } from "../core/ids.ts";
-import { readSession } from "../core/store.ts";
-import { turnFiles } from "../core/turns.ts";
+import { waitForFile } from "../core/disk/files.ts";
+import { TurnId } from "../core/primitives/ids.ts";
+import { readSession } from "../core/thread-store/store.ts";
+import { turnFiles } from "../core/thread-store/turns.ts";
 import { WAIT_MS } from "./waits.ts";
 import {
   expectOk,

@@ -5,9 +5,9 @@ import {
   parseContent,
   textOf,
   type ContentBlock,
-} from "../src/core/content.ts";
-import { Refusal } from "../src/core/result.ts";
-import { capabilitiesProblem, requireCapability } from "../src/driver/capabilities.ts";
+} from "../src/core/content/content.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
+import { capabilitiesProblem, requireCapability } from "../src/driver-kit/capabilities.ts";
 
 // Content blocks as a call hands them over (plan section 5.7, seam S5): the union is read whole,
 // every block is held to 5 MiB decoded and a message to 20 MiB, and a block the surface does not

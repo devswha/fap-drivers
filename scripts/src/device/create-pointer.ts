@@ -1,11 +1,16 @@
-import { loadAliases } from "../core/lineage.ts";
+import { loadAliases } from "../core/subagents/lineage.ts";
 import { reachOf } from "./machines.ts";
-import type { CreateInput } from "../core/create-params.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, now, type Json } from "../core/files.ts";
-import { handedCheck, refuseOtherValues } from "../core/handed.ts";
-import { conflict } from "../core/idempotency.ts";
-import { persistenceWarning, receiptFrom, Refusal, type Effect } from "../core/result.ts";
+import type { CreateInput } from "../core/create/create-params.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, now, type Json } from "../core/disk/files.ts";
+import { handedCheck, refuseOtherValues } from "../core/calls/handed.ts";
+import { conflict } from "../core/receipts/idempotency.ts";
+import {
+  persistenceWarning,
+  receiptFrom,
+  Refusal,
+  type Effect,
+} from "../core/primitives/result.ts";
 import { outcomeOf } from "./omo-outcome.ts";
 import {
   finishClaim,

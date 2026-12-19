@@ -1,7 +1,9 @@
 import { hostname } from "node:os";
-import type { Settings } from "../core/env.ts";
-import { cutKey, deviceKey, LABEL_HOST, machineId } from "../core/origin.ts";
-import type { Relay, RelayDevice, RosterRow } from "./roster.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { cutKey, deviceKey, LABEL_HOST, machineId } from "../core/thread-store/origin.ts";
+import type { Relay, RelayDevice } from "./relay-roster.ts";
+import type { RosterRow } from "./roster.ts";
+import { hostSetting } from "../core/primitives/host-names.ts";
 
 // The machines a name is resolved among (device/machines.ts), drafted from this machine's names,
 // the reach roster and the account relay's devices.
@@ -15,7 +17,7 @@ export type SelfNames = {
   /** The machine id this machine prints in its node ids; written so, it names this machine. */
   readonly printed?: string;
   /**
-   * The ids a skill from before #87 cut its long names to (core/origin.ts `cutKey`); none for a
+   * The ids a skill from before sisyphuslabs/omo-harness-skill#87 cut its long names to (core/thread-store/origin.ts `cutKey`); none for a
    * machine whose names all fit an address.
    */
   readonly cuts?: readonly string[];
@@ -32,11 +34,11 @@ export type Draft = {
   /** Hosts its roster rows carry with other rows: such a host names none of them alone. */
   readonly shared?: ReadonlySet<string>;
   readonly rows: RelayRow[];
-  /** The ids a skill from before #87 cut its long names to: each still names it, after its names. */
+  /** The ids a skill from before sisyphuslabs/omo-harness-skill#87 cut its long names to: each still names it, after its names. */
   readonly cuts?: Set<string>;
 };
 
-// The ids a skill from before #87 gave those of `names` too long for an address (`cutKey`).
+// The ids a skill from before sisyphuslabs/omo-harness-skill#87 gave those of `names` too long for an address (`cutKey`).
 const cutsOf = (names: readonly string[]): string[] =>
   names.flatMap((name) => (cutKey(name) === deviceKey(name) ? [] : [cutKey(name)]));
 
@@ -46,12 +48,12 @@ export const shortsOf = (hosts: Iterable<string>): Set<string> =>
   new Set([...hosts].filter((host) => host.includes(".")).map(shortOf));
 
 /**
- * This machine's names: its id in node ids, its host name, its OMO_HARNESS_MACHINE. Only the host
+ * This machine's names: its id in node ids, its host name, its FAP_DRIVERS_MACHINE. Only the host
  * name (and an override that is a relay label, which names a host) is a host whose short form is
  * an alias; a plain override such as `build-box.staging` is a name only.
  */
 export const ownNames = (settings: Settings, host = hostname()): SelfNames => {
-  const override = settings.env["OMO_HARNESS_MACHINE"];
+  const override = hostSetting(settings.env, "FAP_DRIVERS_MACHINE");
   const given = override === undefined || override === "" ? undefined : override;
   const names = [machineId(settings.env, host), deviceKey(host)];
   const hosts = [deviceKey(host)];

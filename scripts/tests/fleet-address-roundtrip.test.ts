@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { ok, quiet, WAIT_MS } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
@@ -52,12 +52,12 @@ for (const harness of ["echo", "omo"])
     const common = {
       PATH,
       ...omoSdk(rig),
-      OMO_HARNESS_RELAY_POLL_MS: "0",
+      FAP_DRIVERS_RELAY_POLL_MS: "0",
       FAKE_REMOTE_MACHINE: "coordinator",
       FAKE_HC_MACHINES: roster,
     };
-    const client = reach.client({ ...common, OMO_HARNESS_MACHINE: "reader" });
-    const coord = reach.owner({ ...common, OMO_HARNESS_MACHINE: "coordinator" });
+    const client = reach.client({ ...common, FAP_DRIVERS_MACHINE: "reader" });
+    const coord = reach.owner({ ...common, FAP_DRIVERS_MACHINE: "coordinator" });
     const name = `proof-${harness}`;
     let thread: string | undefined;
     try {
@@ -66,7 +66,7 @@ for (const harness of ["echo", "omo"])
       thread = first.thread.thread;
       await quiet(coord, thread);
       const { id, node } = await printedNode(
-        { ...reach.env, ...common, OMO_HARNESS_MACHINE: "reader" },
+        { ...reach.env, ...common, FAP_DRIVERS_MACHINE: "reader" },
         name,
       );
       expect(id).toBe(`coordinator/${thread}`);
@@ -99,7 +99,7 @@ for (const harness of ["echo", "omo"])
         // This bound fixture addresses only the one real session held by the stand-in driver.
         const reader = connect({
           home: rig.base,
-          env: { ...reach.env, ...common, OMO_HARNESS_MACHINE: "reader" },
+          env: { ...reach.env, ...common, FAP_DRIVERS_MACHINE: "reader" },
           tools: {
             ...toolsWith([]),
             callById: async (args) => {
@@ -169,9 +169,9 @@ test("fleet prints the original tools receiver after its placement name moves to
       env: {
         ...reach.env,
         HOME: reach.far,
-        OMO_HARNESS_STATE: reach.there.settings.stateDir,
-        OMO_HARNESS_WORKSPACE: reach.far,
-        OMO_HARNESS_MACHINE: "coordinator",
+        FAP_DRIVERS_STATE: reach.there.settings.stateDir,
+        FAP_DRIVERS_WORKSPACE: reach.far,
+        FAP_DRIVERS_MACHINE: "coordinator",
       },
       home: reach.far,
       tools: {
@@ -197,7 +197,7 @@ test("fleet prints the original tools receiver after its placement name moves to
     const env = {
       ...reach.env,
       PATH,
-      OMO_HARNESS_MACHINE: "reader",
+      FAP_DRIVERS_MACHINE: "reader",
       FAKE_REMOTE_MACHINE: "coordinator",
       FAKE_HC_MACHINES: roster,
     };

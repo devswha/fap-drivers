@@ -45,7 +45,7 @@ for (const bad of BAD_STARTS)
     const thread = basename(dir);
     try {
       const params = { thread, message: "once", idempotency_key: "placeholder" };
-      const sender = await gateCall(rig, "turns.ts:openTurn", "thread_send", params);
+      const sender = await gateCall(rig, "thread-store/turns.ts:openTurn", "thread_send", params);
       const slot = slotOf(rig, "thread_send", "placeholder");
       const claim: unknown = JSON.parse(readFileSync(slot, "utf8"));
       writeFileSync(slot, JSON.stringify({ ...Object(claim), started_at: bad }));
@@ -83,12 +83,12 @@ for (const op of ["thread_send", "thread_rename"] as const) {
           : { thread: "n", name: "renamed", idempotency_key: "scoped" };
       const first =
         op === "thread_send"
-          ? await gateCall(rig, "turns.ts:openTurn", op, params)
-          : await gateCall(rig, "idempotency.ts:remember", op, params);
+          ? await gateCall(rig, "thread-store/turns.ts:openTurn", op, params)
+          : await gateCall(rig, "receipts/idempotency.ts:remember", op, params);
       if (op === "thread_send") ok(await client.thread_rename({ thread: a, name: "moved" }));
       const elsewhere = join(rig.base, "elsewhere");
       Bun.spawnSync(["mkdir", "-p", elsewhere]);
-      const env = { ...testEnv(rig), OMO_HARNESS_WORKSPACE: elsewhere };
+      const env = { ...testEnv(rig), FAP_DRIVERS_WORKSPACE: elsewhere };
       const b = ok(
         await connect({ env, home: rig.base }).thread_create({ harness: "echo", name: "n" }),
       );

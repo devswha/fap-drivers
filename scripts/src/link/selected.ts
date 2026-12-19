@@ -1,8 +1,7 @@
-import type { Settings } from "../core/env.ts";
-import type { Json } from "../core/files.ts";
-import { Refusal, type ErrorBody, type Result } from "../core/result.ts";
-import { execLink, type CallLimits } from "./exec.ts";
-import type { ExecClock } from "./gate.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import type { Json } from "../core/disk/files.ts";
+import { Refusal, type ErrorBody, type Result } from "../core/primitives/result.ts";
+import { execLink, type CallLimits, type ExecOptions } from "./exec.ts";
 import { withLastSeen } from "./last-seen.ts";
 import type { Delivered, Link, Subscribe } from "./link.ts";
 import { linkFailure, refusedStream, type LinkRoute } from "./outcome.ts";
@@ -56,7 +55,11 @@ const deferred = (
 };
 
 /** The link to `device` over the route its caller takes (see above). */
-export const selectedLink = (settings: Settings, device: string, options: ExecClock = {}): Link => {
+export const selectedLink = (
+  settings: Settings,
+  device: string,
+  options: ExecOptions = {},
+): Link => {
   const exec = execLink(settings, device, options);
   const clock: Clock = {
     now: options.clock?.now ?? systemClock.now,

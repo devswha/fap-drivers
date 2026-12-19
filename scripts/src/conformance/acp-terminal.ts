@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord, waitForFile } from "../core/files.ts";
-import { isSameProcess, readLock } from "../core/lock.ts";
-import { decide } from "../driver/approvals.ts";
+import { isRecord, waitForFile } from "../core/disk/files.ts";
+import { isSameProcess, readLock } from "../core/process/lock.ts";
+import { decide } from "../driver-kit/approvals.ts";
 import {
   acpBench,
   errorCodeOf,

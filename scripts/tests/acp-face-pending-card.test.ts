@@ -8,7 +8,7 @@ import { transcriptFile } from "./support/acp-transcript.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
 
-// While an approval card waits for the person, the agent cannot redraw it (#257, step 1): an
+// While an approval card waits for the person, the agent cannot redraw it (sisyphuslabs/omo-harness-skill#257, step 1): an
 // update to the card's tool call id is dropped until the request resolves, so the person approves
 // exactly what was shown, and once it resolves the call's updates flow again.
 
@@ -141,7 +141,7 @@ test("the ids held for a pending card: the host's request id, and the agent's to
 });
 
 test("digest binding: canonical across key order, deep nesting, safe on non-JSON", async () => {
-  const { requestDigest, tryRequestDigest } = await import("../src/core/request-digest.ts");
+  const { requestDigest, tryRequestDigest } = await import("../src/core/events/request-digest.ts");
   const first = requestDigest({
     request_kind: "permission",
     title: "run",
@@ -257,7 +257,7 @@ test("unrelated toolCallId updates flow unaffected while another card is pending
 
 const setupOpenOnHarness = async (answerMode: "slow" | "fast") => {
   const { openOn } = await import("../src/faces/acp/face.ts");
-  const { TurnId } = await import("../src/core/ids.ts");
+  const { TurnId } = await import("../src/core/primitives/ids.ts");
   const answerSettled = Promise.withResolvers<{ readonly kind: "ok" }>();
   const editorAsked = Promise.withResolvers<void>();
   const requestAnswerCalled = Promise.withResolvers<void>();
@@ -448,7 +448,7 @@ test("request_answer refuses digest mismatch without resolving, and succeeds wit
     writeFileSync(join(drivers, "acp-card.json"), JSON.stringify(SPEC));
     rig.set("FAKE_ACP", JSON.stringify({ versions: [2], script: script("v2") }));
     client = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+      env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
       home: rig.base,
     });
     const created = ok(
@@ -499,8 +499,8 @@ test("request_answer refuses digest mismatch without resolving, and succeeds wit
 }, 60_000);
 
 test("runner openRequests refuses control digest mismatch before resolving and accepts matching digest", async () => {
-  const { openRequests } = await import("../src/core/requests.ts");
-  const { requestDigest } = await import("../src/core/request-digest.ts");
+  const { openRequests } = await import("../src/core/requests/requests.ts");
+  const { requestDigest } = await import("../src/core/events/request-digest.ts");
   type Control =
     Parameters<typeof openRequests>[0]["controls"] extends AsyncIterable<infer T> ? T : never;
   const askInput = {

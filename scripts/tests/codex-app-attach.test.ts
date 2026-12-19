@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { controlSocket } from "../src/drivers/codex-app/client.ts";
 import { appears } from "./support/fake-codex-app-wire.ts";
 import { socketFixture } from "./support/socket-fixture.ts";
@@ -33,10 +33,10 @@ beforeEach(async () => {
     PATH: `${bin}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
     HOME: join(base, "home"),
     CODEX_HOME: codexHome,
-    OMO_HARNESS_STATE: join(base, "state"),
-    OMO_HARNESS_WORKSPACE: base,
-    OMO_HARNESS_SKILL_ROOTS: join(base, "home"),
-    OMO_HARNESS_MEMORY_ROOT: join(base, "home"),
+    FAP_DRIVERS_STATE: join(base, "state"),
+    FAP_DRIVERS_WORKSPACE: base,
+    FAP_DRIVERS_SKILL_ROOTS: join(base, "home"),
+    FAP_DRIVERS_MEMORY_ROOT: join(base, "home"),
     PI_SESSION_ID: "",
     PI_SESSION_FILE: "",
     HARNESS_KIT_RECORD: join(base, "server-facts.ndjson"),
@@ -97,7 +97,7 @@ test("a client made with its own env is refused a thread on the shared server an
     await quiet(client, created.thread.thread);
     console.log(JSON.stringify(created.thread.thread));
   `);
-  const turns = join(threadPath(env["OMO_HARNESS_STATE"] ?? "", ThreadId(String(thread))), "turns");
+  const turns = join(threadPath(env["FAP_DRIVERS_STATE"] ?? "", ThreadId(String(thread))), "turns");
   const before = [await connections(), await serverFacts(), readdirSync(turns).length];
 
   const sent = await connect({ env, home: env["HOME"] ?? base }).thread_send({

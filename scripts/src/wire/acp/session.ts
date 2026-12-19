@@ -1,9 +1,9 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { ThreadContext } from "../../driver/contract.ts";
-import type { PresetMap } from "../../driver/fap-spec.ts";
-import { StartRefused, type Ask, type Notify } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { ThreadContext } from "../../driver-kit/contract.ts";
+import type { PresetMap } from "../../driver-kit/fap-spec.ts";
+import { StartRefused, type Ask, type Notify } from "../../driver-kit/specs.ts";
 import { readAgent, type AcpVersion } from "./capabilities.ts";
-import { applyConfig, optionsOf, type Applied, type Refused } from "./config.ts";
+import { applyConfig, configProblem, optionsOf, type Applied, type Refused } from "./config.ts";
 import { ACP_ERRORS, AcpError, call, cancelRequest, notification } from "./jsonrpc.ts";
 import type { Initialized } from "./negotiate.ts";
 import { checkedOpening } from "./opening.ts";
@@ -43,30 +43,55 @@ const opening = async (
   if (sessionId !== undefined && thread.adopt === true && version === "v2")
     return {
       id: sessionId,
-      answer: await call(ask, "session/resume", {
-        sessionId,
-        ...where,
-        replayFrom: { type: "start" },
-      }),
+      answer: await lostSession(sessionId, true, () =>
+        call(ask, "session/resume", { sessionId, ...where, replayFrom: { type: "start" } }),
+      ),
       fresh: false,
     };
   // An adopted session is loaded, so the agent replays its history; resume replays nothing.
   if (sessionId !== undefined && thread.adopt === true && granted["sessions.load"] === true)
     return {
       id: sessionId,
-      answer: await call(ask, "session/load", { sessionId, ...where }),
+      answer: await lostSession(sessionId, true, () =>
+        call(ask, "session/load", { sessionId, ...where }),
+      ),
       fresh: false,
     };
   if (sessionId !== undefined && granted["resume"] === true) {
     // v2 resumes always, and without `replayFrom`: nothing of the history is replayed.
     const method = granted["sessions.resume"] === true ? "session/resume" : "session/load";
-    const answer = await call(ask, method, { sessionId, ...where });
+    const answer = await lostSession(sessionId, thread.adopted === true, () =>
+      call(ask, method, { sessionId, ...where }),
+    );
     return { id: sessionId, answer, fresh: false };
   }
   const answer = await call(ask, "session/new", where);
   const id = asText(answer["sessionId"]);
   if (id === undefined) throw new Error("session/new answered no sessionId");
   return { id, answer, fresh: true };
+};
+
+/** What a caller does about a thread whose session the agent no longer has. */
+export const SESSION_LOST_NEXT =
+  "Send again: the next turn opens a new session and is handed the thread's context and skills again, without the earlier conversation.";
+const ADOPTED_LOST_NEXT =
+  "The adopted session is gone from the agent and is never replaced unasked: create a new thread, or adopt another session.";
+
+// An agent that answers a resume or a load with resource_not_found (-32002) no longer has the
+// session: the turn ends session_lost, the thread forgets it, and the next turn opens a new one
+// with its context again (code-yeongyu/fap-drivers#9). A sign-in (-32000) and every other error stay what they are.
+const lostSession = async (sessionId: string, adopted: boolean, open: () => Promise<Json>) => {
+  try {
+    return await open();
+  } catch (error) {
+    if (error instanceof AcpError && error.code === ACP_ERRORS.resource_not_found)
+      throw new StartRefused(
+        "session_lost",
+        `the agent no longer has session ${sessionId}: ${error.message}`,
+        adopted ? ADOPTED_LOST_NEXT : SESSION_LOST_NEXT,
+      );
+    throw error;
+  }
 };
 
 /** What a caller does about a turn the agent ended for want of a sign-in. */
@@ -149,6 +174,39 @@ const chooseModel = async (
   );
 };
 
+/** What a caller does about a preset whose value the agent does not offer. */
+const MODE_NOT_FOUND =
+  "Update the agent's ACP adapter to a version that offers it, or create the thread with another permission_preset.";
+
+// A preset maps to the agent's own mode or option values. Each is checked against what the agent
+// listed before anything is sent: an adapter that renamed its modes must not leave the thread in
+// a mode nobody chose, or end it with the agent's raw error (code-yeongyu/fap-drivers#7). An option or the modes the agent
+// does not list at all are sent as written, as before.
+const checkPreset = (
+  answer: Json,
+  map: PresetMap | undefined,
+  preset: string,
+  version: AcpVersion,
+): void => {
+  const offered = optionsOf(answer);
+  const listsOptions = Array.isArray(answer["configOptions"]);
+  const values: readonly (readonly [string, string | boolean])[] = [
+    ...Object.entries(map?.config ?? {}),
+    ...(map?.mode !== undefined && version === "v1" ? [["mode", map.mode] as const] : []),
+  ];
+  for (const [id, value] of values) {
+    const listed = offered.some((option) => option["id"] === id);
+    if (!listed && (id === "mode" || !listsOptions)) continue;
+    const problem = configProblem(offered, id, value);
+    if (problem !== undefined)
+      throw new StartRefused(
+        "mode_not_found",
+        `the preset ${preset} maps ${id} to ${String(value)}, which the agent does not offer: ${problem}`,
+        MODE_NOT_FOUND,
+      );
+  }
+};
+
 // The preset map's config values and mode, then the model and level: an option of category
 // `model` or `thought_level` when the agent has one, else its older `models` object.
 const configure = async (
@@ -171,6 +229,7 @@ const configure = async (
           : {}),
       value,
     });
+  checkPreset(answer, map, thread.preset, version);
   for (const [configId, value] of Object.entries(map?.config ?? {})) await set(configId, value);
   // v2 has no modes: they are config options there.
   if (map?.mode !== undefined && version === "v1")

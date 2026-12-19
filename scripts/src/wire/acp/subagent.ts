@@ -1,5 +1,9 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import { SUBAGENT_STATES, type SubagentBody, type SubagentState } from "../../core/subagent.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import {
+  SUBAGENT_STATES,
+  type SubagentBody,
+  type SubagentState,
+} from "../../core/events/subagent.ts";
 import { fapObject, toAcp } from "./names.ts";
 
 // ACP's `subagent_update` and FAP's `subagent` row, both ways. ACP sends the child's state as a

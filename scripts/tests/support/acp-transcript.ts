@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 import type { Transcript } from "../../src/conformance/roundtrip-transcript.ts";
 import { definitions, instanceOf, loadSchema, variants } from "../../src/conformance/acp-schema.ts";
 

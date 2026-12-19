@@ -3,14 +3,14 @@ import {
   listAgentSessions,
   loginAgent,
   logoutAgent,
-} from "../core/agent-calls.ts";
-import type { Json } from "../core/files.ts";
+} from "../core/calls/agent-calls.ts";
+import type { Json } from "../core/disk/files.ts";
 import { LOCAL } from "../device/reach.ts";
 import { answered, linkTo } from "../link/link.ts";
 import { define, type Context } from "./define.ts";
 import { inputs } from "./fields.ts";
 
-// The calls on a harness that need no thread (core/agent-calls.ts), on the machine they name.
+// The calls on a harness that need no thread (core/calls/agent-calls.ts), on the machine they name.
 
 const machine = async ({ settings, name, runtime }: Context) =>
   runtime.reachOf(await runtime.resolveMachine(settings, name));
@@ -21,7 +21,7 @@ const there = async (ctx: Context, op: string, params: object, here: () => Promi
   return answered(await linkTo(ctx.settings, device).call(op, { ...params }));
 };
 
-const meta = { retry: "write", mutation: null, carries: "neither", internal: false } as const;
+const meta = { retry: "write", mutation: null, carries: "both", internal: false } as const;
 
 export function accountOps() {
   const sessions = define(

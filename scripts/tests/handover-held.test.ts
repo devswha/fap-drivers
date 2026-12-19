@@ -2,18 +2,18 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { checkOf } from "../src/core/env-check.ts";
-import { now, waitForFile } from "../src/core/files.ts";
+import { checkOf } from "../src/core/env-secrets/env-check.ts";
+import { now, waitForFile } from "../src/core/disk/files.ts";
 import {
   admitRunner,
   processStart,
   releaseLock,
   takeGeneration,
   type RunnerLock,
-} from "../src/core/lock.ts";
-import { watchPaths } from "../src/core/tail.ts";
-import { readResult } from "../src/core/turns.ts";
-import { TurnId } from "../src/core/ids.ts";
+} from "../src/core/process/lock.ts";
+import { watchPaths } from "../src/core/disk/tail.ts";
+import { readResult } from "../src/core/thread-store/turns.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

@@ -1,4 +1,4 @@
-import { LEVELS, type Capabilities } from "../driver/capabilities.ts";
+import { LEVELS, type Capabilities } from "../driver-kit/capabilities.ts";
 import type {
   Driver,
   DriverKit,
@@ -6,11 +6,11 @@ import type {
   SessionRef,
   ThreadContext,
   TurnOutcome,
-} from "../driver/contract.ts";
-import { forkAtLaunch } from "../driver/fork-at-launch.ts";
-import { DEFAULT_SURFACE, ownSurface } from "../driver/surfaces.ts";
-import { answerDialog } from "../driver/omo-dialogs.ts";
-import { listOmoModels, omoDefaultModel } from "../driver/omo-models.ts";
+} from "../driver-kit/contract.ts";
+import { forkAtLaunch } from "../driver-kit/fork-at-launch.ts";
+import { DEFAULT_SURFACE, ownSurface } from "../driver-kit/surfaces.ts";
+import { answerDialog } from "../driver-kit/omo-dialogs.ts";
+import { listOmoModels, omoDefaultModel } from "../driver-kit/omo-models.ts";
 import {
   fields,
   isResponse,
@@ -21,9 +21,9 @@ import {
   steerAck,
   usageOf,
   type Omo,
-} from "../driver/omo-rpc-frames.ts";
-import type { Ask, Frame, RpcSpec } from "../driver/specs.ts";
-import { asNumber, asText } from "../core/files.ts";
+} from "../driver-kit/omo-rpc-frames.ts";
+import type { Ask, Frame, RpcSpec } from "../driver-kit/specs.ts";
+import { asNumber, asText } from "../core/disk/files.ts";
 
 // A local process speaking the RPC wire omo, senpi and pi share (`--mode rpc`): one process per
 // runner, JSON frames on stdin and stdout. It writes no ready frame, so the answer to a first

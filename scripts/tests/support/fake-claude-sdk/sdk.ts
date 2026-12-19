@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { isRecord, type Json } from "../../../src/core/files.ts";
+import { isRecord, type Json } from "../../../src/core/disk/files.ts";
 import type {
   SdkOptions,
   SdkQuery,

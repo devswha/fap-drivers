@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { recordOf } from "../src/link/record.ts";
 import { closeLinks } from "../src/link/select.ts";
 import { ok, quietAll, refusal } from "./support/client.ts";
@@ -12,11 +12,11 @@ import { makeRig, type Rig } from "./support/rig.ts";
 // A fleet is never upgraded at one instant. Older skills, unpacked from this repository's history
 // into the rig and linked as the far home's skill the way an install leaves it, against this one in
 // both directions: this caller to an older host, and an older `cli.ts` as the caller of this host.
-// 3112847 predates the link handshake and thread protocol 5; db2ca74 speaks protocol 5 and is the
+// d01c0c8881cd predates the link handshake and thread protocol 5; 29f84f6de7cc speaks protocol 5 and is the
 // newest skill without `link serve`.
 
-const BEFORE_PROTOCOL_5 = "3112847";
-const BEFORE_LINK_SERVE = "db2ca74";
+const BEFORE_PROTOCOL_5 = "d01c0c8881cd";
+const BEFORE_LINK_SERVE = "29f84f6de7cc";
 const BUN = Bun.which("bun") ?? process.execPath;
 
 let rig: Rig;
@@ -53,6 +53,8 @@ const hostAt = async (revision: string): Promise<void> => {
 
 // An older skill's own command line, run as a caller on this machine, its device this host.
 const callerAt = async (revision: string, op: string, input: object) => {
+  const legacy = join(reach.far, ".agents", "skills", "omo-harness");
+  if (!existsSync(legacy)) symlinkSync(farSkill(reach), legacy);
   const cli = join(await treeAt(revision), "scripts", "cli.ts");
   const caller = Bun.spawn([BUN, cli, "call", op, "--device", "far-box"], {
     env: reach.env,

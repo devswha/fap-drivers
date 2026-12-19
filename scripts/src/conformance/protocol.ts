@@ -57,9 +57,9 @@
 // Every answer reports KIT_USAGE as its token counts.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Env } from "../driver/contract.ts";
-import { isRecord } from "../core/files.ts";
-import { watchPaths } from "../core/tail.ts";
+import type { Env } from "../driver-kit/contract.ts";
+import { isRecord } from "../core/disk/files.ts";
+import { watchPaths } from "../core/disk/tail.ts";
 
 export const KIT_ENV = {
   record: "HARNESS_KIT_RECORD",
@@ -220,6 +220,12 @@ const parseFact = (line: string): Fact | undefined => {
       return undefined;
   }
 };
+
+/**
+ * What a writer finished of a file it appends to while it is read: a last line without its newline
+ * is still being written, so it is left for the next read.
+ */
+export const finishedPart = (text: string): string => text.slice(0, text.lastIndexOf("\n") + 1);
 
 /** The facts in the order the binary recorded them; lines of other kinds are skipped. */
 export const parseFacts = (text: string): Fact[] =>

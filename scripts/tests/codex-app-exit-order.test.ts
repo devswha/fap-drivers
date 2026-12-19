@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
-import type { ChildExit, ChildHandle } from "../src/driver/contract.ts";
-import { startRpcChild } from "../src/driver/rpc-child.ts";
+import type { ChildExit, ChildHandle } from "../src/driver-kit/contract.ts";
+import { startRpcChild } from "../src/driver-kit/rpc-child.ts";
 
 // A child reaped before its last line is read: stdout is a file the tail reads after the process
 // is gone, so on a slow machine the exit can win. The frame it wrote last must still be seen.

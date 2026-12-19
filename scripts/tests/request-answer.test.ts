@@ -3,14 +3,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import type { Preset } from "../src/driver/capabilities.ts";
+import type { Preset } from "../src/driver-kit/capabilities.ts";
 import { setCeilings } from "./support/ceilings.ts";
 import { clientFor, ok, quiet, quietAll, refusal, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { endProcess } from "./support/rig-runners.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { readLock } from "../src/core/lock.ts";
-import { threadPath } from "../src/core/store.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { readLock } from "../src/core/process/lock.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 
 // request_answer through the faces a caller uses: a thread created with `requests: "wait"` raises
 // each of its harness's approvals as a pending request, thread_read lists it, and the first valid
@@ -26,7 +26,7 @@ beforeEach(() => {
   rig = makeRig();
   rig.set(KIT_ENV.mode, "approve");
   client = clientFor(rig);
-  const drivers = testEnv(rig)["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = testEnv(rig)["FAP_DRIVERS_PATH"] ?? "";
   writeFileSync(
     join(drivers, "asks.ts"),
     `export { driverRpcAsks as driver } from ${JSON.stringify(ECHO_DRIVER)};\n`,

@@ -124,7 +124,7 @@ test("a legacy host's Unknown call answer becomes unsupported naming install(), 
   const reach: Reach = makeReach(rig, "ssh");
   try {
     await unlink(farSkill(reach));
-    await symlink(await skillAt("3112847", join(rig.base, "previous")), farSkill(reach));
+    await symlink(await skillAt("d01c0c8881cd", join(rig.base, "previous")), farSkill(reach));
     const link = linkTo(reach.client().settings, "peer");
     expect(await link.hello()).toEqual({ legacy: true });
     const record = await recordOf(reach.client().settings.stateDir, "peer");

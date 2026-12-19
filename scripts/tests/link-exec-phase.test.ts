@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { outcomeOf } from "../src/device/omo-outcome.ts";
 import { quote, type Transport } from "../src/device/reach.ts";
 import { linkTo } from "../src/link/link.ts";

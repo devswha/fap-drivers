@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord } from "../core/files.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord } from "../core/disk/files.ts";
 import { quote } from "../device/reach.ts";
 
 const MOVED = ["result_path", "events_path", "receipt_path"];
@@ -30,6 +30,6 @@ export const decorate = (settings: Settings, device: string, value: unknown): un
   return {
     ...renamed,
     device,
-    watch_command: `OMO_HARNESS_STATE=${quote(settings.stateDir)} bun ${quote(CLI)} watch ${quote(`${device}/${thread}`)} --from ${quote(turn_id)}`,
+    watch_command: `FAP_DRIVERS_STATE=${quote(settings.stateDir)} bun ${quote(CLI)} watch ${quote(`${device}/${thread}`)} --from ${quote(turn_id)}`,
   };
 };

@@ -1,6 +1,6 @@
-import { basename } from "node:path";
-import { acpDriver } from "../driver/acp.ts";
-import type { Capabilities } from "../driver/capabilities.ts";
+import { basename, join } from "node:path";
+import { acpDriver } from "../driver-kit/acp.ts";
+import type { Capabilities } from "../driver-kit/capabilities.ts";
 import type {
   Conversation,
   Driver,
@@ -9,9 +9,9 @@ import type {
   Surface,
   ThreadContext,
   TurnOutcome,
-} from "../driver/contract.ts";
-import type { FapSpec } from "../driver/fap-spec.ts";
-import { models } from "./agy.ts";
+} from "../driver-kit/contract.ts";
+import type { FapSpec } from "../driver-kit/fap-spec.ts";
+import { isRegionBlocked, models, REGION_BLOCKED_HINT } from "./agy.ts";
 
 // agy's Agent Client Protocol server, `agy acp`, on the generic ACP wire (wire/acp/): its spec
 // below is all that differs from any other ACP agent. The ACP session id is agy's conversation
@@ -21,12 +21,16 @@ import { models } from "./agy.ts";
 
 // `full-access` is a launch flag; the others are agy's session modes. agy lists its models
 // itself (agy.ts) and is handed the index handover, as it was before it ran on the generic wire.
+// Telemetry is off, and so is the auto-update: a runner holds one `agy acp` for a whole queue of
+// turns, and an update would change the binary under it and the identity its probe is kept under
+// (code-yeongyu/fap-drivers#11; the launch data follows ovis's shared/agents/agy.json, MIT, THIRD_PARTY_NOTICES.md).
 export const AGY_SPEC: FapSpec = {
   fap: 1,
   id: "agy-acp",
   label: "Antigravity CLI over ACP (agy acp)",
   wire: "acp",
-  command: ["agy", "acp"],
+  command: ["agy", "acp", "--disable-telemetry"],
+  env: { AGY_CLI_DISABLE_AUTO_UPDATE: "1" },
   default_model: "gemini-4-neon-high",
   usage: "tokens",
   acp: {
@@ -61,11 +65,15 @@ export const backendFailure = (outcome: TurnOutcome): TurnOutcome => {
   if (outcome.status !== "success" || outcome.harness_status !== "end_turn") return outcome;
   const found = NOTICE.exec(outcome.response);
   if (found === null || found[1] === undefined) return outcome;
+  const error = found[1];
   return {
     ...outcome,
     status: "error",
     response: outcome.response.slice(0, found.index),
-    error: found[1],
+    error,
+    ...(isRegionBlocked(error)
+      ? { error_kind: "region_blocked", next_action: REGION_BLOCKED_HINT }
+      : {}),
   };
 };
 
@@ -119,10 +127,21 @@ const heldBy = async (session: string, env: Env): Promise<string | undefined> =>
 // one child, and a TUI opened between two of them must stop the second. The child is stopped
 // too, so its copy of the conversation, older than what the TUI may save, is never written back.
 // A TUI opened while a turn ran cannot be refused any more, so that turn says so in a notice.
+/** Where agy writes its ACP log for a thread: the thread's own folder, so a failed turn keeps it. */
+export const AGY_LOG = "agy-acp.log";
+
+const logged = (thread: ThreadContext): ThreadContext =>
+  thread.thread_dir === undefined
+    ? thread
+    : {
+        ...thread,
+        extra_args: ["--log-file", join(thread.thread_dir, AGY_LOG), ...thread.extra_args],
+      };
+
 const singleHolder =
   (open: (thread: ThreadContext) => Conversation) =>
   (thread: ThreadContext): Conversation => {
-    const conversation = open(thread);
+    const conversation = open(logged(thread));
     let session = thread.session?.id;
     return {
       ...conversation,

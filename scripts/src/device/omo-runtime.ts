@@ -1,9 +1,10 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Env } from "../driver/contract.ts";
-import { childEnv } from "../core/env.ts";
-import { isRecord } from "../core/files.ts";
+import type { Env } from "../driver-kit/contract.ts";
+import { childEnv } from "../core/env-secrets/env.ts";
+import { isRecord } from "../core/disk/files.ts";
 import type { ThreadTools, ToolCall } from "./tools-port.ts";
+import { hostSetting } from "../core/primitives/host-names.ts";
 
 // omo's own SDKs, loaded from the omo runtime this machine has: the thread SDK
 // (plugin/runtime/thread-sdk, `createThreadSdk`), whose calls answer as the thread tools answer,
@@ -54,7 +55,7 @@ export const runtimeOf = async (
   place: OmoPlace,
   keep: Keep = direct,
 ): Promise<string | undefined> => {
-  const named = place.lookup["OMO_HARNESS_OMO_RUNTIME"];
+  const named = hostSetting(place.lookup, "FAP_DRIVERS_OMO_RUNTIME");
   if (named !== undefined) return named;
   const sdkRoot = place.lookup["OMO_SDK_ROOT"];
   if (sdkRoot !== undefined) return dirname(sdkRoot);

@@ -1,5 +1,5 @@
-import { parseJsonLine } from "../core/files.ts";
-import { isRecord } from "../core/files.ts";
+import { parseJsonLine } from "../core/disk/files.ts";
+import { isRecord } from "../core/disk/files.ts";
 import { acpBench, calls, onV2, paramsOf, surfaceOf } from "./acp-kit.ts";
 import { expectOk, judge, probe, required, type Check, type Kit } from "./clause.ts";
 

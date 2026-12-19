@@ -1,88 +1,33 @@
 import { reachOf, resolveMachine } from "./machines.ts";
-import { callerQuiet } from "./caller-writers.ts";
+import { subscribeOn } from "./events.ts";
 import { mkdir } from "node:fs/promises";
-import type { Settings } from "../core/env.ts";
-import { linkTo } from "../link/link.ts";
-import { selectionOf } from "./subscription.ts";
-import { ledgerPath } from "../core/writer-ledger.ts";
-import type { FollowOptions, WatchLine } from "../core/follow.ts";
-import type { ThreadEvent } from "../core/progress.ts";
-import { Refusal } from "../core/result.ts";
-import { RESCAN_MS, watchPaths } from "../core/tail.ts";
-import { isReachPointer, loadPointers, pointerDir, remotesDir, type Pointer } from "./pointers.ts";
-import { isSystemError } from "../core/files.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { pollManyOn } from "./poll-many-on.ts";
+import { watchPolls } from "./watch-polls.ts";
+import { ledgerPath } from "../core/process/writer-ledger.ts";
+import type { FollowOptions, WatchLine } from "../core/calls/follow.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { RESCAN_MS, watchPaths } from "../core/disk/tail.ts";
+import {
+  isReachPointer,
+  loadPointers,
+  pointerDir,
+  readWatchCursor,
+  remotesDir,
+  writeWatchCursor,
+  type Pointer,
+} from "./pointers.ts";
+import { isSystemError } from "../core/disk/files.ts";
 import type { Route } from "./route.ts";
-
-const subscribeOn = (
-  settings: Settings,
-  route: Route,
-  options: FollowOptions,
-  signal?: AbortSignal,
-) =>
-  linkTo(settings, route.device).subscribe({
-    ...options,
-    thread: route.thread,
-    ...selectionOf(route),
-    ...(signal && { signal }),
-  });
-
-/**
- * A device thread's events, read from `cli.ts events` running on that device through the reach.
- * The reach ends when the iteration ends or `signal` aborts, whichever comes first.
- */
-// A host that predates a vocabulary would answer today's stream for it without a word (its
-// command line ignores a flag it does not know), so the vocabulary is checked against its hello.
-const requireVocabulary = async (settings: Settings, route: Route, options: FollowOptions) => {
-  if (options.vocabulary === undefined || options.vocabulary === 1) return;
-  const hello = await linkTo(settings, route.device).hello();
-  const served = "legacy" in hello ? [] : (hello.vocabularies ?? []);
-  if (served.includes(options.vocabulary)) return;
-  throw new Refusal(
-    "unsupported",
-    `The skill on ${route.device} does not serve event vocabulary ${options.vocabulary}.`,
-    {
-      next_action: "Update the skill on both machines with device(name).install().",
-      details: { device: route.device, reason: "vocabulary_unsupported" },
-    },
-  );
-};
-
-export async function* deviceEvents(
-  settings: Settings,
-  route: Route,
-  options: FollowOptions,
-  signal?: AbortSignal,
-): AsyncGenerator<ThreadEvent> {
-  await requireVocabulary(settings, route, options);
-  let next = options;
-  for (;;) {
-    const before =
-      options.until_idle === true ? await callerQuiet(settings.stateDir, signal) : undefined;
-    let retry = false;
-    for await (const delivered of subscribeOn(settings, route, next, signal)) {
-      if (delivered.kind === "cursor" || "seq" in delivered)
-        next = { ...options, from_seq: delivered.seq + 1 };
-      if (
-        delivered.kind === "idle" &&
-        before !== undefined &&
-        before !== (await callerQuiet(settings.stateDir, signal))
-      ) {
-        retry = true;
-        break;
-      }
-      if (delivered.kind !== "cursor") yield delivered;
-    }
-    if (!retry || signal?.aborted) return;
-  }
-}
+import { hostSetting } from "../core/primitives/host-names.ts";
 
 // A dropped subscription is redialled on the next pointer change or rescan. The rescan is slow by
 // default so a device that stays down is not redialled in a loop; the variable sets another
 // interval, which a test lowers so it need not wait the default out.
-const RESCAN_ENV = "OMO_HARNESS_POINTER_RESCAN_MS";
+const RESCAN_ENV = "FAP_DRIVERS_POINTER_RESCAN_MS";
 
 const rescanMs = (settings: Settings): number => {
-  const set = Number(settings.env[RESCAN_ENV] ?? Number.NaN);
+  const set = Number(hostSetting(settings.env, RESCAN_ENV) ?? Number.NaN);
   return Number.isFinite(set) && set > 0 ? set : RESCAN_MS;
 };
 
@@ -95,10 +40,13 @@ type Subscription = { readonly abort: AbortController; readonly ended: Promise<v
 const startLost = (error: unknown): error is Refusal =>
   error instanceof Refusal && error.body.details?.["reason"] === "cursor_unknown";
 
+const replayFrom = (firstTurn: string | undefined): FollowOptions =>
+  firstTurn === undefined ? { replay: true } : { from_turn: firstTurn };
+
 const noticeOf = (error: Error): string =>
   startLost(error)
     ? `subscription dropped before its start was known, events in between may be missing; redialled on the next change: ${error.message}`
-    : `subscription dropped, redialled on the next change: ${error.message}`;
+    : `subscription dropped, redialled on the next change: ${error.message}${error instanceof Refusal && error.body.next_action ? ` ${error.body.next_action}` : ""}`;
 
 // Where a pointer's device is reached now, or the refusal of a name that resolves to no reach this
 // watch can follow: two relay devices share it, its host could not be asked what it is, or the
@@ -129,24 +77,26 @@ export async function* pointerLines(
 ): AsyncGenerator<WatchLine> {
   const dir = remotesDir(settings.stateDir);
   await mkdir(dir, { recursive: true });
+  const lifetime = new AbortController();
+  const end = AbortSignal.any([signal, lifetime.signal]);
+  const interval = rescanMs(settings);
+  const polls = watchPolls(pollManyOn(settings), Math.min(60_000, interval), end);
   const changes = watchPaths(
     [dir, settings.stateDir, ledgerPath(pointerDir(settings.stateDir, "watch"))],
-    rescanMs(settings),
+    interval,
   );
+  let ready = Promise.withResolvers<void>();
   const close = (): void => {
     changes.close();
+    ready.resolve();
   };
-  signal.addEventListener("abort", close);
+  end.addEventListener("abort", close);
   const subscriptions = new Map<string, Subscription>();
-  const running = new Set<string>();
   const lastSeq = new Map<string, number>();
   // The start each pointer was first followed from: where its thread stood when the watch began,
   // or, for a pointer that appeared later, its first turn.
   const starts = new Map<string, FollowOptions>();
   const lines: WatchLine[] = [];
-  // A subscription dropped with a notice wakes the loop to show it; that wake is not the change
-  // its redial waits for, or a reach that keeps failing would be redialled in a loop.
-  const held = new Set<string>();
   let defect: unknown;
   const follow = async (
     pointer: Pointer,
@@ -155,10 +105,15 @@ export async function* pointerLines(
     abort: AbortController,
   ) => {
     const name = `${pointer.device}/${pointer.name}`;
+    const rememberStart = (): void => {
+      if (lastSeq.get(pointer.id) === undefined) {
+        starts.set(pointer.id, replayFrom(pointer.first_turn));
+      }
+    };
     const dropped = (notice: string): void => {
-      held.add(pointer.id);
+      rememberStart();
       lines.push({ name, notice });
-      changes.poke();
+      ready.resolve();
     };
     try {
       // A name that resolves to no reach is held with a notice, as a dropped reach is: it neither
@@ -172,30 +127,44 @@ export async function* pointerLines(
         return;
       }
       const current = { ...route, device, byId: true };
-      for await (const event of subscribeOn(settings, current, options, abort.signal)) {
-        if ("seq" in event) lastSeq.set(pointer.id, event.seq);
+      for await (const event of subscribeOn(settings, current, options, abort.signal, polls)) {
+        if ("seq" in event) {
+          lastSeq.set(pointer.id, event.seq);
+          await writeWatchCursor(settings.stateDir, pointer.id, event.seq);
+        }
         if (event.kind === "cursor") continue;
         lines.push({ name, event });
-        changes.poke();
+        ready.resolve();
       }
     } catch (error) {
       // A refusal is the reach saying it stopped, and a system error is this machine failing to
       // start or keep the reach for now: either drops only this subscription, redialled like a
       // dropped reach. Anything else is a defect here and ends the watch instead of vanishing.
-      if (isSystemError(error) || startLost(error)) {
+      if (abort.signal.aborted) return;
+      if (
+        isSystemError(error) ||
+        startLost(error) ||
+        (error instanceof Refusal && error.body.details?.["reason"] === "device_skill_outdated")
+      ) {
         dropped(noticeOf(error));
-      } else if (!(error instanceof Refusal)) {
+      } else if (error instanceof Refusal) {
+        rememberStart();
+      } else {
         defect ??= error;
-        changes.poke();
+        ready.resolve();
       }
-    } finally {
-      running.delete(pointer.id);
     }
   };
   const start = (pointer: Pointer, thread: string, options: FollowOptions): void => {
     const abort = new AbortController();
-    running.add(pointer.id);
-    const ended = follow(pointer, { device: pointer.device, thread, pointer }, options, abort);
+    const ended = follow(
+      pointer,
+      { device: pointer.device, thread, pointer },
+      options,
+      abort,
+    ).finally(() => {
+      subscriptions.delete(pointer.id);
+    });
     subscriptions.set(pointer.id, { abort, ended });
   };
   const sync = async (later: boolean): Promise<void> => {
@@ -206,32 +175,57 @@ export async function* pointerLines(
       if (!isReachPointer(pointer)) continue;
       if (pointer.state !== "open" || pointer.thread === undefined) continue;
       open.add(pointer.id);
-      if (running.has(pointer.id) || held.delete(pointer.id)) continue;
-      const seq = lastSeq.get(pointer.id);
+      if (subscriptions.has(pointer.id)) continue;
+      let seq = lastSeq.get(pointer.id);
+      if (seq === undefined) {
+        const persisted = await readWatchCursor(settings.stateDir, pointer.id);
+        if (persisted !== undefined) {
+          lastSeq.set(pointer.id, persisted);
+          seq = persisted;
+        }
+      }
       const first = starts.get(pointer.id) ?? (later ? { replay: true } : {});
       starts.set(pointer.id, first);
       start(pointer, pointer.thread, seq === undefined ? first : { from_seq: seq + 1 });
     }
-    for (const [id, subscription] of subscriptions) {
+    for (const id of starts.keys()) {
       if (open.has(id)) continue;
-      held.delete(id);
+      const subscription = subscriptions.get(id);
+      subscription?.abort.abort();
+      await subscription?.ended;
+      lastSeq.delete(id);
       starts.delete(id);
-      subscription.abort.abort();
-      subscriptions.delete(id);
     }
   };
-  try {
+  // Output is not a change to pointer membership. An event from an active thread must never
+  // re-arm an idle sibling just to print it.
+  const discover = async () => {
     await sync(false);
-    while (!signal.aborted) {
-      yield* lines.splice(0);
-      if (defect !== undefined) throw defect;
+    while (!end.aborted) {
       await changes.next();
-      if (!signal.aborted) await sync(true);
+      if (end.aborted) return;
+      await sync(true);
+      polls.refresh();
+    }
+  };
+  const discovery = discover().catch((error: unknown) => {
+    defect = error;
+    ready.resolve();
+  });
+  try {
+    while (!end.aborted) {
+      if (defect !== undefined) throw defect;
+      yield* lines.splice(0);
+      if (!lines.length && !end.aborted && defect === undefined) await ready.promise;
+      ready = Promise.withResolvers<void>();
     }
   } finally {
-    signal.removeEventListener("abort", close);
+    lifetime.abort();
     changes.close();
+    end.removeEventListener("abort", close);
+    await discovery;
     for (const subscription of subscriptions.values()) subscription.abort.abort();
     await Promise.all([...subscriptions.values()].map((subscription) => subscription.ended));
+    await polls.drained();
   }
 }

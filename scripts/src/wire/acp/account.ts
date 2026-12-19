@@ -1,7 +1,7 @@
 import type { OneshotOptions } from "./oneshot.ts";
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import { Refusal } from "../../core/result.ts";
-import type { AgentSessions, LoginAnswer } from "../../driver/contract.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import { Refusal } from "../../core/primitives/result.ts";
+import type { AgentSessions, LoginAnswer } from "../../driver-kit/contract.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { fapObject } from "./names.ts";
 import { grantedBy } from "./session.ts";

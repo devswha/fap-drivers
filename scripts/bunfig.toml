@@ -1,4 +1,4 @@
 [test]
 # The enrolment audit is installed in every test process; it records only where a test names
-# WRITE_AUDIT and OMO_HARNESS_STATE (tests/support/enrolment.ts says what it covers).
+# WRITE_AUDIT and FAP_DRIVERS_STATE (tests/support/enrolment.ts says what it covers).
 preload = ["./tests/support/enrolment.ts"]

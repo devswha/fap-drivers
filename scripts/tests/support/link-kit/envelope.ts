@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord, type Json } from "../../../src/core/files.ts";
+import { isRecord, type Json } from "../../../src/core/disk/files.ts";
 import { callerFrame, encode, type HostFrame } from "../../../src/link/frames.ts";
 import { linkTo } from "../../../src/link/link.ts";
 import { serveLink } from "../../../src/link/serve.ts";

@@ -3,10 +3,10 @@ import type {
   SpawnCommand,
   ThreadContext,
   TurnIo,
-} from "../../src/driver/contract.ts";
-import type { Frame } from "../../src/driver/specs.ts";
-import { TurnId } from "../../src/core/ids.ts";
-import { narrate } from "../../src/core/narrate.ts";
+} from "../../src/driver-kit/contract.ts";
+import type { Frame } from "../../src/driver-kit/specs.ts";
+import { TurnId } from "../../src/core/primitives/ids.ts";
+import { narrate } from "../../src/core/events/narrate.ts";
 import { ioFor, type scriptedChild } from "./scripted-rpc.ts";
 
 // The frames below are the ones agy's `agy acp` sent in recorded runs: the same method names,

@@ -104,7 +104,7 @@ test("the per-call route chosen while the record is trusted replaces the pipe it
   const reached = over("ssh");
   ok(await reached.client(CHOOSING).device("far-box").thread_list({}));
   await closeLinks();
-  const client = reached.client({ OMO_HARNESS_LINK: "exec" });
+  const client = reached.client({ FAP_DRIVERS_LINK: "exec" });
 
   ok(await client.device("far-box").thread_list({}));
 
@@ -127,17 +127,17 @@ test("a command in links.json is the pipe, ahead of the transport", async () => 
   expect({ starts: kinds(), via: route?.via }).toEqual({ starts: ["link"], via: "command" });
 });
 
-test("OMO_HARNESS_LINK=exec keeps the per-call route though a pipe could be held", async () => {
+test("FAP_DRIVERS_LINK=exec keeps the per-call route though a pipe could be held", async () => {
   writeLinks(rig.base, { "far-box": standInCommand(rig.base) });
-  const client = over("ssh").client({ OMO_HARNESS_LINK: "exec" });
+  const client = over("ssh").client({ FAP_DRIVERS_LINK: "exec" });
 
   ok(await client.device("far-box").thread_list({}));
 
-  expect(opens()).toBe(0);
+  expect(kinds()).toEqual(["call", "call"]);
 });
 
-test("OMO_HARNESS_LINK=pipe over herdr-core is refused before any call or pipe runs", async () => {
-  const client = over("hc").client({ OMO_HARNESS_LINK: "pipe" });
+test("FAP_DRIVERS_LINK=pipe over herdr-core is refused before any call or pipe runs", async () => {
+  const client = over("hc").client({ FAP_DRIVERS_LINK: "pipe" });
 
   const listed = await client.device("far-box").thread_list({});
 
@@ -164,10 +164,10 @@ test("a skill without link serve is served on the per-call route, and the record
   });
 });
 
-test("OMO_HARNESS_LINK=pipe turns a skill without link serve into link_serve_missing, with no per-call command and no route recorded", async () => {
+test("FAP_DRIVERS_LINK=pipe turns a skill without link serve into link_serve_missing, with no per-call command and no route recorded", async () => {
   const reached = over("ssh");
   withoutLinkServe(reached);
-  const client = reached.client({ OMO_HARNESS_LINK: "pipe" });
+  const client = reached.client({ FAP_DRIVERS_LINK: "pipe" });
 
   const listed = await client.device("far-box").thread_list({});
 
@@ -192,7 +192,7 @@ test("a command reaching a skill without link serve, with no hc or ssh, answers 
   symlinkSync(Bun.which("bun") ?? process.execPath, join(bare, "bun"));
   const line = `HOME='${reached.far}' exec bun '${farSkill(reached)}/scripts/cli.ts' link serve`;
   writeLinks(rig.base, { "far-box": ["sh", "-c", line] });
-  const client = reached.client({ ...CHOOSING, OMO_HARNESS_TRANSPORT: "", PATH: bare });
+  const client = reached.client({ ...CHOOSING, FAP_DRIVERS_TRANSPORT: "", PATH: bare });
 
   const listed = await client.device("far-box").thread_list({});
 

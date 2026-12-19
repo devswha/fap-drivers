@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { op_list, type Harness } from "../sdk.ts";
-import { isRecord, type Json } from "../src/core/files.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import { clientFor, ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";

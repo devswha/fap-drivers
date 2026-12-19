@@ -1,11 +1,11 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { Resolved } from "../../core/requests.ts";
-import { decide } from "../../driver/approvals.ts";
-import type { Preset } from "../../driver/capabilities.ts";
-import type { AcpBlock } from "../../driver/fap-spec.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { Resolved } from "../../core/requests/requests.ts";
+import { decide } from "../../driver-kit/approvals.ts";
+import type { Preset } from "../../driver-kit/capabilities.ts";
+import type { AcpBlock } from "../../driver-kit/fap-spec.ts";
 import { AUTH_STATUS_UPDATE, authUpdate } from "./auth.ts";
 import type { AcpVersion } from "./capabilities.ts";
-import type { Frame, Peer, PeerIo } from "../../driver/specs.ts";
+import type { Frame, Peer, PeerIo } from "../../driver-kit/specs.ts";
 import { askElicitation, completedByAgent, ELICIT, ELICIT_DONE } from "./elicitation.ts";
 import type { StepHook } from "./open-within.ts";
 import { READ, readTextFile, WRITE, writeTextFile } from "./fs.ts";

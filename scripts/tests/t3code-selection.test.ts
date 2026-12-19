@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
-import { isRecord, type Json } from "../src/core/files.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import type { Selection } from "../src/drivers/t3code/answers.ts";
 import type { Session } from "../src/drivers/t3code/mcp.ts";
 import { applySelection, NOT_APPLIED, wanted } from "../src/drivers/t3code/selection.ts";
+import { startTurn } from "../src/drivers/t3code/start.ts";
 
 const HAIKU = {
   id: "anthropic/claude-haiku-5-5",
@@ -91,4 +95,95 @@ test("a model T3 does not list stays on the thread's provider and carries the le
     model: "some-new-model",
     options: [{ id: "thinking", value: "high" }],
   });
+});
+
+test("setting reasoning with T3 default model on an existing catalog thread resolves the thread's active model option", async () => {
+  const existing = thread({ instanceId: "omo", model: "anthropic/claude-haiku-5-5" });
+
+  expect(
+    await wanted(existing.session, { model: "default", reasoning: "high", threadId: "t" }),
+  ).toEqual({
+    instanceId: "omo",
+    model: "anthropic/claude-haiku-5-5",
+    options: [{ id: "thinking", value: "high" }],
+  });
+});
+
+test("setting reasoning with T3 default model on a non-catalog thread preserves its model and updates the level option", async () => {
+  const existing = thread({
+    instanceId: "omo",
+    model: "some-new-model",
+    options: [{ id: "thinking", value: "low" }],
+  });
+
+  expect(
+    await wanted(existing.session, { model: "default", reasoning: "xhigh", threadId: "t" }),
+  ).toEqual({
+    instanceId: "omo",
+    model: "some-new-model",
+    options: [{ id: "thinking", value: "xhigh" }],
+  });
+});
+
+test("startTurn preserves selection_not_applied when cleanup interrupt fails", async () => {
+  const base = mkdtempSync(join(tmpdir(), "t3code-start-"));
+  let interruptAttempts = 0;
+  const session: Session = {
+    version: "0.1.13",
+    call: async (tool, args) => {
+      switch (tool) {
+        case "orchestrator_capabilities":
+          return CAPABILITIES;
+        case "t3_project_list":
+          return {
+            projects: [{ id: "proj-1", title: "work", workspaceRoot: base }],
+            nextCursor: null,
+          };
+        case "t3_thread_launch":
+          return {
+            threadId: "t-new",
+            runId: "r1",
+            link: null,
+            status: "running",
+            delivery: "started",
+          };
+        case "t3_thread_configure":
+          if (!isRecord(args["modelSelection"])) {
+            return {
+              threadId: "t-new",
+              modelSelection: { instanceId: "codex", model: "gpt-6.2-sol" },
+              runtimeMode: "full-access",
+            };
+          }
+          return { sequence: 1 };
+        case "t3_thread_interrupt":
+          interruptAttempts += 1;
+          throw new Error("run already ended");
+        default:
+          throw new Error(`unexpected tool ${tool}`);
+      }
+    },
+  };
+
+  try {
+    const failed = await startTurn(
+      session,
+      {
+        thread: "01a23100-0000-7000-8000-000000000002",
+        turn: "t0001",
+        title: "selection mismatch test",
+        cwd: base,
+        model: "omo/anthropic/claude-haiku-5-5",
+        reasoning: "low",
+        runtimeMode: "full-access",
+        message: "hello",
+      },
+      { stateDir: join(base, "state"), env: {} },
+    ).catch((error: unknown) => error);
+
+    expect(interruptAttempts).toBe(1);
+    expect(failed).toMatchObject({ code: NOT_APPLIED });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });

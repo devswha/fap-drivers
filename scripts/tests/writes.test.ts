@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { localNodes } from "../src/core/fleet.ts";
+import { localNodes } from "../src/core/fleet/fleet.ts";
 import { decodeLocal } from "../src/device/fleet-decode.ts";
-import { asText, isRecord } from "../src/core/files.ts";
-import { watchPaths } from "../src/core/tail.ts";
-import { holders } from "../src/core/writer-ledger.ts";
-import { writesScope } from "../src/core/writes.ts";
+import { asText, isRecord } from "../src/core/disk/files.ts";
+import { watchPaths } from "../src/core/disk/tail.ts";
+import { holders } from "../src/core/process/writer-ledger.ts";
+import { writesScope } from "../src/core/create/writes.ts";
 import { PAUSE_DIR } from "./support/pause-gate.ts";
 import { clientFor, ok, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -98,7 +98,7 @@ test("of separate processes paused together in the writes window, exactly one is
   mkdirSync(paused);
   const base = testEnv(rig);
   const env = { ...base, [PAUSE_DIR]: paused };
-  const drivers = base["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = base["FAP_DRIVERS_PATH"] ?? "";
   writeFileSync(join(drivers, "paused.ts"), `export { driver } from ${JSON.stringify(PAUSED)};\n`);
   const children = Array.from({ length: 4 }, () =>
     Bun.spawn([BUN, AT_GO, "paused", PR], {

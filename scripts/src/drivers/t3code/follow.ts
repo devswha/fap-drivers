@@ -1,4 +1,4 @@
-import { isRecord, type Json } from "../../core/files.ts";
+import { isRecord, type Json } from "../../core/disk/files.ts";
 import type { Item, ThreadView } from "./answers.ts";
 import { answer, pendingQuestions, question, read, wait } from "./client.ts";
 import type { Session } from "./mcp.ts";

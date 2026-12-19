@@ -1,7 +1,12 @@
-import { accessCovers, farAccessDenied, farPresetDenied, type Ceilings } from "../core/access.ts";
-import { isRecord, type Json } from "../core/files.ts";
-import type { Refusal } from "../core/result.ts";
-import { PRESETS } from "../driver/capabilities.ts";
+import {
+  accessCovers,
+  farAccessDenied,
+  farPresetDenied,
+  type Ceilings,
+} from "../core/env-secrets/access.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import type { Refusal } from "../core/primitives/result.ts";
+import { PRESETS } from "../driver-kit/capabilities.ts";
 import { opOf } from "../ops/index.ts";
 
 // The caller's half of a host's ceilings: what the far host's hello reported, checked before a

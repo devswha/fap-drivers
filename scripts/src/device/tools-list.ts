@@ -1,13 +1,13 @@
-import { isThreadId } from "../core/ids.ts";
+import { isThreadId } from "../core/primitives/ids.ts";
 import { toolsOwner } from "./tools-owner.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord, now, type Json } from "../core/files.ts";
-import type { ListParams } from "../core/manage.ts";
-import { Refusal } from "../core/result.ts";
-import type { ThreadStatus } from "../core/views.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord, now, type Json } from "../core/disk/files.ts";
+import type { ListParams } from "../core/calls/manage.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import type { ThreadStatus } from "../core/views/views.ts";
 import { refreshPointer, type ToolsPointer } from "./pointers.ts";
 import type { DeviceRow } from "./threads.ts";
-import { relayThreads } from "./roster.ts";
+import { relayThreads } from "./relay-roster.ts";
 import { invokeTool, listedStatus, modelFromTool, statusFromTool } from "./tools-port.ts";
 
 const matchToolRow = (rows: readonly Json[], pointer: ToolsPointer): Json | undefined =>

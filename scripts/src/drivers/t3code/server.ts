@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Env } from "../../driver/contract.ts";
-import { asNumber, asText, hasCode, isRecord } from "../../core/files.ts";
+import type { Env } from "../../driver-kit/contract.ts";
+import { asNumber, asText, hasCode, isRecord } from "../../core/disk/files.ts";
 
 // Where the running T3 Code server listens, found the way T3's own CLI finds it
 // (apps/server/src/serverRuntimeState.ts, readLiveServerRuntimeState): the runtime record under

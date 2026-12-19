@@ -18,7 +18,7 @@ for (const mode of ["remote answer", "local list", "self roster", "no owner"])
       const explicit = mode === "remote answer";
       const env = {
         ...reach.env,
-        OMO_HARNESS_MACHINE: "shared-hostname",
+        FAP_DRIVERS_MACHINE: "shared-hostname",
         ...(mode === "self roster" || mode === "local list"
           ? { PATH: reach.program("omo", rows(A)) }
           : {}),

@@ -5,7 +5,7 @@ import { print, stopSignal } from "../io.ts";
 export const usage = `  cli.ts serve [--host <host>] [--port <port>]
                             serve the fleet read-only over HTTP (GET /v1/fleet,
                             /v1/fleet/events, /v1/nodes/<machine>/<thread>, /v1/health); a host
-                            off the loopback needs OMO_HARNESS_SERVE_TOKEN`;
+                            off the loopback needs FAP_DRIVERS_SERVE_TOKEN`;
 
 // A port is a whole number from 0 (any free one) to 65535.
 const portOf = (text: string | undefined): number | undefined => {

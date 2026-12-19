@@ -1,6 +1,6 @@
 import { basename } from "node:path";
-import type { Level } from "../../driver/capabilities.ts";
-import type { Env } from "../../driver/contract.ts";
+import type { Level } from "../../driver-kit/capabilities.ts";
+import type { Env } from "../../driver-kit/contract.ts";
 import type { Started } from "./answers.ts";
 import {
   createProject,
@@ -43,7 +43,7 @@ export type StartReply = {
 };
 
 export const requestId = (thread: string, turn: string, step: string): string =>
-  `omo-harness:${thread}:${turn}:${step}`;
+  `fap-drivers:${thread}:${turn}:${step}`;
 
 /** One write, sent again exactly once when its answer never came. */
 export const once = async <T>(write: () => Promise<T>): Promise<T> => {
@@ -101,7 +101,7 @@ export const startTurn = async (
             threadId: started.threadId,
             runId,
             clientRequestId: requestId(input.thread, input.turn, "interrupt"),
-          });
+          }).catch(() => undefined);
           throw error;
         },
       );

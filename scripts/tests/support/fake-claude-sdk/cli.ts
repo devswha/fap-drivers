@@ -14,7 +14,7 @@ import {
   startOf,
   TWO_JSON_ANSWER,
 } from "../../../src/conformance/protocol.ts";
-import { asText, isRecord, type Json } from "../../../src/core/files.ts";
+import { asText, isRecord, type Json } from "../../../src/core/disk/files.ts";
 import { forkedFrom, PROBE_ENV, remember } from "./sessions.ts";
 
 // A stand-in for Claude Code as the Agent SDK drives it: stream-json in and out, control requests

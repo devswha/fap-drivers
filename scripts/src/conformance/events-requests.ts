@@ -1,6 +1,6 @@
-import { isRecord } from "../core/files.ts";
-import type { Preset } from "../driver/capabilities.ts";
-import type { RequestsSetting } from "../driver/contract.ts";
+import { isRecord } from "../core/disk/files.ts";
+import type { Preset } from "../driver-kit/capabilities.ts";
+import type { RequestsSetting } from "../driver-kit/contract.ts";
 import type { Bench } from "./bench.ts";
 import { WAIT_MS } from "./bench.ts";
 import { expectOk, judge, probe, required, startThread, type Check, type Kit } from "./clause.ts";

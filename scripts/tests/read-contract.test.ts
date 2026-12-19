@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Harness } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { clientFor, ok, quiet, quietAll } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -43,7 +43,7 @@ test("a read answers each item with its text, the thread's state, and whether ol
     throw new Error("a read of this machine's thread answers its state");
   }
   expect(whole).toMatchObject({ state: "idle", has_more: false, truncated: false });
-  expect(whole.items.length).toBeGreaterThan(1);
+  expect(whole.items).toHaveLength(4);
   expect(whole.items.map((item) => item.text)).toEqual(whole.items.map((item) => item.content));
   expect(newest).toMatchObject({ state: "idle", has_more: true, items: [whole.items.at(-1)] });
   expect(older.items).toEqual(whole.items.slice(0, -1));

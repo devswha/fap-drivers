@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type DeviceClient, type HarnessRow } from "../sdk.ts";
-import { kit } from "../src/driver/kit.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { driver as agyAcpDriver } from "../src/drivers/agy-acp.ts";
-import { acpDriver } from "../src/driver/acp.ts";
-import { parseSpec } from "../src/driver/fap-spec.ts";
+import { acpDriver } from "../src/driver-kit/acp.ts";
+import { parseSpec } from "../src/driver-kit/fap-spec.ts";
 import { driver as agyDriver } from "../src/drivers/agy.ts";
 import { driver as claudeDriver } from "../src/drivers/claude.ts";
 import { driver as codexDriver } from "../src/drivers/codex.ts";
+import { driver as fxDriver } from "../src/drivers/fx.ts";
 import { driver as omoDriver } from "../src/drivers/omo.ts";
 import { driver as omoCompatibleDriver } from "../src/drivers/omo-compatible.ts";
 import { driver as ompDriver } from "../src/drivers/omp.ts";
@@ -43,7 +44,7 @@ test("harnesses lists exactly the built-in drivers with their capabilities", asy
   const none = join(rig.base, "no-drivers");
   mkdirSync(none, { recursive: true });
   const local = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: none },
+    env: { ...testEnv(rig), FAP_DRIVERS_PATH: none },
     home: rig.base,
   });
 
@@ -54,29 +55,31 @@ test("harnesses lists exactly the built-in drivers with their capabilities", asy
     agyAcpDriver,
     claudeDriver,
     codexDriver,
+    fxDriver,
     omoDriver,
     omoCompatibleDriver,
     ompDriver,
     t3codeDriver,
-    (made: typeof kit) => {
+    ...["claude-acp", "opencode"].map((id) => (made: typeof kit) => {
       const spec = parseSpec(
-        readFileSync(join(import.meta.dir, "../src/drivers/claude-acp.json"), "utf8"),
+        readFileSync(join(import.meta.dir, `../src/drivers/${id}.json`), "utf8"),
       );
       if ("reason" in spec) throw new Error(spec.reason);
       return acpDriver(spec, made);
-    },
+    }),
   ].map((factory) => factory(kit));
   expect(harnesses.map((row) => row.id).sort()).toEqual(builtins.map((made) => made.id).sort());
   for (const made of builtins) {
     // A row shows the surface a create would run. For an ACP agent with no surface available that
     // is its first, acp-v1, whose content is narrower than the v2 the driver's ceiling includes.
-    const shown = made.id === "claude-acp" ? made.surfaces?.[0]?.capabilities : made.capabilities;
+    const shown =
+      made.surfaces?.[0]?.id === "acp-v1" ? made.surfaces[0].capabilities : made.capabilities;
     expect(harnesses.find((row) => row.id === made.id)).toMatchObject({ capabilities: shown });
   }
 });
 
 test("an external spec cannot shadow a built-in driver", async () => {
-  const folder = join(rig.base, ".config", "omo-harness", "drivers");
+  const folder = join(rig.base, ".config", "fap-drivers", "drivers");
   mkdirSync(folder, { recursive: true });
   const path = join(folder, "codex.json");
   writeFileSync(
@@ -92,9 +95,9 @@ test("an external spec cannot shadow a built-in driver", async () => {
 
   const listed = ok(await reach.client().harnesses());
 
-  expect(
-    listed.harnesses.filter((row) => row.id === "codex").map((row) => row.origin),
-  ).toEqual(["builtin"]);
+  expect(listed.harnesses.filter((row) => row.id === "codex").map((row) => row.origin)).toEqual([
+    "builtin",
+  ]);
   expect(listed.rejected).toContainEqual({ path, reason: 'id "codex" is already taken' });
 });
 
@@ -217,4 +220,45 @@ test("omo is not available when the relay roster cannot be read, and the answer 
 
   expect(listed.harnesses.find((row) => row.id === "omo")).toMatchObject({ available: false });
   expect(listed.relay_error).toBeString();
+});
+
+test("harnesses caches binary --version probes by file identity, supports refresh, and filters by harness", async () => {
+  const binDir = join(rig.base, "cached-bin");
+  mkdirSync(binDir, { recursive: true });
+  const countFile = join(rig.base, "version-calls");
+  const claudeBin = join(binDir, "claude");
+  const codexBin = join(binDir, "codex");
+  const countScript = (version: string) =>
+    ["#!/bin/sh", `echo x >> '${countFile}'`, `echo '${version}'`].join("\n") + "\n";
+  writeFileSync(claudeBin, countScript("2.1.1 (Claude Code)"));
+  chmodSync(claudeBin, 0o755);
+  writeFileSync(codexBin, "#!/bin/sh\necho 'should not run'\n");
+  chmodSync(codexBin, 0o755);
+
+  const caller = reach.client({
+    PATH: `${binDir}:${reach.env["PATH"] ?? ""}`,
+    FAP_DRIVERS_BINS: JSON.stringify({ claude: claudeBin, codex: codexBin }),
+  });
+
+  const first = ok(await caller.harnesses({ harness: "claude" }));
+  expect(first.harnesses.map((row) => row.id)).toEqual(["claude"]);
+  expect(first.harnesses[0]?.version).toBe("2.1.1 (Claude Code)");
+  expect(readFileSync(countFile, "utf8").trim().split("\n")).toHaveLength(1);
+
+  const warm = ok(await caller.harnesses({ harness: "claude" }));
+  expect(warm.harnesses[0]?.version).toBe("2.1.1 (Claude Code)");
+  expect(readFileSync(countFile, "utf8").trim().split("\n")).toHaveLength(1);
+
+  const refreshed = ok(await caller.harnesses({ harness: "claude", refresh: true }));
+  expect(refreshed.harnesses[0]?.version).toBe("2.1.1 (Claude Code)");
+  expect(readFileSync(countFile, "utf8").trim().split("\n")).toHaveLength(2);
+
+  writeFileSync(claudeBin, countScript("2.1.2 (Claude Code rebuilt)"));
+  chmodSync(claudeBin, 0o755);
+  const future = new Date(Date.now() + 5_000);
+  utimesSync(claudeBin, future, future);
+
+  const rebuilt = ok(await caller.harnesses({ harness: "claude" }));
+  expect(rebuilt.harnesses[0]?.version).toBe("2.1.2 (Claude Code rebuilt)");
+  expect(readFileSync(countFile, "utf8").trim().split("\n")).toHaveLength(3);
 });

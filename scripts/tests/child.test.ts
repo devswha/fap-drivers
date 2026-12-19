@@ -10,9 +10,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sendEnv, signalGroup, spawnChild, type Kill } from "../src/core/child.ts";
-import { hasCode } from "../src/core/files.ts";
-import { isAlive } from "../src/core/process-identity.ts";
+import { sendEnv, spawnChild } from "../src/core/process/child.ts";
+import { signalGroup, type Kill } from "../src/core/process/group-ending.ts";
+import { hasCode } from "../src/core/disk/files.ts";
+import { isAlive } from "../src/core/process/process-identity.ts";
 import { safeSignal } from "./support/safe-signal.ts";
 
 let base: string;
@@ -201,7 +202,7 @@ test("a bun on PATH that cannot run without an environment does not stop a harne
     mode: 0o755,
   });
   const script = [
-    `import { spawnChild } from ${JSON.stringify(join(import.meta.dir, "..", "src", "core", "child.ts"))};`,
+    `import { spawnChild } from ${JSON.stringify(join(import.meta.dir, "..", "src", "core", "process", "child.ts"))};`,
     `const lines = [];`,
     `const child = spawnChild({ argv: ["/bin/sh", "-c", "echo started"], scope: "turn", cwd: ${JSON.stringify(base)}, env: { PATH: "/bin:/usr/bin" }, stdin: { kind: "ignore" } }, { stdout: ${JSON.stringify(join(base, "out"))}, stderr: ${JSON.stringify(join(base, "err"))}, onLine: (line) => lines.push(line) });`,
     `await child.exited; await child.drained; console.log(JSON.stringify(lines));`,

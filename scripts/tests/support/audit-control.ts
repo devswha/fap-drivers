@@ -4,9 +4,9 @@ import { once } from "node:events";
 import { mkdir, open, writeFile as write } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { asWriter } from "../../src/core/writers.ts";
+import { asWriter } from "../../src/core/process/writers.ts";
 
-const state = process.env["OMO_HARNESS_STATE"];
+const state = process.env["FAP_DRIVERS_STATE"];
 if (!state) throw new Error("missing state");
 const dir = join(state, "threads", "owned");
 await mkdir(dir, { recursive: true });

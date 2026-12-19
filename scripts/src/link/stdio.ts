@@ -1,7 +1,7 @@
-import { handedPlainEnv, handedSecretEnv, type Settings } from "../core/env.ts";
-import type { Json } from "../core/files.ts";
-import { admitCall } from "../core/handed.ts";
-import { Refusal, type Result } from "../core/result.ts";
+import { handedPlainEnv, handedSecretEnv, type Settings } from "../core/env-secrets/env.ts";
+import type { Json } from "../core/disk/files.ts";
+import { admitCall } from "../core/calls/handed.ts";
+import { Refusal, type Result } from "../core/primitives/result.ts";
 import { versionedOp } from "../device/protocol.ts";
 import { ENV_CARRIED, HANDED_OPS, opOf } from "../ops/index.ts";
 import { decode, secretsUnsupported, unavailable, type CallLimits } from "./exec.ts";

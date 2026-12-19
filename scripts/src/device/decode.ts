@@ -1,8 +1,8 @@
-import { isThreadId } from "../core/ids.ts";
-import { nodeId } from "../core/origin.ts";
+import { isThreadId } from "../core/primitives/ids.ts";
+import { nodeId } from "../core/thread-store/origin.ts";
 import { LOCAL } from "./reach.ts";
-import type { Json } from "../core/files.ts";
-import { conforms, opt, TURN, THREAD, STATUS, type Out } from "../core/view-codec.ts";
+import type { Json } from "../core/disk/files.ts";
+import { conforms, opt, TURN, THREAD, STATUS, type Out } from "../core/views/view-codec.ts";
 import { unavailable } from "./remote.ts";
 
 const RECEIPT = {
@@ -34,7 +34,7 @@ const ITEM = {
   },
 } as const;
 const DEVICE = "text";
-// A pending request as thread_read lists it (core/request-log.ts).
+// A pending request as thread_read lists it (core/requests/request-log.ts).
 const REQUEST = {
   fields: {
     request_id: "text",

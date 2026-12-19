@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { resolveSettings } from "../src/core/env.ts";
-import { BACKLOG_CAP, fleetEvents, type FleetEvent } from "../src/core/fleet-stream.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { BACKLOG_CAP, fleetEvents, type FleetEvent } from "../src/core/fleet/fleet-stream.ts";
 import { fakeClock } from "./support/clock.ts";
 import { testEnv } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";
@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 const settings = (extra: Record<string, string> = {}) =>
-  resolveSettings({ env: { ...testEnv(rig), OMO_HARNESS_MACHINE: HERE, ...extra } });
+  resolveSettings({ env: { ...testEnv(rig), FAP_DRIVERS_MACHINE: HERE, ...extra } });
 
 const next = async (stream: AsyncGenerator<FleetEvent>): Promise<FleetEvent> => {
   const step = await stream.next();
@@ -67,7 +67,7 @@ test("a device that stops answering is a machine event", async () => {
   const ssh = join(rig.base, "reach-bin", "ssh");
   const PATH = reach.program("ssh", `[ -e '${down}' ] && exit 255\nexec '${ssh}' "$@"`);
   const time = fakeClock();
-  const stream = fleetEvents(settings({ ...reach.env, PATH, OMO_HARNESS_MACHINE: HERE }), {
+  const stream = fleetEvents(settings({ ...reach.env, PATH, FAP_DRIVERS_MACHINE: HERE }), {
     machines: ["far-box"],
     device_interval_ms: 1_000,
     local_interval_ms: 3_600_000,
@@ -137,7 +137,7 @@ test("a device leaving the roster, then a roster that cannot be read, are machin
   const roster = (state: string) => JSON.stringify({ machines: [{ name: "far-box", state }] });
   writeFileSync(file, roster("connected"));
   const time = fakeClock();
-  const stream = fleetEvents(settings({ ...reach.env, PATH, OMO_HARNESS_MACHINE: HERE }), {
+  const stream = fleetEvents(settings({ ...reach.env, PATH, FAP_DRIVERS_MACHINE: HERE }), {
     device_interval_ms: 1_000,
     local_interval_ms: 3_600_000,
     clock: time.clock,
@@ -177,7 +177,7 @@ test("a resync after the roster is lost still lists the device that answered bef
   );
   writeFileSync(file, JSON.stringify({ machines: [{ name: "far-box", state: "connected" }] }));
   const time = fakeClock();
-  const stream = fleetEvents(settings({ ...reach.env, PATH, OMO_HARNESS_MACHINE: HERE }), {
+  const stream = fleetEvents(settings({ ...reach.env, PATH, FAP_DRIVERS_MACHINE: HERE }), {
     device_interval_ms: 1_000,
     local_interval_ms: 1_000,
     clock: time.clock,

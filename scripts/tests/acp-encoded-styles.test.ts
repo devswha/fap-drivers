@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { lineRedactor } from "../src/core/redact.ts";
+import { lineRedactor } from "../src/core/redaction/redact.ts";
 import { acpEncoded } from "../src/wire/acp/encoded.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -241,7 +241,7 @@ for (const version of [1, 2] as const)
     );
     rig.set("FAKE_ACP", JSON.stringify({ versions: [version], updates }));
     const made = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers, TOKEN: SECRET },
+      env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers, TOKEN: SECRET },
       home: rig.base,
     });
     client = made;

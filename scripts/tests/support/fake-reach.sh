@@ -92,7 +92,7 @@ clean_env() {
   if [ "${FAKE_HC_CLEAN_ENV:-}" != 1 ]; then return; fi
   for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
     case "$name" in
-    PATH | HOME | FAKE_* | HARNESS_KIT_* | HARNESS_FAKE_* | OMO_HARNESS_DRIVERS | OMO_HARNESS_PROC) ;;
+    PATH | HOME | FAKE_* | HARNESS_KIT_* | HARNESS_FAKE_* | FAP_DRIVERS_PATH | FAP_DRIVERS_PROC) ;;
     *) unset "$name" ;;
     esac
   done
@@ -100,11 +100,16 @@ clean_env() {
 
 remote() {
   clean_env
-  unset PI_SESSION_ID PI_SESSION_FILE PI_SESSION_CWD OMO_HARNESS_STATE OMO_HARNESS_WORKSPACE
-  unset OMO_HARNESS_TRANSPORT OMO_HARNESS_VIA OMO_HARNESS_THREAD OMO_HARNESS_MACHINE HC_TERMINAL_ID
+  unset PI_SESSION_ID PI_SESSION_FILE PI_SESSION_CWD FAP_DRIVERS_STATE FAP_DRIVERS_WORKSPACE
+  unset FAP_DRIVERS_TRANSPORT FAP_DRIVERS_VIA FAP_DRIVERS_THREAD FAP_DRIVERS_MACHINE HC_TERMINAL_ID
   if [ -n "${FAKE_REMOTE_MACHINE:-}" ]; then
-    OMO_HARNESS_MACHINE=$FAKE_REMOTE_MACHINE
-    export OMO_HARNESS_MACHINE
+    FAP_DRIVERS_MACHINE=$FAKE_REMOTE_MACHINE
+    export FAP_DRIVERS_MACHINE
+  fi
+  # The stand-in machine's own drivers folder, under the name a skill one release older reads too.
+  if [ -n "${FAP_DRIVERS_PATH:-}" ]; then
+    OMO_HARNESS_DRIVERS=$FAP_DRIVERS_PATH
+    export OMO_HARNESS_DRIVERS
   fi
   HOME="$FAKE_REMOTE_HOME"
   FAKE_REACH_HOPS=$((hops + 1))
@@ -146,6 +151,7 @@ exec)
   shift
   case " $* " in
   *" poll "*) log poll; fail; drop; cut_poll ;;
+  *" poll-many "*) log batch; fail; drop; cut_poll ;;
   *) log call; dead; is_hello "$*" || fail ;;
   esac
   remote

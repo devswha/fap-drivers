@@ -1,6 +1,6 @@
-import type { Control } from "../../core/controls.ts";
-import { asText, isRecord } from "../../core/files.ts";
-import type { Frame, PeerIo } from "../../driver/specs.ts";
+import type { Control } from "../../core/requests/controls.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import type { Frame, PeerIo } from "../../driver-kit/specs.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { AcpError, call, notification } from "./jsonrpc.ts";
 

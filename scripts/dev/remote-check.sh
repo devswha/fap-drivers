@@ -11,7 +11,7 @@ key="$(basename "$root")"
 [ "$#" -gt 0 ] || set -- bun run verify
 script='set -u
 PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
-dir="$HOME/omo-runs/omo-harness-skill/check-$1"; shift
+dir="$HOME/omo-runs/fap-drivers/check-$1"; shift
 mkdir -p "$dir/scripts"
 find "$dir/scripts" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
 rm -rf "$dir/SKILL.md" "$dir/references" "$dir/evals"

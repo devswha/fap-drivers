@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { isRecord } from "../../src/core/files.ts";
-import { bellSocket } from "../../src/core/inbox-bell.ts";
+import { isRecord } from "../../src/core/disk/files.ts";
+import { bellSocket } from "../../src/core/thread-store/inbox-bell.ts";
 import { parseFacts } from "../../src/conformance/protocol.ts";
 import { identifyRecords } from "./rig-identity.ts";
 import { safeSignal } from "./safe-signal.ts";
@@ -18,7 +18,7 @@ import { safeSignal } from "./safe-signal.ts";
 // alive whose identity or state cannot be read, and a wait that cannot confirm an exit, are
 // reported to the caller, which then keeps the folder and fails.
 
-const RUNNER = join(import.meta.dir, "..", "..", "src", "core", "runner.ts");
+const RUNNER = join(import.meta.dir, "..", "..", "src", "core", "turn-runner", "runner.ts");
 const RUNNER_FILE = /(?:^|\/)runner\.\d+(?:\.seat)?\.json$/;
 const EXIT_WAIT_MS = 10_000;
 

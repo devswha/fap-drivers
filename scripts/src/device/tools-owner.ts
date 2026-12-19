@@ -1,10 +1,10 @@
-import { isThreadId } from "../core/ids.ts";
+import { isThreadId } from "../core/primitives/ids.ts";
 import type { Pointer } from "./pointers.ts";
-import type { Settings } from "../core/env.ts";
-import { Refusal } from "../core/result.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { plainOf } from "./machine-drafts.ts";
 import { LOCAL } from "./reach.ts";
-import { relayRoster } from "./roster.ts";
+import { relayRoster } from "./relay-roster.ts";
 // Account device IDs on the wire are 32 hex digits. Other opaque IDs are proven by
 // the roster, not by assuming a label or this caller's hostname is portable.
 const wireId = (value: string | undefined) => value !== undefined && /^[0-9a-f]{32}$/i.test(value);

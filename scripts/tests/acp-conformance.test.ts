@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACP_CLAUSES, runConformance, specFactory } from "../conformance.ts";
 import { CLAUSES, SURFACE_CLAUSES } from "../src/conformance/clause.ts";
-import type { FapSpec } from "../src/driver/fap-spec.ts";
+import type { FapSpec } from "../src/driver-kit/fap-spec.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 // The generic ACP wire on v1 against a stand-in that knows only ACP: every clause of the kit
@@ -55,7 +55,7 @@ for (const surface of ["acp-v1", "acp-v2"] as const)
         clauses,
         state_dir: join(rig.base, "kit", surface),
         env: {
-          OMO_HARNESS_DRIVERS: specs,
+          FAP_DRIVERS_PATH: specs,
           FAKE_ACP: JSON.stringify({
             caps:
               surface === "acp-v2"

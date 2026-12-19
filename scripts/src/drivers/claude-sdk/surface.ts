@@ -1,7 +1,8 @@
+import { machineEnv } from "../../core/env-secrets/machine-env.ts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { LEVELS, type Capabilities } from "../../driver/capabilities.ts";
+import { LEVELS, type Capabilities } from "../../driver-kit/capabilities.ts";
 import type {
   Account,
   Host,
@@ -9,9 +10,9 @@ import type {
   Surface,
   ThreadContext,
   Usable,
-} from "../../driver/contract.ts";
-import { bunBinary } from "../../core/env.ts";
-import { Refusal } from "../../core/result.ts";
+} from "../../driver-kit/contract.ts";
+import { bunBinary } from "../../core/env-secrets/env.ts";
+import { Refusal } from "../../core/primitives/result.ts";
 import {
   importSdk,
   isFolder,
@@ -117,7 +118,7 @@ const LOAD_CHECK = join(import.meta.dir, "load-check.ts");
 // What a fresh runner would meet: the package is loaded in a new process, never from this one's
 // cache, so a package changed or damaged after an earlier check is judged as it is now. This runs
 // in the caller's process, which may be a compiled host (the omo engine) whose process.execPath is
-// not bun, so bun comes from bunBinary; core/child.ts runs only inside the runner, which is bun.
+// not bun, so bun comes from bunBinary; core/process/child.ts runs only inside the runner, which is bun.
 // The child gets PATH and HOME (a bun shim may need HOME) and nothing else of the caller's env.
 const loadsFresh = async (dir: string, bun: () => string): Promise<string | undefined> => {
   let runtime: string;
@@ -128,7 +129,7 @@ const loadsFresh = async (dir: string, bun: () => string): Promise<string | unde
     return [error.message, error.body.next_action].filter(Boolean).join(" ");
   }
   const child = Bun.spawn([runtime, LOAD_CHECK, dir], {
-    env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" },
+    env: { PATH: machineEnv()["PATH"] ?? "", HOME: machineEnv()["HOME"] ?? "" },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "pipe",

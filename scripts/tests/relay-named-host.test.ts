@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { confirmed } from "../src/device/machine-probe.ts";
 import { machineIn, readSources } from "../src/device/machines.ts";
 import { STALE_AFTER_MS } from "../src/link/record.ts";
@@ -45,7 +45,7 @@ const rowsOf = (answer: Awaited<ReturnType<Harness["fleet"]>>) =>
     : refusal(answer);
 const HERE = "desk";
 // The skill from before the link handshake and devices() (mixed-version.test.ts).
-const OLDER = "3112847";
+const OLDER = "d01c0c8881cd";
 
 for (const [host, says] of [
   ["cannot read the relay", undefined],
@@ -115,7 +115,7 @@ test("a host the reach cannot connect to is unavailable, not ambiguous", async (
 test(`a host whose skill (${OLDER}) cannot say which device it is is that device's relay row in fleet(), and a call there says why`, async () => {
   unlinkSync(farSkill(reach));
   symlinkSync(await skillAt(OLDER, join(rig.base, `skill-${OLDER}`)), farSkill(reach));
-  const client = reach.client({ ...CHOOSING, PATH: relay.PATH, OMO_HARNESS_MACHINE: HERE });
+  const client = reach.client({ ...CHOOSING, PATH: relay.PATH, FAP_DRIVERS_MACHINE: HERE });
 
   const every = await client.fleet();
   const named = await client.fleet({ machines: ["far-box"] });
@@ -140,9 +140,9 @@ test(`a host whose skill (${OLDER}) cannot say which device it is is that device
 test("a host whose route this caller may not take is that device's relay row in fleet()", async () => {
   withoutLinkServe(reach);
   const client = reach.client({
-    OMO_HARNESS_LINK: "pipe",
+    FAP_DRIVERS_LINK: "pipe",
     PATH: relay.PATH,
-    OMO_HARNESS_MACHINE: HERE,
+    FAP_DRIVERS_MACHINE: HERE,
   });
 
   const every = await client.fleet();

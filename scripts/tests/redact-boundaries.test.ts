@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { collidesWithMarker, HIDDEN, maskText } from "../src/core/redact.ts";
+import { collidesWithMarker, HIDDEN, maskText } from "../src/core/redaction/redact.ts";
 
 // Wherever a value stands across the boundaries of a JSON line's tokens (its spaces, quotes,
 // digits, letters, keywords and syntax), the line it is masked in is still JSON and the value is

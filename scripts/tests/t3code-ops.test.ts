@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clientOf } from "../src/connect.ts";
-import { resolveSettings } from "../src/core/env.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { readSession, threadPath } from "../src/core/store.ts";
-import type { Result } from "../src/core/result.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { readSession, threadPath } from "../src/core/thread-store/store.ts";
+import type { Result } from "../src/core/primitives/result.ts";
 import { grantFile, readGrant } from "../src/drivers/t3code/auth.ts";
 import { latest } from "../src/drivers/t3code/client.ts";
 import { connect, findServer } from "../src/drivers/t3code/connect.ts";
@@ -46,10 +46,10 @@ test("create, read, follow-up, set_model, set_reasoning, rename, fork and close 
   const env = {
     ...process.env,
     ...served.env,
-    OMO_HARNESS_STATE: stateDir,
-    OMO_HARNESS_WORKSPACE: base,
-    OMO_HARNESS_SKILL_ROOTS: join(base, "skills"),
-    OMO_HARNESS_MEMORY_ROOT: join(base, "memory"),
+    FAP_DRIVERS_STATE: stateDir,
+    FAP_DRIVERS_WORKSPACE: base,
+    FAP_DRIVERS_SKILL_ROOTS: join(base, "skills"),
+    FAP_DRIVERS_MEMORY_ROOT: join(base, "memory"),
   };
   const client = clientOf({
     ...resolveSettings({ env, handed_env: {}, home: base, bins: { t3code: FAKE_T3_CLI } }),
@@ -68,6 +68,9 @@ test("create, read, follow-up, set_model, set_reasoning, rename, fork and close 
   );
   const thread = made.thread.thread;
   expect(await said(thread)).toBe("echo: ping");
+  const t3Thread = (await readSession(threadPath(stateDir, ThreadId(thread))))?.id ?? "";
+  const { session } = await connect(systemSeams, { t3: FAKE_T3_CLI, env, home: base, stateDir });
+  expect((await latest(session, t3Thread)).title).toBe("fap t3code ops");
   ok(await client.thread_send({ thread, message: "again", delivery: "follow_up" }));
   expect(await said(thread)).toBe("echo: again");
 
@@ -83,8 +86,6 @@ test("create, read, follow-up, set_model, set_reasoning, rename, fork and close 
     prompt: "third",
   });
 
-  const t3Thread = (await readSession(threadPath(stateDir, ThreadId(thread))))?.id ?? "";
-  const { session } = await connect(systemSeams, { t3: FAKE_T3_CLI, env, home: base, stateDir });
   expect((await latest(session, t3Thread)).title).toBe("fap t3code renamed");
 
   const copy = ok(
@@ -126,10 +127,10 @@ for (const noApproval of [false, true]) {
     const env = {
       ...process.env,
       ...served.env,
-      OMO_HARNESS_STATE: stateDir,
-      OMO_HARNESS_WORKSPACE: base,
-      OMO_HARNESS_SKILL_ROOTS: join(base, "skills"),
-      OMO_HARNESS_MEMORY_ROOT: join(base, "memory"),
+      FAP_DRIVERS_STATE: stateDir,
+      FAP_DRIVERS_WORKSPACE: base,
+      FAP_DRIVERS_SKILL_ROOTS: join(base, "skills"),
+      FAP_DRIVERS_MEMORY_ROOT: join(base, "memory"),
     };
     const client = clientOf({
       ...resolveSettings({ env, handed_env: {}, home: base, bins: { t3code: FAKE_T3_CLI } }),

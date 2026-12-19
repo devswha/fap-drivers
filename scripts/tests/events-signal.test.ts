@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cp } from "node:fs/promises";
 import { basename } from "node:path";
-import { eventsFile } from "../src/core/events.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
+import { eventsFile } from "../src/core/events/events.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { quietAll, WAIT_MS } from "./support/client.ts";
 import { replyLines } from "./support/link-kit/kit.ts";
 import { makeReach, type Reach } from "./support/reach.ts";

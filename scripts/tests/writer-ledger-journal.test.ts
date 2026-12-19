@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { enrol, holders, ledgerPath, sequence } from "../src/core/writer-ledger.ts";
+import { enrol, holders, ledgerPath, sequence } from "../src/core/process/writer-ledger.ts";
 import { BUN } from "./support/cli-run.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { readUntil } from "./support/stream.ts";

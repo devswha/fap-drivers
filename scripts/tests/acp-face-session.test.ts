@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Harness } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { AcpError } from "../src/wire/acp/jsonrpc.ts";
 import { clientFor, ok, quietAll } from "./support/client.ts";
 import { openEditor, type Editor } from "./support/acp-editor.ts";
@@ -39,7 +39,7 @@ test("v1: the highest version at or below the one asked, with capabilities from 
   const answered = await editor.connection.request("initialize", V1);
   expect(answered).toMatchObject({
     protocolVersion: 1,
-    agentInfo: { name: "omo-harness" },
+    agentInfo: { name: "fap-drivers" },
     authMethods: [],
     agentCapabilities: {
       loadSession: true,
@@ -52,7 +52,7 @@ test("v1: the highest version at or below the one asked, with capabilities from 
 test("v2 is answered in its own shape, a newer version is answered 2, and 0 is -32022", async () => {
   expect(await editor.connection.request("initialize", V2)).toMatchObject({
     protocolVersion: 2,
-    info: { name: "omo-harness" },
+    info: { name: "fap-drivers" },
     capabilities: { session: { delete: {}, prompt: { image: false } } },
   });
   expect(

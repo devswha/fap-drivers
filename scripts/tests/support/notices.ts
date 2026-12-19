@@ -1,4 +1,4 @@
-import type { Watching } from "../../src/core/tail.ts";
+import type { Watching } from "../../src/core/disk/tail.ts";
 
 // A watch whose only change notices are the ones its test delivers, after the change it stands
 // for, and whose rescan never comes. A platform watch gives no notice of when it is armed (macOS

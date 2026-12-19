@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { loadPointers } from "../src/device/pointers.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { omoClient, sessionText, standInCall, standInOmo } from "./support/omo-stand-in.ts";
@@ -106,7 +106,7 @@ test("naming a queued turn leaves it queued and the running turn alone", async (
 test("a missing launcher after publication cannot be a safe refusal", async () => {
   const c = connect({
     home: rig.base,
-    env: { ...testEnv(rig), PATH: rig.base, OMO_HARNESS_VIA: "hc" },
+    env: { ...testEnv(rig), PATH: rig.base, FAP_DRIVERS_VIA: "hc" },
   });
   const { thread } = ok(await c.thread_create({ harness: "echo" })).thread;
   const sent = await c.thread_send({ thread, message: "once" });

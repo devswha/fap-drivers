@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
-import type { ErrorBody } from "../src/core/result.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import type { ErrorBody } from "../src/core/primitives/result.ts";
 import { linkTo } from "../src/link/link.ts";
 import { closeLinks } from "../src/link/select.ts";
 import { quietAll } from "./support/client.ts";

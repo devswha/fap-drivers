@@ -10,7 +10,7 @@ usage() {
 dir=$2
 [[ $dir == /* ]] || dir=$PWD/$dir
 home=$dir/home
-skill=$home/.agents/skills/omo-harness
+skill=$home/.agents/skills/fap-drivers
 owned() {
   [[ ! -L $dir && -f $dir/.far-home && $(cd "$dir" && pwd -P) == "$(<"$dir/.far-home")" ]] ||
     { echo "not a far-home directory: $dir" >&2; exit 1; }
@@ -24,12 +24,12 @@ case $1 in
     mkdir -- "$dir"
     trap 'rm -rf -- "$dir"' EXIT
     (cd "$dir" && pwd -P) > "$dir/.far-home"
-    mkdir -p "$home/.agents/skills" "$home/.config/omo-harness/drivers" \
-      "$home/.local/bin" "$home/.local/state/omo-harness"
+    mkdir -p "$home/.agents/skills" "$home/.config/fap-drivers/drivers" \
+      "$home/.local/bin" "$home/.local/state/fap-drivers"
     git clone --quiet --no-checkout -- "$root" "$skill"
     git -C "$skill" checkout --quiet --detach "$ref"
     ln -s "$HOME/.bun" "$home/.bun"
-    cp "$skill/scripts/examples/driver-example.ts" "$home/.config/omo-harness/drivers/example.ts"
+    cp "$skill/scripts/examples/driver-example.ts" "$home/.config/fap-drivers/drivers/example.ts"
     ln -s "$skill/scripts/tests/support/fake-echo.ts" "$home/.local/bin/echo-harness"
     trap - EXIT
     printf 'FAR_HOME=%s\n' "$home"

@@ -1,8 +1,8 @@
 import type { Infer } from "../../vendor/surface/index.ts";
-import type { Created } from "../core/create.ts";
-import type { Json } from "../core/files.ts";
-import type { ThreadEvent } from "../core/progress.ts";
-import type { Result } from "../core/result.ts";
+import type { Created } from "../core/create/create.ts";
+import type { Json } from "../core/disk/files.ts";
+import type { ThreadEvent } from "../core/events/progress.ts";
+import type { Result } from "../core/primitives/result.ts";
 import type { inputs } from "../ops/fields.ts";
 import type { ops } from "../ops/index.ts";
 import type { Parsed } from "../ops/parse.ts";

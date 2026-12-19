@@ -1,8 +1,8 @@
-import { asText, isRecord } from "../../core/files.ts";
-import type { SubagentBody } from "../../core/subagent.ts";
-import type { VocabularyBody } from "../../core/vocabulary.ts";
-import type { HarnessEvent } from "../../driver/contract.ts";
-import type { Frame } from "../../driver/specs.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import type { SubagentBody } from "../../core/events/subagent.ts";
+import type { VocabularyBody } from "../../core/events/vocabulary.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
 
 // Claude Code's subagents (fap#11). A Task tool call starts one: `task_started` names it by the
 // tool call that launched it, every message it says carries that id as `parent_tool_use_id`, and

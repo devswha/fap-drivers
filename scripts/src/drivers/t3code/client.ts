@@ -1,4 +1,4 @@
-import type { Json } from "../../core/files.ts";
+import type { Json } from "../../core/disk/files.ts";
 import {
   ANY,
   CAPABILITIES,

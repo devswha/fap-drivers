@@ -1,5 +1,5 @@
-import { asText, isRecord, type Json } from "../core/files.ts";
-import { ERROR_CODES, Refusal, type ErrorCode } from "../core/result.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
+import { ERROR_CODES, Refusal, type ErrorCode } from "../core/primitives/result.ts";
 import type { ToolAnswer } from "./tools-port.ts";
 
 // What the caller's thread tools answered: the result they carry, or the refusal they gave, its

@@ -18,7 +18,7 @@ test("idle is never answered from turns sampled before a send whose runner is no
   const dir = await rig.thread({ mode: "print" }),
     thread = basename(dir);
   try {
-    const reader = await gateCall(rig, "writers.ts:otherWriters", "poll", { thread });
+    const reader = await gateCall(rig, "process/writers.ts:otherWriters", "poll", { thread });
     const params = { thread, message: "held before registration" };
     const sent = await startCall(rig, "thread_send", params, {
       ...env,
@@ -45,7 +45,7 @@ test("a reader overtaken before registration performs no write after idle", asyn
   const client = connect({ env: testEnv(rig), home: rig.base });
   try {
     await rig.queue(dir, "once");
-    const reader = await gateCall(rig, "writers.ts:asWriter", "events", { thread });
+    const reader = await gateCall(rig, "process/writers.ts:asWriter", "events", { thread });
     expect((await quiet(client, thread)).at(-1)).toBe("idle");
     const before = beforeRelease(dir);
     const done = await reader.release();

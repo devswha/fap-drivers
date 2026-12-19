@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import type { EventBody, EventLog, VocabularyLine } from "../../src/core/events.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
-import { TurnId } from "../../src/core/ids.ts";
-import { narrate } from "../../src/core/narrate.ts";
-import type { HarnessEvent } from "../../src/driver/contract.ts";
-import { reduce as fapReduce } from "../../src/driver/fap-frames.ts";
-import { reduce as omoReduce, START as OMO_START } from "../../src/driver/omo-rpc-frames.ts";
-import type { Frame } from "../../src/driver/specs.ts";
+import type { EventBody, EventLog, VocabularyLine } from "../../src/core/events/events.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
+import { TurnId } from "../../src/core/primitives/ids.ts";
+import { narrate } from "../../src/core/events/narrate.ts";
+import type { HarnessEvent } from "../../src/driver-kit/contract.ts";
+import { reduce as fapReduce } from "../../src/driver-kit/fap-frames.ts";
+import { reduce as omoReduce, START as OMO_START } from "../../src/driver-kit/omo-rpc-frames.ts";
+import type { Frame } from "../../src/driver-kit/specs.ts";
 import { reduce as claudeReduce } from "../../src/drivers/claude.ts";
 import { reduce as codexReduce, turnState } from "../../src/drivers/codex-app/frames.ts";
 import { reduce as ompReduce } from "../../src/drivers/omp.ts";
@@ -14,7 +14,7 @@ import { foldUpdate, newFold, updateOf } from "../../src/wire/acp/updates.ts";
 
 // The event samples behind the mapping tables of references/fap-events.md section 12: one turn of
 // each harness, played from its recording through that driver's own reader and the host's one
-// writer (core/narrate.ts), and kept as the vocabulary 2 lines it writes. The terminal wire has
+// writer (core/events/narrate.ts), and kept as the vocabulary 2 lines it writes. The terminal wire has
 // no recording: its turn is the frames the terminal bridge (bridges/hc-terminal.ts) writes.
 
 const WIRE = join(import.meta.dir, "..", "fixtures", "wire");

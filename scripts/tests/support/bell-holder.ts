@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { hangBell } from "../../src/core/inbox-bell.ts";
+import { hangBell } from "../../src/core/thread-store/inbox-bell.ts";
 
 // Hangs one inbox bell on the thread folder named by its argument, as a runner's inbox does.
 const thread = process.argv[2];

@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import type { Frame } from "../src/driver/specs.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import type { Session } from "../src/wire/acp/session.ts";
 import { finishTurn, reduceTurn, type AcpTurn } from "../src/wire/acp/turn.ts";
 import { newFold } from "../src/wire/acp/updates.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readSession, saveSession } from "../src/core/store.ts";
+import { readSession, saveSession } from "../src/core/thread-store/store.ts";
 
 // ACP's `usage_update.cost` is the session's cumulative cost, so a turn is charged what it added:
 // the growth from the session's last known cost to the last one the turn saw. A new session starts

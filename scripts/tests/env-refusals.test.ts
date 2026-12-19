@@ -119,7 +119,7 @@ test("a value in connect({ env }) that is not a string is refused by name, never
 });
 
 test("an omo relay thread, whose session the omo CLI opens on the device, refuses handed names", async () => {
-  const env = { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" };
+  const env = { ...testEnv(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" };
   const plain = connect({ env, home: rig.base, bins: { omo: OMO } });
   const handed = connect({
     env: { ...env, HARNESS_TEST_TOKEN: "synthetic-token-value" },
@@ -150,7 +150,7 @@ test("an omo relay thread, whose session the omo CLI opens on the device, refuse
 });
 
 test("a send whose idempotency key already answered is refused when it now hands names over", async () => {
-  const env = { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" };
+  const env = { ...testEnv(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" };
   const plain = connect({ env, home: rig.base, bins: { omo: OMO } });
   const handed = connect({
     env: { ...env, APP_TOKEN: "synthetic-token-value" },
@@ -189,14 +189,14 @@ test("names a driver scrubs from its child, or a certificate path the child drop
 // A skill from before the envelope: its call reads stdin as the parameters themselves.
 const OLDER_CLI = [
   `import { ops } from ${JSON.stringify(join(import.meta.dir, "..", "src/ops/index.ts"))};`,
-  `import { settle } from ${JSON.stringify(join(import.meta.dir, "..", "src/core/result.ts"))};`,
+  `import { settle } from ${JSON.stringify(join(import.meta.dir, "..", "src/core/primitives/result.ts"))};`,
   "const json = JSON.parse((await Bun.stdin.text()) || '{}');",
   "const result = await settle(async () => ({ params: ops.thread_create.parse(json) }));",
   "console.log(JSON.stringify(result));",
 ].join("\n");
 
 test("a device whose skill predates the envelope refuses a create with handed names", async () => {
-  const skill = join(reach.far, ".agents", "skills", "omo-harness");
+  const skill = join(reach.far, ".agents", "skills", "fap-drivers");
   unlinkSync(skill);
   mkdirSync(join(skill, "scripts"), { recursive: true });
   writeFileSync(join(skill, "scripts", "cli.ts"), OLDER_CLI);

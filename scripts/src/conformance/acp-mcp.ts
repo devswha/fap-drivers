@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord, type Json } from "../core/files.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
 import { acpBench, calls, onV2, paramsOf, RESUMABLE_V1 } from "./acp-kit.ts";
 import { expectOk, judge, probe, required, startThread, type Check } from "./clause.ts";
 

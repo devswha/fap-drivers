@@ -1,9 +1,9 @@
-import { loadRegistry } from "../core/drivers.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, asTexts, isRecord } from "../core/files.ts";
-import { listModels, type Models, type ModelsParams } from "../core/manage.ts";
-import { LEVELS } from "../driver/capabilities.ts";
-import type { Model } from "../driver/contract.ts";
+import { loadRegistry } from "../core/drivers/drivers.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, asTexts, isRecord } from "../core/disk/files.ts";
+import { listModels, type Models, type ModelsParams } from "../core/calls/manage.ts";
+import { LEVELS } from "../driver-kit/capabilities.ts";
+import type { Model } from "../driver-kit/contract.ts";
 import { LOCAL } from "./reach.ts";
 import { answered, linkTo } from "../link/link.ts";
 import { unavailable } from "./remote.ts";

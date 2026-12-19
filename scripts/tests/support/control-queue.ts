@@ -1,6 +1,6 @@
-import type { Control, ControlBody, Settlement } from "../../src/core/controls.ts";
+import type { Control, ControlBody, Settlement } from "../../src/core/requests/controls.ts";
 
-// A turn's controls fed by hand, as core/controls.ts would hand them to a runner: `post` answers
+// A turn's controls fed by hand, as core/requests/controls.ts would hand them to a runner: `post` answers
 // with the control's settlement once whoever reads `items` settles it.
 export const controlQueue = () => {
   const queue: Control[] = [];

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { basename, join } from "node:path";
 import { readFileSync } from "node:fs";
-import { now } from "../src/core/files.ts";
-import { takeGeneration } from "../src/core/lock.ts";
+import { now } from "../src/core/disk/files.ts";
+import { takeGeneration } from "../src/core/process/lock.ts";
 import { testEnv, quiet } from "./support/client.ts";
 import { reached, startCall } from "./support/call-gate.ts";
 import { makeReach } from "./support/reach.ts";

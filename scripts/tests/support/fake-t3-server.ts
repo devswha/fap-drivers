@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { recordFact } from "../../src/conformance/protocol.ts";
-import { asText, isRecord, type Json } from "../../src/core/files.ts";
+import { asText, isRecord, type Json } from "../../src/core/disk/files.ts";
 import { env } from "./fake-t3-store.ts";
 import { callTool, Refused, type McpSession } from "./fake-t3-tools.ts";
 

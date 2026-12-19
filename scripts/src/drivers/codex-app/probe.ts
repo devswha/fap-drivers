@@ -10,11 +10,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Host, Usable } from "../../driver/contract.ts";
-import type { Clock } from "../../driver/rpc-answers.ts";
-import { asText, isRecord } from "../../core/files.ts";
-import { storedJson } from "../../core/publication.ts";
+import type { Host, Usable } from "../../driver-kit/contract.ts";
+import type { Clock } from "../../driver-kit/rpc-answers.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import { storedJson } from "../../core/redaction/publication.ts";
 import { HANDSHAKE_MS, ownTarget, withServer } from "./client.ts";
+import { hostSetting } from "../../core/primitives/host-names.ts";
+import { stateFolder } from "../../core/env-secrets/folders.ts";
 
 // Whether a codex binary serves the app-server protocol at all, asked once per binary: a codex
 // too old for it, or another program under that name, is skipped at create instead of failing a
@@ -23,9 +25,7 @@ import { HANDSHAKE_MS, ownTarget, withServer } from "./client.ts";
 
 const probeDir = (host: Host): string =>
   join(
-    host.state_dir ??
-      host.env["OMO_HARNESS_STATE"] ??
-      join(host.home, ".local", "state", "omo-harness"),
+    host.state_dir ?? hostSetting(host.env, "FAP_DRIVERS_STATE") ?? stateFolder(host.home),
     "probes",
     "codex-app-server",
   );

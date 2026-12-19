@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { outcomeOf, type Op } from "../src/device/omo-outcome.ts";
-import { requireCapability, type Need } from "../src/driver/capabilities.ts";
+import { requireCapability, type Need } from "../src/driver-kit/capabilities.ts";
 import { ok, quietAll } from "./support/client.ts";
 import { pipeOpens, makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
 
 // A harness refuses a call it lacks the capability for before anything is queued
-// (driver/capabilities.ts requireCapability). A device's refusal of that kind keeps its own code:
+// (driver-kit/capabilities.ts requireCapability). A device's refusal of that kind keeps its own code:
 // nothing ran there, so it is not delivery_unknown.
 
 const capabilities = {
@@ -54,7 +54,7 @@ for (const route of ["exec", "pipe"] as const)
     const rig = makeRig();
     const reach = makeReach(rig, "ssh");
     try {
-      const client = reach.client({ OMO_HARNESS_LINK: route });
+      const client = reach.client({ FAP_DRIVERS_LINK: route });
       const { thread } = ok(
         await client.device("far-box").thread_create({ harness: "echo", name: "printer" }),
       ).thread;

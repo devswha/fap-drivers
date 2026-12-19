@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { isRecord } from "../../../src/core/files.ts";
-import { Refusal } from "../../../src/core/result.ts";
+import { isRecord } from "../../../src/core/disk/files.ts";
+import { Refusal } from "../../../src/core/primitives/result.ts";
 import type { Delivered } from "../../../src/link/link.ts";
 import { linkTo } from "../../../src/link/link.ts";
 import type { PipePair } from "../fault-pipe.ts";

@@ -1,6 +1,6 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { HarnessEvent, Recorded, TurnInput } from "../../driver/contract.ts";
-import type { Ask, Recovered } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { HarnessEvent, Recorded, TurnInput } from "../../driver-kit/contract.ts";
+import type { Ask, Recovered } from "../../driver-kit/specs.ts";
 import { call } from "./jsonrpc.ts";
 import { outcomeOf } from "./prompt.ts";
 import type { Session } from "./session.ts";

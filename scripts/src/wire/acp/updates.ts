@@ -1,6 +1,6 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { ContentBlock } from "../../core/content.ts";
-import type { Role, ToolCallStatus, VocabularyBody } from "../../core/vocabulary.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { ContentBlock } from "../../core/content/content.ts";
+import type { Role, ToolCallStatus, VocabularyBody } from "../../core/events/vocabulary.ts";
 import { blockToFap, fapObject } from "./names.ts";
 import { foldSubagent } from "./subagent.ts";
 

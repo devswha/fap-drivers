@@ -13,7 +13,7 @@ import {
   recordLaunch,
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 
 // A stand-in for `omp --mode rpc` at the process boundary. Every prompt replays the recorded rpc
 // turn of omp-rpc-first.ndjson with the prompt, its id, the answer and the session put in, and the

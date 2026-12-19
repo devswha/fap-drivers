@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Resolved, RequestAsk } from "../src/core/requests.ts";
-import type { Json } from "../src/core/files.ts";
-import type { PeerIo } from "../src/driver/specs.ts";
+import type { Resolved, RequestAsk } from "../src/core/requests/requests.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import type { PeerIo } from "../src/driver-kit/specs.ts";
 import { followRun } from "../src/drivers/t3code/follow.ts";
 import type { Session } from "../src/drivers/t3code/mcp.ts";
 import { questionPeer } from "../src/drivers/t3code/peer.ts";

@@ -1,4 +1,4 @@
-import type { Capabilities } from "../../driver/capabilities.ts";
+import type { Capabilities } from "../../driver-kit/capabilities.ts";
 
 // What the t3code surface promises, each for its reason (references/harnesses.md says the same).
 export const t3Capabilities: Capabilities = {

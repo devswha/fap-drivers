@@ -1,9 +1,14 @@
 import { join } from "node:path";
-import type { HarnessEvent, Recorded, ThreadContext, TurnOutcome } from "../../driver/contract.ts";
-import type { Frame, Recovered, RpcSpec } from "../../driver/specs.ts";
-import { parseFrame } from "../../driver/frames.ts";
-import { bunBinary } from "../../core/env.ts";
-import { asNumber, asText, isRecord } from "../../core/files.ts";
+import type {
+  HarnessEvent,
+  Recorded,
+  ThreadContext,
+  TurnOutcome,
+} from "../../driver-kit/contract.ts";
+import type { Frame, Recovered, RpcSpec } from "../../driver-kit/specs.ts";
+import { parseFrame } from "../../driver-kit/frames.ts";
+import { bunBinary } from "../../core/env-secrets/env.ts";
+import { asNumber, asText, isRecord } from "../../core/disk/files.ts";
 import { MODE_OF } from "./catalog.ts";
 import { FOLDED, foldItem, itemOf, type Folded } from "./fold.ts";
 import { questionPeer } from "./peer.ts";
@@ -165,7 +170,7 @@ export const t3Spec = (
         params: {
           thread: thread.thread,
           turn: turn.turn_id,
-          title: `omo-harness ${thread.thread}`,
+          title: `fap-drivers ${thread.thread}`,
           cwd: thread.cwd,
           ...(ref === undefined ? {} : { threadId: ref.id }),
           model: turn.model,

@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dirname } from "node:path";
 import type { Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { signalProcess } from "../src/core/child.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { readLock } from "../src/core/lock.ts";
-import { appendStep, readSteps } from "../src/core/steps.ts";
-import { claimTurn, openTurn, readResult, turnFiles } from "../src/core/turns.ts";
+import { signalProcess } from "../src/core/process/group-ending.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { readLock } from "../src/core/process/lock.ts";
+import { appendStep, readSteps } from "../src/core/turn-runner/steps.ts";
+import { claimTurn, openTurn, readResult, turnFiles } from "../src/core/thread-store/turns.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import {
   connectOmo,
@@ -118,7 +118,7 @@ const cutTurn = async (thread: string, sent: boolean) => {
   const request = await openTurn(dir, { message: "after", model: MODEL });
   await claimTurn(dir, request.turn_id);
   if (sent) {
-    const key = `omo-harness/${thread}/${request.turn_id}/send`;
+    const key = `fap-drivers/${thread}/${request.turn_id}/send`;
     const steps = turnFiles(dir, request.turn_id).steps;
     // The baseline the runner records before a send: no user item carries this text yet.
     await appendStep(steps, { phase: "intent", step: "send", key, matches: 0, source: "live" });

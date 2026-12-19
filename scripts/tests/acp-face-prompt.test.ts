@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { acp, type Harness } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { AcpError } from "../src/wire/acp/jsonrpc.ts";
 import { clientFor, ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { openEditor, updatesOf, type Editor } from "./support/acp-editor.ts";

@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { basename, join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import { exitedPid } from "./support/exit-witness.ts";
-import { readLock } from "../src/core/lock.ts";
+import { readLock } from "../src/core/process/lock.ts";
 import { connect } from "../sdk.ts";
-import { pollThread } from "../src/core/follow.ts";
+import { pollThread } from "../src/core/calls/follow.ts";
 import { quiet, testEnv, ok } from "./support/client.ts";
 import { gateCall, reached } from "./support/call-gate.ts";
 import { makeRig } from "./support/rig.ts";
@@ -17,7 +17,7 @@ test("a keyed rename owns its key entry before idle", async () => {
   const client = connect({ env: testEnv(rig), home: rig.base });
   try {
     const thread = basename(await rig.thread({ mode: "print" }));
-    const call = await gateCall(rig, "idempotency.ts:remember", "thread_rename", {
+    const call = await gateCall(rig, "receipts/idempotency.ts:remember", "thread_rename", {
       thread,
       name: "renamed once",
       idempotency_key: "rename-key",
@@ -56,7 +56,9 @@ for (const op of ["thread_close", "thread_rename", "thread_interrupt", "withdraw
             )
           : await gateCall(
               rig,
-              op === "thread_interrupt" ? "files.ts:writeJson" : "store.ts:saveRecord",
+              op === "thread_interrupt"
+                ? "disk/files.ts:writeJson"
+                : "thread-store/store.ts:saveRecord",
               op,
               { thread, ...(op === "thread_rename" ? { name: "changed" } : {}) },
               op === "thread_interrupt" ? { PAUSE_MATCH: "interrupt.json" } : {},

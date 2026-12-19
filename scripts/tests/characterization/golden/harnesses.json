@@ -13,36 +13,15 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh"],
           "handover": "index",
           "models": "listed",
           "placement": "local",
-          "content": [
-            "image",
-            "audio",
-            "resource"
-          ],
+          "content": ["image", "audio", "resource"],
           "account": true,
-          "mcp": [
-            "stdio",
-            "http",
-            "sse"
-          ],
-          "system_prompt": [
-            "append",
-            "override"
-          ]
+          "mcp": ["stdio", "http", "sse"],
+          "system_prompt": ["append", "override"]
         },
         "default_model": "gemini-4-neon-high",
         "binary": null,
@@ -62,36 +41,15 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh"],
               "handover": "index",
               "models": "listed",
               "placement": "local",
-              "content": [
-                "image",
-                "audio",
-                "resource"
-              ],
+              "content": ["image", "audio", "resource"],
               "account": true,
-              "mcp": [
-                "stdio",
-                "http",
-                "sse"
-              ],
-              "system_prompt": [
-                "append",
-                "override"
-              ]
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           }
         ]
@@ -106,19 +64,8 @@
           "fork": false,
           "structured_output": "native",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
           "handover": "skill-dir",
           "models": "listed",
           "placement": "local"
@@ -141,19 +88,8 @@
               "fork": false,
               "structured_output": "native",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "skill-dir",
               "models": "listed",
               "placement": "local"
@@ -171,37 +107,15 @@
           "fork": true,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "local",
-          "content": [
-            "image",
-            "audio",
-            "resource"
-          ],
+          "content": ["image", "audio", "resource"],
           "account": true,
-          "mcp": [
-            "stdio",
-            "http",
-            "sse"
-          ],
-          "system_prompt": [
-            "append",
-            "override"
-          ]
+          "mcp": ["stdio", "http", "sse"],
+          "system_prompt": ["append", "override"]
         },
         "default_model": "default",
         "binary": null,
@@ -221,37 +135,15 @@
               "fork": true,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local",
-              "content": [
-                "image",
-                "audio",
-                "resource"
-              ],
+              "content": ["image", "audio", "resource"],
               "account": true,
-              "mcp": [
-                "stdio",
-                "http",
-                "sse"
-              ],
-              "system_prompt": [
-                "append",
-                "override"
-              ]
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           },
           {
@@ -266,39 +158,15 @@
               "fork": true,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local",
-              "content": [
-                "image",
-                "audio",
-                "resource",
-                "skill",
-                "other"
-              ],
+              "content": ["image", "audio", "resource", "skill", "other"],
               "account": true,
-              "mcp": [
-                "stdio",
-                "http",
-                "sse"
-              ],
-              "system_prompt": [
-                "append",
-                "override"
-              ]
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           }
         ]
@@ -313,19 +181,8 @@
           "fork": true,
           "structured_output": "native",
           "usage": "tokens+cost",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local",
@@ -333,7 +190,7 @@
           "live_reconfigure": true
         },
         "default_model": "opus",
-        "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk",
+        "binary": "<home>/.config/fap-drivers/node_modules/@anthropic-ai/claude-agent-sdk",
         "version": null,
         "available": false,
         "route": "local",
@@ -343,33 +200,22 @@
             "label": "Claude Agent SDK",
             "available": false,
             "reason": "sdk_not_installed",
-            "next_action": "Run `bun add --cwd ~/.config/omo-harness @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
+            "next_action": "Run `bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
             "capabilities": {
               "steer": true,
               "resume": true,
               "fork": true,
               "structured_output": "native",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local",
               "account": true,
               "live_reconfigure": true
             },
-            "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk"
+            "binary": "<home>/.config/fap-drivers/node_modules/@anthropic-ai/claude-agent-sdk"
           },
           {
             "id": "print",
@@ -383,19 +229,8 @@
               "fork": true,
               "structured_output": "native",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -413,9 +248,7 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "none",
-              "presets": [
-                "full-access"
-              ],
+              "presets": ["full-access"],
               "reasoning": [],
               "handover": "native",
               "models": "free",
@@ -436,24 +269,12 @@
           "structured_output": "native",
           "strict_schema": true,
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local",
+          "content": ["audio", "image"],
           "account": true,
           "live_reconfigure": true
         },
@@ -476,24 +297,12 @@
               "structured_output": "native",
               "strict_schema": true,
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local",
+              "content": ["audio", "image"],
               "account": true,
               "live_reconfigure": true
             }
@@ -511,24 +320,12 @@
               "structured_output": "native",
               "strict_schema": true,
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local",
+              "content": ["audio", "image"],
               "account": true,
               "live_reconfigure": true
             }
@@ -546,20 +343,8 @@
               "structured_output": "native",
               "strict_schema": true,
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -577,14 +362,55 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "none",
-              "presets": [
-                "full-access"
-              ],
+              "presets": ["full-access"],
               "reasoning": [],
               "handover": "native",
               "models": "free",
               "placement": "local",
               "tool_calls_unreported": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "fx",
+        "label": "Vercel Labs fx",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "default",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Vercel Labs fx",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Vercel Labs fx and sign in once interactively, or pass bins[\"fx\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
             }
           }
         ]
@@ -599,21 +425,8 @@
           "fork": true,
           "structured_output": "prompted",
           "usage": "tokens+cost",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "local"
@@ -635,21 +448,8 @@
               "fork": true,
               "structured_output": "prompted",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local"
@@ -667,21 +467,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "none",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "relay"
@@ -704,21 +491,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "none",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "relay"
@@ -736,21 +510,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens+cost",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local"
@@ -773,24 +534,62 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "opencode",
+        "label": "OpenCode over ACP (opencode acp)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": true,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "read-only"],
+          "reasoning": [],
+          "handover": "native",
+          "models": "free",
+          "placement": "local",
+          "content": ["image", "audio", "resource"],
+          "account": true,
+          "mcp": ["stdio", "http", "sse"],
+          "system_prompt": ["append", "override"]
+        },
+        "default_model": "default",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "acp-v1",
+            "label": "OpenCode over ACP (opencode acp) (ACP v1)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenCode over ACP (opencode acp) and sign in once interactively, or pass bins[\"opencode\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "read-only"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "content": ["image", "audio", "resource"],
+              "account": true,
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           }
         ]
@@ -805,20 +604,8 @@
           "fork": true,
           "structured_output": "native",
           "usage": "none",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "local",
@@ -843,20 +630,8 @@
               "fork": true,
               "structured_output": "native",
               "usage": "none",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local",
@@ -876,21 +651,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local"
@@ -911,21 +673,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -944,21 +693,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "listed",
           "placement": "local"
@@ -979,21 +715,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "listed",
               "placement": "local"
@@ -1012,21 +735,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "relay"
@@ -1048,21 +758,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "relay"
@@ -1081,21 +778,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local"
@@ -1118,21 +802,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -1158,36 +829,15 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh"],
           "handover": "index",
           "models": "listed",
           "placement": "local",
-          "content": [
-            "image",
-            "audio",
-            "resource"
-          ],
+          "content": ["image", "audio", "resource"],
           "account": true,
-          "mcp": [
-            "stdio",
-            "http",
-            "sse"
-          ],
-          "system_prompt": [
-            "append",
-            "override"
-          ]
+          "mcp": ["stdio", "http", "sse"],
+          "system_prompt": ["append", "override"]
         },
         "default_model": "gemini-4-neon-high",
         "binary": null,
@@ -1207,36 +857,15 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh"],
               "handover": "index",
               "models": "listed",
               "placement": "local",
-              "content": [
-                "image",
-                "audio",
-                "resource"
-              ],
+              "content": ["image", "audio", "resource"],
               "account": true,
-              "mcp": [
-                "stdio",
-                "http",
-                "sse"
-              ],
-              "system_prompt": [
-                "append",
-                "override"
-              ]
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           }
         ]
@@ -1251,19 +880,8 @@
           "fork": false,
           "structured_output": "native",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
           "handover": "skill-dir",
           "models": "listed",
           "placement": "local"
@@ -1286,19 +904,8 @@
               "fork": false,
               "structured_output": "native",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "skill-dir",
               "models": "listed",
               "placement": "local"
@@ -1316,37 +923,15 @@
           "fork": true,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "local",
-          "content": [
-            "image",
-            "audio",
-            "resource"
-          ],
+          "content": ["image", "audio", "resource"],
           "account": true,
-          "mcp": [
-            "stdio",
-            "http",
-            "sse"
-          ],
-          "system_prompt": [
-            "append",
-            "override"
-          ]
+          "mcp": ["stdio", "http", "sse"],
+          "system_prompt": ["append", "override"]
         },
         "default_model": "default",
         "binary": null,
@@ -1366,37 +951,15 @@
               "fork": true,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local",
-              "content": [
-                "image",
-                "audio",
-                "resource"
-              ],
+              "content": ["image", "audio", "resource"],
               "account": true,
-              "mcp": [
-                "stdio",
-                "http",
-                "sse"
-              ],
-              "system_prompt": [
-                "append",
-                "override"
-              ]
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           },
           {
@@ -1411,39 +974,15 @@
               "fork": true,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local",
-              "content": [
-                "image",
-                "audio",
-                "resource",
-                "skill",
-                "other"
-              ],
+              "content": ["image", "audio", "resource", "skill", "other"],
               "account": true,
-              "mcp": [
-                "stdio",
-                "http",
-                "sse"
-              ],
-              "system_prompt": [
-                "append",
-                "override"
-              ]
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           }
         ]
@@ -1458,19 +997,8 @@
           "fork": true,
           "structured_output": "native",
           "usage": "tokens+cost",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local",
@@ -1478,7 +1006,7 @@
           "live_reconfigure": true
         },
         "default_model": "opus",
-        "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk",
+        "binary": "<home>/.config/fap-drivers/node_modules/@anthropic-ai/claude-agent-sdk",
         "version": null,
         "available": false,
         "route": "local",
@@ -1488,33 +1016,22 @@
             "label": "Claude Agent SDK",
             "available": false,
             "reason": "sdk_not_installed",
-            "next_action": "Run `bun add --cwd ~/.config/omo-harness @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
+            "next_action": "Run `bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
             "capabilities": {
               "steer": true,
               "resume": true,
               "fork": true,
               "structured_output": "native",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local",
               "account": true,
               "live_reconfigure": true
             },
-            "binary": "<home>/.config/omo-harness/node_modules/@anthropic-ai/claude-agent-sdk"
+            "binary": "<home>/.config/fap-drivers/node_modules/@anthropic-ai/claude-agent-sdk"
           },
           {
             "id": "print",
@@ -1528,19 +1045,8 @@
               "fork": true,
               "structured_output": "native",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -1558,9 +1064,7 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "none",
-              "presets": [
-                "full-access"
-              ],
+              "presets": ["full-access"],
               "reasoning": [],
               "handover": "native",
               "models": "free",
@@ -1581,24 +1085,12 @@
           "structured_output": "native",
           "strict_schema": true,
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local",
+          "content": ["audio", "image"],
           "account": true,
           "live_reconfigure": true
         },
@@ -1621,24 +1113,12 @@
               "structured_output": "native",
               "strict_schema": true,
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local",
+              "content": ["audio", "image"],
               "account": true,
               "live_reconfigure": true
             }
@@ -1656,24 +1136,12 @@
               "structured_output": "native",
               "strict_schema": true,
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local",
+              "content": ["audio", "image"],
               "account": true,
               "live_reconfigure": true
             }
@@ -1691,20 +1159,8 @@
               "structured_output": "native",
               "strict_schema": true,
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -1722,14 +1178,55 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "none",
-              "presets": [
-                "full-access"
-              ],
+              "presets": ["full-access"],
               "reasoning": [],
               "handover": "native",
               "models": "free",
               "placement": "local",
               "tool_calls_unreported": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "fx",
+        "label": "Vercel Labs fx",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": false,
+          "resume": true,
+          "fork": false,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "auto"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "handover": "index",
+          "models": "free",
+          "placement": "local"
+        },
+        "default_model": "default",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "default",
+            "label": "Vercel Labs fx",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Vercel Labs fx and sign in once interactively, or pass bins[\"fx\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "auto"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "handover": "index",
+              "models": "free",
+              "placement": "local"
             }
           }
         ]
@@ -1744,21 +1241,8 @@
           "fork": true,
           "structured_output": "prompted",
           "usage": "tokens+cost",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "local"
@@ -1780,21 +1264,8 @@
               "fork": true,
               "structured_output": "prompted",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local"
@@ -1812,21 +1283,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "none",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "relay"
@@ -1849,21 +1307,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "none",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "relay"
@@ -1881,21 +1326,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens+cost",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local"
@@ -1918,24 +1350,62 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens+cost",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
+            }
+          }
+        ]
+      },
+      {
+        "id": "opencode",
+        "label": "OpenCode over ACP (opencode acp)",
+        "origin": "builtin",
+        "capabilities": {
+          "steer": true,
+          "resume": true,
+          "fork": true,
+          "structured_output": "prompted",
+          "usage": "tokens",
+          "presets": ["full-access", "read-only"],
+          "reasoning": [],
+          "handover": "native",
+          "models": "free",
+          "placement": "local",
+          "content": ["image", "audio", "resource"],
+          "account": true,
+          "mcp": ["stdio", "http", "sse"],
+          "system_prompt": ["append", "override"]
+        },
+        "default_model": "default",
+        "binary": null,
+        "version": null,
+        "available": false,
+        "route": "local",
+        "surfaces": [
+          {
+            "id": "acp-v1",
+            "label": "OpenCode over ACP (opencode acp) (ACP v1)",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenCode over ACP (opencode acp) and sign in once interactively, or pass bins[\"opencode\"].",
+            "capabilities": {
+              "steer": true,
+              "resume": true,
+              "fork": true,
+              "structured_output": "prompted",
+              "usage": "tokens",
+              "presets": ["full-access", "read-only"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "content": ["image", "audio", "resource"],
+              "account": true,
+              "mcp": ["stdio", "http", "sse"],
+              "system_prompt": ["append", "override"]
             }
           }
         ]
@@ -1950,20 +1420,8 @@
           "fork": true,
           "structured_output": "native",
           "usage": "none",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "native",
           "models": "free",
           "placement": "local",
@@ -1988,20 +1446,8 @@
               "fork": true,
               "structured_output": "native",
               "usage": "none",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "native",
               "models": "free",
               "placement": "local",
@@ -2021,21 +1467,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local"
@@ -2056,21 +1489,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -2089,21 +1509,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "listed",
           "placement": "local"
@@ -2124,21 +1531,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "listed",
               "placement": "local"
@@ -2157,21 +1551,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "relay"
@@ -2193,21 +1574,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "relay"
@@ -2226,21 +1594,8 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens",
-          "presets": [
-            "full-access",
-            "auto",
-            "accept-edits",
-            "read-only"
-          ],
-          "reasoning": [
-            "off",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
+          "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
           "placement": "local"
@@ -2263,21 +1618,8 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens",
-              "presets": [
-                "full-access",
-                "auto",
-                "accept-edits",
-                "read-only"
-              ],
-              "reasoning": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
+              "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
               "placement": "local"
@@ -2295,13 +1637,8 @@
       "code": "invalid_arguments",
       "message": "Unknown parameter: surprise.",
       "details": {
-        "unknown": [
-          "surprise"
-        ],
-        "accepted": [
-          "account",
-          "refresh"
-        ]
+        "unknown": ["surprise"],
+        "accepted": ["account", "harness", "refresh"]
       }
     }
   },

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { hostId } from "../src/core/host-id.ts";
-import { isRecord } from "../src/core/files.ts";
+import { hostId } from "../src/core/fleet/host-id.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { linkTo } from "../src/link/link.ts";
 import { learn, recordOf, recordPath, STALE_AFTER_MS } from "../src/link/record.ts";
 import { ok } from "./support/client.ts";
@@ -84,7 +84,7 @@ test("a device name that now reaches a different host is refused before any call
     clock.advance(STALE_AFTER_MS + 1);
     const second = join(rig.base, "far2");
     mkdirSync(join(second, ".agents", "skills"), { recursive: true });
-    symlinkSync(REPOSITORY, join(second, ".agents", "skills", "omo-harness"));
+    symlinkSync(REPOSITORY, join(second, ".agents", "skills", "fap-drivers"));
     const repointed = linkTo(reach.client({ FAKE_REMOTE_HOME: second }).settings, "peer", {
       clock: { now: clock.now },
     });

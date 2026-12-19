@@ -1,6 +1,6 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import { requestPolicy } from "../../core/requests.ts";
-import type { Frame, Peer, PeerIo } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import { requestPolicy } from "../../core/requests/requests.ts";
+import type { Frame, Peer, PeerIo } from "../../driver-kit/specs.ts";
 
 // A question a T3 run asks (t3_pending_request) reaches the caller as a request event of the
 // running turn, through the kit's peer: a caller answers it with request_answer, else the thread's

@@ -31,7 +31,7 @@ afterEach(async () => {
 
 const caller = (extra: Record<string, string> = {}) => {
   const client = reach.client({
-    OMO_HARNESS_MACHINE: HERE,
+    FAP_DRIVERS_MACHINE: HERE,
     FAKE_REMOTE_MACHINE: "far-box",
     ...extra,
   });
@@ -88,7 +88,7 @@ test("a thread created from a harness thread on another machine is that thread's
   const here = caller();
   const parent = ok(await here.thread_create({ harness: "echo", name: "parent" })).thread.thread;
   const child = ok(
-    await caller({ OMO_HARNESS_THREAD: parent })
+    await caller({ FAP_DRIVERS_THREAD: parent })
       .device("far-box")
       .thread_create({ harness: "echo", name: "child" }),
   ).thread.thread;
@@ -110,7 +110,7 @@ test("by default every roster row is listed, and only the connected ones are ask
       { name: "off-box", state: "disconnected" },
     ],
   });
-  const client = over("hc").client({ OMO_HARNESS_MACHINE: HERE, FAKE_HC_MACHINES: roster });
+  const client = over("hc").client({ FAP_DRIVERS_MACHINE: HERE, FAKE_HC_MACHINES: roster });
   clients.push(client);
 
   const snapshot = ok(await client.fleet());
@@ -142,7 +142,7 @@ test("a relay device is one row with the roster machine it names, whatever its c
     ],
   });
   const PATH = over("hc").program("omo", `echo '${RELAY}'`);
-  const client = reach.client({ OMO_HARNESS_MACHINE: HERE, FAKE_HC_MACHINES: machines, PATH });
+  const client = reach.client({ FAP_DRIVERS_MACHINE: HERE, FAKE_HC_MACHINES: machines, PATH });
   clients.push(client);
 
   const snapshot = ok(await client.fleet());
@@ -172,7 +172,7 @@ test("a thread kept under another spelling of a roster machine counts on that ma
     thread: "th-4",
   });
   const client = over("hc").client({
-    OMO_HARNESS_MACHINE: HERE,
+    FAP_DRIVERS_MACHINE: HERE,
     FAKE_HC_MACHINES: roster("connected"),
   });
   clients.push(client);
@@ -244,7 +244,7 @@ test("a device known only through a thread-tools pointer keeps a row of its own"
     last_seen: null,
     thread: "th-3",
   });
-  const client = over("ssh").client({ OMO_HARNESS_MACHINE: HERE });
+  const client = over("ssh").client({ FAP_DRIVERS_MACHINE: HERE });
   clients.push(client);
 
   const snapshot = ok(await client.fleet());

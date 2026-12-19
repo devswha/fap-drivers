@@ -1,7 +1,7 @@
-import { isRecord, type Json } from "../../core/files.ts";
-import { assertNever } from "../../core/result.ts";
-import type { ContentBlock } from "../../core/content.ts";
-import type { Role, VocabularyBody } from "../../core/vocabulary.ts";
+import { isRecord, type Json } from "../../core/disk/files.ts";
+import { assertNever } from "../../core/primitives/result.ts";
+import type { ContentBlock } from "../../core/content/content.ts";
+import type { Role, VocabularyBody } from "../../core/events/vocabulary.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { blockToAcp, toAcp } from "./names.ts";
 import { unfoldSubagent } from "./subagent.ts";

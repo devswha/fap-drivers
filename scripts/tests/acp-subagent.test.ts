@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { isRecord, waitForFile } from "../src/core/files.ts";
+import { isRecord, waitForFile } from "../src/core/disk/files.ts";
 import { parseFacts } from "../src/conformance/protocol.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -98,7 +98,7 @@ for (const version of [1, 2] as const)
       "FAKE_ACP",
       JSON.stringify({ caps: version === 2 ? {} : { loadSession: true }, script: SCRIPT }),
     );
-    client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+    client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
     const thread = ok(
       await client.thread_create({ harness: "spawning", prompt: "go", requests: "wait" }),
     ).thread.thread;
@@ -201,7 +201,7 @@ for (const version of [1, 2] as const) {
           ],
         }),
       );
-      client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+      client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
       const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
         .thread;
 

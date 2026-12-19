@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import published from "../src/ops/fap-ops.json" with { type: "json" };
-import { ERROR_CODES } from "../src/core/result.ts";
+import { ERROR_CODES } from "../src/core/primitives/result.ts";
 import { NOT_IN_FAP, opsSchema } from "../src/ops/fap-schema.ts";
 import { op_list } from "../src/ops/index.ts";
 

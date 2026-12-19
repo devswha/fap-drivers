@@ -1,15 +1,27 @@
 import { closeSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
-import { EXEC_HARNESS, sendEnv } from "../../core/child.ts";
-import { ANCHOR_FD, CWD_FROM_FD, END_GROUP_WITH_RUNNER, ENV_FD } from "../../core/exec-harness.ts";
+import { EXEC_HARNESS, sendEnv } from "../../core/process/child.ts";
+import {
+  ANCHOR_FD,
+  CWD_FROM_FD,
+  END_GROUP_WITH_RUNNER,
+  ENV_FD,
+} from "../../core/process/exec-harness.ts";
 import type { Subprocess } from "bun";
-import { asNumber, asText, hasCode, isRecord, isSystemError, type Json } from "../../core/files.ts";
-import { bytesRedactor, VALUE_START } from "../../core/redact.ts";
-import type { VocabularyBody } from "../../core/vocabulary.ts";
+import {
+  asNumber,
+  asText,
+  hasCode,
+  isRecord,
+  isSystemError,
+  type Json,
+} from "../../core/disk/files.ts";
+import type { VocabularyBody } from "../../core/events/vocabulary.ts";
 import { ACP_ERRORS } from "./jsonrpc.ts";
 import { openWithinDir, type StepHook } from "./open-within.ts";
 import { place, systemCode, within } from "./roots.ts";
 import { refusal, type Served } from "./served.ts";
+import { pumpOutput, type KeptOutput } from "./terminal-output.ts";
 
 // terminal/*, answered on the agent's machine. A command is started without a shell, as its argv,
 // in a folder of the thread's root set, leading a process group of its own that also dies with the
@@ -19,14 +31,11 @@ import { refusal, type Served } from "./served.ts";
 
 type Exit = { readonly exitCode: number | null; readonly signal: string | null };
 
-type Terminal = {
+type Terminal = KeptOutput & {
   readonly proc: Subprocess<"ignore", "pipe", "pipe">;
   /** The runner's end of the guard's pipe; closing it ends the group. */
   readonly guard: number | undefined;
   ended: boolean;
-  readonly limit: number | undefined;
-  output: Buffer;
-  truncated: boolean;
   exit?: Exit;
   readonly exited: Promise<Exit>;
 };
@@ -62,13 +71,6 @@ export const TERMINAL = {
 const CREATE = TERMINAL.create;
 const invalid = (method: string, subject: string, reason: string): Served =>
   refusal(method, subject, ACP_ERRORS.invalid_params, reason);
-
-// Bytes kept from the end, starting at a character's first byte (never a UTF-8 continuation byte).
-const keepTail = (bytes: Buffer, limit: number): Buffer => {
-  let cut = bytes.length - limit;
-  while (cut < bytes.length && ((bytes[cut] ?? 0) & 0xc0) === 0x80) cut++;
-  return bytes.subarray(cut);
-};
 
 // The command is started by the core's exec-harness.ts, which leads a process group of its own,
 // leaves an anchor in it and then becomes the command with execve: no shell reads the agent's
@@ -131,29 +133,6 @@ export const openTerminals = (host: TerminalHost): Terminals => {
     }
   };
 
-  // A chunk event is base64, which no text masker reads, so the bytes are masked before they are
-  // encoded, each stream on its own so a value cut between two reads is still found. The output
-  // kept for terminal/output is those masked bytes too: a byte limit cutting a raw value's head
-  // off would leave a tail no masker recognizes, which the agent could repeat into the log.
-  const pump = async (id: string, terminal: Terminal, stream: ReadableStream<Uint8Array>) => {
-    const redactor = bytesRedactor(host.hide);
-    const kept = (bytes: Buffer) => {
-      if (bytes.length === 0) return;
-      const joined = Buffer.concat([terminal.output, bytes]);
-      const over = terminal.limit !== undefined && joined.length > terminal.limit;
-      terminal.output =
-        over && terminal.limit !== undefined ? keepTail(joined, terminal.limit) : joined;
-      terminal.truncated ||= over;
-      // The bytes as they came, masked, base64 (the event's contract): output need not be UTF-8.
-      host.tell({ kind: "terminal_chunk", terminal_id: id, data: bytes.toString("base64") });
-    };
-    for await (const chunk of stream) kept(redactor.push(chunk));
-    // What is still held when the stream ends may begin a value: written as the mark, never in
-    // part, once it matches at least 8 characters of one (or all of a shorter one); a shorter
-    // match is taken as the output's own last characters (`printf v1.2.3`) and goes out as written.
-    kept(redactor.close(VALUE_START));
-  };
-
   const create = async (params: Json): Promise<Served> => {
     const command = asText(params["command"]) ?? "";
     if (command === "") return invalid(CREATE, "(none)", "no command");
@@ -209,8 +188,8 @@ export const openTerminals = (host: TerminalHost): Terminals => {
       exited,
     };
     terminals.set(id, terminal);
-    void pump(id, terminal, proc.stdout);
-    void pump(id, terminal, proc.stderr);
+    void pumpOutput(host.hide, host.tell, id, terminal, proc.stdout);
+    void pumpOutput(host.hide, host.tell, id, terminal, proc.stderr);
     // The command's own exit ends it: a background child it left may hold its output open.
     void proc.exited.then(() => {
       const signal = proc.signalCode === null ? null : String(proc.signalCode);

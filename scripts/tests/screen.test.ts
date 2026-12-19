@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { answerBetween, readAnswer } from "../src/bridges/screen.ts";
-import { withSchema } from "../src/core/structured.ts";
+import { withSchema } from "../src/core/content/structured.ts";
 
 // The shape agy's terminal UI showed on a real machine: a rule above each echo, the echo in
 // herdr-core's <hc from> tag when a terminal sent it, the answer under it, then the agent's
@@ -105,4 +105,70 @@ test("an answer longer than the history window comes back whole from a wider rea
 
   expect(got.split("\n")).toEqual(answer.map((line) => line.trim()));
   expect(reads).toEqual([400, 800, 1600]);
+});
+
+test("a 550-line answer whose top read line matches a single prior tail line still anchors whole after widening", async () => {
+  const beforeLines = [
+    ...BANNER,
+    ...EARLIER,
+    ...Array.from({ length: 30 }, (_, i) => `  ctx ${i}`),
+    "  done.",
+    ...BOTTOM,
+  ];
+  const matchAt400 = 550 - (400 - BOTTOM.length);
+  const answer = Array.from({ length: 550 }, (_, i) =>
+    i === matchAt400 ? "  done." : `  part ${i}`,
+  );
+  const done = [
+    ...beforeLines.slice(0, -BOTTOM.length),
+    RULE,
+    '> <hc from="host/t1">go</hc>',
+    ...answer,
+    ...BOTTOM,
+  ];
+  const reads: number[] = [];
+  const read = (lines: number) => {
+    reads.push(lines);
+    return Promise.resolve(done.slice(-lines).join("\n"));
+  };
+
+  const got = await readAnswer(beforeLines.slice(-400).join("\n"), "go", read, 400);
+
+  expect(got.split("\n")).toEqual(answer.map((line) => line.trim()));
+  expect(reads).toEqual([400, 800]);
+});
+
+test("a 1300-line long answer comes back whole across wider reads", async () => {
+  const history = [...BANNER, ...Array.from({ length: 600 }, (_, i) => `  earlier ${i}`)];
+  const answer = Array.from({ length: 1300 }, (_, i) => `  line ${i}`);
+  const screen = [...history, ...BOTTOM];
+  const done = [...history, RULE, '> <hc from="host/t1">go</hc>', ...answer, ...BOTTOM];
+  const reads: number[] = [];
+  const read = (lines: number) => {
+    reads.push(lines);
+    return Promise.resolve(done.slice(-lines).join("\n"));
+  };
+
+  const got = await readAnswer(screen.slice(-400).join("\n"), "go", read, 400);
+
+  expect(got.split("\n")).toEqual(answer.map((line) => line.trim()));
+  expect(reads).toEqual([400, 800, 1600]);
+});
+
+test("when terminal scrollback is capped and widening adds no lines, readAnswer stops immediately", async () => {
+  const history = [...BANNER, ...Array.from({ length: 800 }, (_, i) => `  earlier ${i}`)];
+  const answer = Array.from({ length: 700 }, (_, i) => `  answer ${i}`);
+  const screen = [...history, ...BOTTOM];
+  const done = [...history, RULE, '> <hc from="host/t1">go</hc>', ...answer, ...BOTTOM];
+  const reads: number[] = [];
+  const cap = 600;
+  const read = (lines: number) => {
+    reads.push(lines);
+    return Promise.resolve(done.slice(-Math.min(lines, cap)).join("\n"));
+  };
+
+  const got = await readAnswer(screen.slice(-400).join("\n"), "go", read, 400);
+
+  expect(reads).toEqual([400, 800, 1600]);
+  expect(got.split("\n")).toHaveLength(596);
 });

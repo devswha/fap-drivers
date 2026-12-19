@@ -15,7 +15,14 @@ import {
   writes,
 } from "./create-fields.ts";
 import { entityFields } from "./entity-fields.ts";
-import { message, content, delivery, expected_turn_id, summary } from "./send-fields.ts";
+import {
+  attachments,
+  message,
+  content,
+  delivery,
+  expected_turn_id,
+  summary,
+} from "./send-fields.ts";
 import { cursor, max_bytes, wait_ms, limit, view } from "./read-fields.ts";
 import { answerFields, requests } from "./request-fields.ts";
 import {
@@ -26,8 +33,9 @@ import {
   page_cursor,
   session_id,
 } from "./agent-fields.ts";
-import type { Vocabulary } from "../core/vocabulary.ts";
-import { LEVELS, PRESETS } from "../driver/capabilities.ts";
+import type { Vocabulary } from "../core/events/vocabulary.ts";
+import { LEVELS, PRESETS } from "../driver-kit/capabilities.ts";
+import { laneInputs } from "./lane-fields.ts";
 
 // Every parameter of every call, declared once: one schema per field, and each call's input built
 // from them. `parseInput` (parse.ts) is the only reader of an input, and the order of its fields
@@ -104,7 +112,7 @@ export const vocabulary = s.json<Vocabulary>({
     "2: the turn's lifecycle and the entity vocabulary instead of today's kinds. Default: 1.",
 });
 
-export const ref = s.string({ description: "What to check out. Default: origin/main." });
+export const ref = s.string({ description: "What to check out. Default: origin/master." });
 export const shipped = s.string({
   description: "The whole commit id bundle carries; install checks out exactly it.",
 });
@@ -118,12 +126,17 @@ const none = s.object({});
 
 /** Each call's input, by call name; `events` is the input of the event stream. */
 export const inputs = {
-  harnesses: s.object({ account: s.optional(account), refresh: s.optional(refresh) }),
+  harnesses: s.object({
+    account: s.optional(account),
+    harness: s.optional(harness),
+    refresh: s.optional(refresh),
+  }),
   models: s.object({ harness, refresh: s.optional(refresh) }),
   thread_create: s.object({
     harness: s.optional(harness),
     prompt: s.optional(prompt),
     content: s.optional(content),
+    attachments: s.optional(attachments),
     name: s.optional(name),
     alias: s.optional(alias),
     cwd: s.optional(cwd),
@@ -134,6 +147,9 @@ export const inputs = {
     reasoning: s.optional(reasoning),
     permission_preset: s.optional(permission_preset),
     skills: s.optional(skills),
+    defaults: s.optional(
+      s.boolean({ description: "False skips this machine's default skills and preamble." }),
+    ),
     add_dirs: s.optional(add_dirs),
     extra_args: s.optional(extra_args),
     handover: s.optional(handover),
@@ -164,6 +180,7 @@ export const inputs = {
     ...address,
     message: s.optional(message),
     content: s.optional(content),
+    attachments: s.optional(attachments),
     delivery: s.optional(delivery),
     expected_turn_id: s.optional(expected_turn_id),
     summary: s.optional(summary),
@@ -221,77 +238,7 @@ export const inputs = {
     from_seq: s.optional(from_seq),
     vocabulary: s.optional(vocabulary),
   }),
-  lane_send: s.object({
-    to: s.string({
-      description: "The thread the message is for: id, name, alias or <device>/<id>.",
-    }),
-    task: s.string({ description: "The task id the message is about." }),
-    attempt: s.integer({ description: "Which try at the task: 1 for the first." }),
-    message: s.string({ description: "The text, sent after the address line and the rules." }),
-    from: s.optional(
-      s.string({ description: "Your seat. Default: the thread or session calling." }),
-    ),
-    reply: s.optional(s.string({ description: "Where answers go. Default: the same as from." })),
-    dry_run: s.optional(s.boolean({ description: "Return the body; send and record nothing." })),
-  }),
-  lane_accept: s.object({
-    report: s.json<Readonly<Record<string, unknown>>>({
-      type: "object",
-      description:
-        "The worker's report, as REPORT_SCHEMA shapes it (a version 1 report reads as unknown).",
-    }),
-    input_hash: s.string({ description: "The head or tree as it is now." }),
-    now: s.optional(s.string({ description: "ISO 8601 time to judge at. Default: now." })),
-  }),
-  lane_report: s.object({
-    since_days: s.integer({ description: "How many days back to count.", minimum: 0 }),
-  }),
-  lane_keep: s.object({
-    paths: s.array(s.string(), {
-      description: "Files or folders to keep (a folder: every file under it).",
-    }),
-    dest: s.string({
-      description: "A folder outside the run folder; the receipt is written there.",
-    }),
-  }),
-  lane_clean: s.object({
-    dir: s.string({ description: "The run folder to remove." }),
-    receipt: s.string({ description: "The receipt.json lane_keep wrote." }),
-  }),
-  lane_env_check: s.object({
-    names: s.array(s.string(), { description: "The environment names to compare." }),
-  }),
-  env_state: s.object({
-    names: strings,
-    caller: s.string({
-      description: "Who asks, as its origin names it; each caller has its own bound.",
-    }),
-  }),
-  env_challenge: s.object({
-    names: strings,
-    caller: s.string({
-      description: "Who asks, as its origin names it; each caller has its own limit.",
-    }),
-  }),
-  env_match: s.object({
-    challenge: s.string({ description: "The challenge env_challenge answered." }),
-    digests: s.json<Readonly<Record<string, unknown>>>({
-      type: "object",
-      description: "Per name, the caller's salted sha256 of its own value, or null.",
-    }),
-  }),
-  lane_versions: s.object({
-    spec_ref: s.optional(
-      s.string({
-        description:
-          "The commit the spec describes, or the spec's line naming it (owner/repo@sha).",
-      }),
-    ),
-  }),
-  writes_handoff: s.object({
-    resource: s.string({ description: "A resource a live thread writes, as its writes name it." }),
-    to: s.string({ description: "The live thread that writes it from now on: id or name." }),
-  }),
+  ...laneInputs,
 } as const;
 
 /**

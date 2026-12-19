@@ -4,12 +4,12 @@ import {
   requestPolicy,
   type RequestAsk,
   type Resolved,
-} from "../src/core/requests.ts";
-import type { HarnessEvent } from "../src/driver/contract.ts";
+} from "../src/core/requests/requests.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
 import { controlQueue } from "./support/control-queue.ts";
 import { manualClock } from "./support/scripted-rpc.ts";
 
-// core/requests.ts (plan seam S3): a request is raised as a `request` event, resolved once, by a
+// core/requests/requests.ts (plan seam S3): a request is raised as a `request` event, resolved once, by a
 // caller's answer, its deadline, the preset at once, or the end of the turn, and says how in a
 // `request_resolved` event. No test sleeps: the deadline is the injected clock's.
 

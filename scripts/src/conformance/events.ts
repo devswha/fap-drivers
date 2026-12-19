@@ -40,7 +40,7 @@ export const EVENT_CLAUSES = [
 export type EventClauseId = (typeof EVENT_CLAUSES)[number];
 
 /** Where a part the page names is tracked, until the host builds it. */
-export const SPEC_ONLY_ISSUE = "#188";
+export const SPEC_ONLY_ISSUE = "#10";
 
 /** Why each spec-only clause does not run yet. */
 export const NOT_BUILT: Readonly<Partial<Record<EventClauseId, string>>> = {

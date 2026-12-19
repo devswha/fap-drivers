@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
-import type { Settings } from "../../../src/core/env.ts";
-import type { WatchLine } from "../../../src/core/follow.ts";
-import { Refusal } from "../../../src/core/result.ts";
+import type { Settings } from "../../../src/core/env-secrets/env.ts";
+import type { WatchLine } from "../../../src/core/calls/follow.ts";
+import { Refusal } from "../../../src/core/primitives/result.ts";
 import { savePointer } from "../../../src/device/pointers.ts";
 import { pointerLines } from "../../../src/device/streams.ts";
 import type { Delivered } from "../../../src/link/link.ts";

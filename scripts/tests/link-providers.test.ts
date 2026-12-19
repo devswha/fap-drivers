@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
-import { signalGroup, type Processes } from "../src/core/child.ts";
+import { signalGroup, type Processes } from "../src/core/process/group-ending.ts";
 import { processPipe } from "../src/link/providers.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -52,4 +52,27 @@ test("a pipe whose far end has exited closes without an error where the system r
   }
 
   expect({ closed, refused }).toEqual({ closed: "closed", refused: true });
+});
+
+test("a pipe whose far end has exited is waited for at its close, never signalled (code-yeongyu/fap-drivers#17)", async () => {
+  const { settings } = connect({ env: testEnv(rig), home: rig.base });
+  const signals: number[] = [];
+  // The far end ends by itself a moment after it starts; the system reads its leader as exited,
+  // as in the window before Bun reaps it, so any signal at all fails the close.
+  const exiting: Processes = {
+    kill: (target) => {
+      signals.push(target);
+      throw new Error("signalled a leader that had exited");
+    },
+    leaderExited: () => Promise.resolve(true),
+  };
+  const pipe = processPipe(settings, ["sh", "-c", "echo $$; exec sleep 0.3"], exiting);
+  await pipe.lines[Symbol.asyncIterator]().next();
+
+  const closed = await pipe.close().then(
+    () => "closed",
+    (error: unknown) => `rejected: ${String(error)}`,
+  );
+
+  expect({ closed, signals }).toEqual({ closed: "closed", signals: [] });
 });

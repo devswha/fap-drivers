@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord } from "../src/core/disk/files.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
 import { ok, quiet, WAIT_MS } from "./support/client.ts";
@@ -23,12 +23,12 @@ for (const harness of ["echo", "omo"])
     const PATH = reach.program("omo", `exec '${FAKE}' "$@"`);
     const common = {
       PATH,
-      OMO_HARNESS_RELAY_POLL_MS: "0",
+      FAP_DRIVERS_RELAY_POLL_MS: "0",
       FAKE_REMOTE_MACHINE: "coordinator",
       FAKE_HC_MACHINES: roster,
     };
-    const client = reach.client({ ...common, OMO_HARNESS_MACHINE: "reader" });
-    const coord = reach.owner({ ...common, OMO_HARNESS_MACHINE: "coordinator" });
+    const client = reach.client({ ...common, FAP_DRIVERS_MACHINE: "reader" });
+    const coord = reach.owner({ ...common, FAP_DRIVERS_MACHINE: "coordinator" });
     let thread: string | undefined;
     try {
       const place = harness === "echo" ? coord : coord.device(DEVICE);

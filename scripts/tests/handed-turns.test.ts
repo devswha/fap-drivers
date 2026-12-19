@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { isSameProcess, readLock } from "../src/core/lock.ts";
-import { ok, quietAll, WAIT_MS } from "./support/client.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { isSameProcess, readLock } from "../src/core/process/lock.ts";
+import { ok, quietAll, quietAllWith, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { endProcess } from "./support/rig-runners.ts";
@@ -23,9 +23,16 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  rig.release();
-  await quietAll(reach.there);
-  rig.dispose();
+  try {
+    rig.release();
+    await quietAllWith(reach.there, AbortSignal.timeout(WAIT_MS));
+  } finally {
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
+  }
 });
 
 const NAME = "HARNESS_TEST_COLOR";
@@ -38,7 +45,7 @@ const holdSwitches = () => ({
 const farThread = async () => {
   const row = ok(await reach.there.here.thread_list({ all_scope: true })).threads[0];
   if (row === undefined) throw new Error("the far side holds no thread");
-  return join(reach.far, ".local", "state", "omo-harness", "threads", row.thread);
+  return join(reach.far, ".local", "state", "fap-drivers", "threads", row.thread);
 };
 
 test("a steer promoted to a turn keeps its sender's values when another sender's runner takes it", async () => {

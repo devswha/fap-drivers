@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { EventLog } from "../src/core/events.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { narrate } from "../src/core/narrate.ts";
-import type { HarnessEvent } from "../src/driver/contract.ts";
+import type { EventLog } from "../src/core/events/events.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { narrate } from "../src/core/events/narrate.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
 import { USAGE } from "./support/vocabulary.ts";
 
 // The entity vocabulary (event vocabulary 2) as the one writer of the log writes it: every driver's

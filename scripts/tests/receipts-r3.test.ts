@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { keptBy } from "../src/core/create-key.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { forkIndeterminate } from "../src/core/idempotency.ts";
-import { reserveSlot } from "../src/core/slots.ts";
-import { publishSteer } from "../src/core/steers.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { turnFiles } from "../src/core/turns.ts";
-import { Refusal } from "../src/core/result.ts";
+import { keptBy } from "../src/core/create/create-key.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { forkIndeterminate } from "../src/core/receipts/idempotency.ts";
+import { reserveSlot } from "../src/core/thread-store/slots.ts";
+import { publishSteer } from "../src/core/thread-store/steers.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { outcomeOf } from "../src/device/omo-outcome.ts";
 import { loadPointers, readPointer, savePointer } from "../src/device/pointers.ts";
 import { listToolsRows } from "../src/device/tools-list.ts";
@@ -188,7 +188,7 @@ test("an interrupt while the relay turn's transcript is read never ends that tur
   // The fake relay's switch is this process's own, so the client never hands it over.
   rig.set("FAKE_RELAY_HOLD_READ", release);
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
+    env: { ...testEnv(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" },
     home: rig.base,
     bins: { omo },
   });
@@ -213,7 +213,7 @@ test("a force close that stopped the running turn before omo declined its close 
     code: 0,
   });
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" },
+    env: { ...testEnv(rig), FAP_DRIVERS_RELAY_POLL_MS: "0" },
     home: rig.base,
     bins: { omo },
   });

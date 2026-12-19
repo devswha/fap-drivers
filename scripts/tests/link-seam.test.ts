@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cp, symlink, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { eventsFile } from "../src/core/events.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
+import { eventsFile } from "../src/core/events/events.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
 import { linkTo } from "../src/link/link.ts";
 import { localLink } from "../src/link/local.ts";
 import { op_list } from "../src/ops/index.ts";
@@ -70,9 +70,9 @@ test("strict local calls parse the JSON form, just as a receiver does", async ()
   });
 });
 
-test("hello against revision 3112847 answers { legacy: true }", async () => {
+test("hello against revision d01c0c8881cd answers { legacy: true }", async () => {
   await unlink(farSkill(reach));
-  await symlink(await skillAt("3112847", join(rig.base, "previous")), farSkill(reach));
+  await symlink(await skillAt("d01c0c8881cd", join(rig.base, "previous")), farSkill(reach));
 
   expect(await linkTo(reach.client().settings, "peer").hello()).toEqual({ legacy: true });
 });

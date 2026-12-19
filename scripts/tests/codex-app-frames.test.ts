@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
-import type { HarnessEvent } from "../src/driver/contract.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import type { HarnessEvent } from "../src/driver-kit/contract.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { reduce, turnState, type CodexTurn } from "../src/drivers/codex-app/frames.ts";
 import { listedTurn, outcome } from "../src/drivers/codex-app/outcome.ts";
 

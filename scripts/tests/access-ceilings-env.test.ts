@@ -6,7 +6,7 @@ import { setCeilings } from "./support/ceilings.ts";
 import { clientFor, ok, quietAll, refusal, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// What a client made with connect({ env }) cannot do to a host's ceilings (core/access.ts): move
+// What a client made with connect({ env }) cannot do to a host's ceilings (core/env-secrets/access.ts): move
 // the ceilings file, or hand the agent a name that steers it around the preset.
 
 let rig: Rig;
@@ -45,7 +45,7 @@ test("connect({ env }) naming another ceilings file does not move the host's cei
   const open = join(rig.base, "open.json");
   writeFileSync(open, JSON.stringify({ access: "full" }));
   const client = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_ACCESS_CONFIG: open },
+    env: { ...testEnv(rig), FAP_DRIVERS_ACCESS_CONFIG: open },
     home: rig.base,
   });
   opened.push(client);

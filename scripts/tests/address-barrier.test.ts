@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { basename, join } from "node:path";
-import { pollThread } from "../src/core/follow.ts";
+import { pollThread } from "../src/core/calls/follow.ts";
 import { clientFor, ok, quiet } from "./support/client.ts";
 import { gateCall } from "./support/call-gate.ts";
 import { makeRig } from "./support/rig.ts";
@@ -12,7 +12,7 @@ test("rename selecting a target is visible before writer admission", async () =>
   try {
     const rename = await gateCall(
       rig,
-      "writers.ts:admit",
+      "process/writers.ts:admit",
       "thread_rename",
       { thread: "echo", name: "changed" },
       { PAUSE_MATCH: dir },
@@ -33,7 +33,7 @@ test("an admitted sender follows its thread when another takes its name", async 
   try {
     const send = await gateCall(
       rig,
-      "writers.ts:admit",
+      "process/writers.ts:admit",
       "thread_send",
       { thread: "one", message: "first only" },
       { PAUSE_AFTER: "1", PAUSE_MATCH: join("threads", a) },

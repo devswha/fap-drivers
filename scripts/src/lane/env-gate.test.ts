@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { connect } from "../../sdk.ts";
-import { resolveSettings } from "../core/env.ts";
-import type { Result } from "../core/result.ts";
+import { resolveSettings } from "../core/env-secrets/env.ts";
+import type { Result } from "../core/primitives/result.ts";
 import { ok, quietAll, testEnv } from "../../tests/support/client.ts";
 import { makeReach } from "../../tests/support/reach.ts";
 import { makeRig } from "../../tests/support/rig.ts";

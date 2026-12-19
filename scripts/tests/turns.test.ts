@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { lockWriter } from "../src/core/lifetime.ts";
+import { writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { lockWriter } from "../src/core/turn-runner/lifetime.ts";
 import {
   admitRunner,
   claimLock,
@@ -14,9 +14,15 @@ import {
   takeGeneration,
   updateLock,
   type Liveness,
-} from "../src/core/lock.ts";
-import { openSteer } from "../src/core/steers.ts";
-import { claimTurn, finishTurn, openTurn, readResult, readTurns } from "../src/core/turns.ts";
+} from "../src/core/process/lock.ts";
+import { openSteer } from "../src/core/thread-store/steers.ts";
+import {
+  claimTurn,
+  finishTurn,
+  openTurn,
+  readResult,
+  readTurns,
+} from "../src/core/thread-store/turns.ts";
 import { hidePs, startByPs } from "./support/ps-gate.ts";
 import { makeZombie } from "./support/zombie.ts";
 

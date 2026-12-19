@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { importAgy, type AgyLiveness, type ImportReport } from "../src/core/import-agy.ts";
+import { importAgy, type AgyLiveness, type ImportReport } from "../src/core/create/import-agy.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

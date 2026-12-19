@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Env } from "../../driver/contract.ts";
-import { asNumber, hasCode, isRecord } from "../../core/files.ts";
-import { Refusal } from "../../core/result.ts";
+import type { Env } from "../../driver-kit/contract.ts";
+import { asNumber, hasCode, isRecord } from "../../core/disk/files.ts";
+import { Refusal } from "../../core/primitives/result.ts";
 
 // The loop guard. A T3 thread this harness starts can run omo, which can call this harness again;
-// the core's lineage (OMO_HARNESS_THREAD) never reaches that omo, since T3 starts it from its own
+// the core's lineage (FAP_DRIVERS_THREAD) never reaches that omo, since T3 starts it from its own
 // server, but T3 tells it its thread in T3CODE_THREAD_ID. So each launch records how many t3code
 // hops lead to its T3 thread, keyed by that thread's id, and a create whose caller runs in a T3
 // thread at the limit is refused. A T3 thread with no record (a person's own) counts as hop 0.

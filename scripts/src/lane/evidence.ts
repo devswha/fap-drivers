@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
-import { hasCode, isRecord } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import { hasCode, isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 
 /** One file kept before its folder may go: where it was, where its copy is, and the copy's hash. */
 export type Kept = { readonly path: string; readonly kept: string; readonly sha256: string };

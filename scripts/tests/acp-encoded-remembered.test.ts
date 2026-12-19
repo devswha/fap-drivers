@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { HIDDEN } from "../src/core/redact.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
 import { terminalStream } from "../src/wire/acp/encoded.ts";
 
 // What a terminal's stream remembers after a flush wrote the mark for a value's start: only the
 // length and sha256 of each rest that would complete it, never a character of it, and only until
-// the next chunk, the next flush or the terminal's close (#244).
+// the next chunk, the next flush or the terminal's close (sisyphuslabs/omo-harness-skill#244).
 
 const VALUE = "connect-handed-secret-9f3a7c21";
 const HEAD = Buffer.from(`KEY=${VALUE.slice(0, 11)}`);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { runConformance } from "../conformance.ts";
 import { connect, type Harness, type Preset } from "../sdk.ts";
 import { driver } from "../src/drivers/claude.ts";
-import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
+import { ok, quiet, quietAllWith, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 const FAKE_CLAUDE = join(import.meta.dir, "support", "fake-claude.ts");
@@ -22,9 +22,16 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  rig.release();
-  await quietAll(client);
-  rig.dispose();
+  try {
+    rig.release();
+    await quietAllWith(client, AbortSignal.timeout(WAIT_MS));
+  } finally {
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
+  }
 });
 
 const launches = () => rig.fake().filter((line) => line.kind === "launch");

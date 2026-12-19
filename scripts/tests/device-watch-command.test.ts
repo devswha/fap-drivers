@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Subprocess } from "bun";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { signalGroup } from "../src/core/child.ts";
+import { signalGroup } from "../src/core/process/group-ending.ts";
 import type { Transport } from "../src/device/reach.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";

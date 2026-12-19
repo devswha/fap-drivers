@@ -1,8 +1,13 @@
-import { isRecord } from "../../core/files.ts";
-import type { VocabularyBody } from "../../core/vocabulary.ts";
-import type { HarnessEvent, Recorded, ThreadContext, TurnInput } from "../../driver/contract.ts";
-import type { AcpBlock } from "../../driver/fap-spec.ts";
-import { StartRefused, type Ask, type RpcCommand, type RpcSpec } from "../../driver/specs.ts";
+import { isRecord } from "../../core/disk/files.ts";
+import type { VocabularyBody } from "../../core/events/vocabulary.ts";
+import type {
+  HarnessEvent,
+  Recorded,
+  ThreadContext,
+  TurnInput,
+} from "../../driver-kit/contract.ts";
+import type { AcpBlock } from "../../driver-kit/fap-spec.ts";
+import { StartRefused, type Ask, type RpcCommand, type RpcSpec } from "../../driver-kit/specs.ts";
 import { replayer, type Replayer } from "./adopt.ts";
 import { entityCanceller, type EntityCanceller } from "./entity.ts";
 import { call, errorOf, isReplyTo, request } from "./jsonrpc.ts";

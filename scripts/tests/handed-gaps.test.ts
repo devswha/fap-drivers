@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { connect } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { readLock } from "../src/core/lock.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { readLock } from "../src/core/process/lock.ts";
 import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -48,7 +48,7 @@ test("a terminal agent behind a bridge is refused by name before anything is mad
       command: [join(import.meta.dir, "support", "fake-fap.ts")],
     }),
   );
-  const client = through.client({ OMO_HARNESS_DRIVERS: specs, [NAME]: "synthetic-blue-value" });
+  const client = through.client({ FAP_DRIVERS_PATH: specs, [NAME]: "synthetic-blue-value" });
 
   const made = await client.thread_create({ harness: "term-echo", prompt: "hello" });
 

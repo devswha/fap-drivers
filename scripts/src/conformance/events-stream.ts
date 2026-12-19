@@ -1,4 +1,4 @@
-import { readEntriesSync } from "../core/transcript.ts";
+import { readEntriesSync } from "../core/events/transcript.ts";
 import { localLink } from "../link/local.ts";
 import type { Bench } from "./bench.ts";
 import {

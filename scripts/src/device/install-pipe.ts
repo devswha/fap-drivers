@@ -1,7 +1,7 @@
-import type { Settings } from "../core/env.ts";
-import type { Json } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
-import { conforms, opt } from "../core/view-codec.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import type { Json } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
+import { conforms, opt } from "../core/views/view-codec.ts";
 import type { Line } from "../link/line.ts";
 import { systemClock } from "../link/pipe.ts";
 import { pipeProvider } from "../link/providers.ts";
@@ -19,7 +19,7 @@ import type { Installed } from "./install.ts";
 // ssh reaches, so a machine on it is installed with one command, which needs no skill there yet.
 
 const INSTALL_TIMEOUT_S = 300;
-const DEFAULT_REF = "origin/main";
+const DEFAULT_REF = "origin/master";
 
 const ANSWER = {
   fields: {
@@ -47,7 +47,7 @@ export const installPipe = async (
     if (!(error instanceof Refusal) || error.body.code !== "device_unavailable") throw error;
     throw new Refusal(error.body.code, error.body.message, {
       ...error.body,
-      next_action: `The pipe to ${device} starts the skill there, so a first install over it is made by hand: clone the skill to ~/.omo-harness-skill-src and link ~/.agents/skills/omo-harness to it, then device("${device}").install() updates it.`,
+      next_action: `The pipe to ${device} starts the skill there, so a first install over it is made by hand: clone the skill to ~/.fap-drivers-skill-src and link ~/.agents/skills/fap-drivers to it, then device("${device}").install() updates it.`,
     });
   }
   return choice.route === "pipe" ? choice.line : undefined;

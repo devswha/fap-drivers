@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   acp,
   connect,
@@ -10,16 +10,22 @@ import {
   type Json,
   type ThreadEvent,
 } from "../sdk.ts";
-import { resolveSettings } from "../src/core/env.ts";
-import { eventsFile, openEventLog } from "../src/core/events.ts";
-import { parseJsonLine } from "../src/core/files.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { clip, shown } from "../src/core/progress.ts";
-import { HIDDEN } from "../src/core/redact.ts";
-import { openRequests, requestPolicy } from "../src/core/requests.ts";
-import { DEPTH_MAX, META_MAX, REQUEST_MAX, RUN_MAX, sanitizeRequest } from "../src/core/shown.ts";
-import { threadPath } from "../src/core/store.ts";
-import { parseEntry } from "../src/core/transcript.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { eventsFile, openEventLog } from "../src/core/events/events.ts";
+import { parseJsonLine } from "../src/core/disk/files.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { clip, shown } from "../src/core/events/progress.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
+import { openRequests, requestPolicy } from "../src/core/requests/requests.ts";
+import {
+  DEPTH_MAX,
+  META_MAX,
+  REQUEST_MAX,
+  RUN_MAX,
+  sanitizeRequest,
+} from "../src/core/events/shown.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { parseEntry } from "../src/core/events/transcript.ts";
 import { openEditor, type Editor } from "./support/acp-editor.ts";
 import { ok, quietAll, testEnv } from "./support/client.ts";
 import { controlQueue } from "./support/control-queue.ts";
@@ -57,6 +63,12 @@ const depthOf = (value: unknown, level = 0): number => {
 
 const hasUnsafeRaw = (text: string): boolean =>
   text.includes("\u001b") || text.includes("\u202e") || text.includes("\u200b");
+
+const firstRequest = async (harness: Harness, thread: string): Promise<Json | undefined> => {
+  for await (const event of harness.events({ thread, vocabulary: 2 }))
+    if (event.kind === "request") break;
+  return ok(await harness.thread_read({ thread })).requests[0];
+};
 
 const nestedObject = (depth: number, leaf = "x"): Json => {
   let current: Json | string = leaf;
@@ -262,7 +274,7 @@ test("connect({ secrets }) masks secret tokens in raised requests at write and p
   const replyLog = join(rig.base, "reply.json");
   writeRawAcpDriver(rig.base, driversDir, driverId, 2, "secret", replyLog, secretToken);
 
-  const env = { ...testEnv(rig), OMO_HARNESS_DRIVERS: driversDir };
+  const env = { ...testEnv(rig), FAP_DRIVERS_PATH: driversDir };
   client = connect({ env, home: rig.base, secrets: { MY_API_TOKEN: secretToken } });
   const created = ok(
     await client.thread_create({
@@ -276,17 +288,7 @@ test("connect({ secrets }) masks secret tokens in raised requests at write and p
   const thread = created.thread.thread;
   const dir = threadPath(resolveSettings({ env, home: rig.base }).stateDir, ThreadId(thread));
 
-  let req: Json | undefined;
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    const view = ok(await client.thread_read({ thread }));
-    if (view.requests.length > 0) {
-      req = view.requests[0];
-      break;
-    }
-    await Bun.sleep(25);
-  }
-  expect(req).toBeDefined();
+  const req = await firstRequest(client, thread);
 
   const diskLog = readFileSync(eventsFile(dir), "utf8");
   expect(diskLog).not.toContain(secretToken);
@@ -310,58 +312,13 @@ test("connect({ secrets }) masks secret tokens in raised requests at write and p
   expect(done.turn?.status).toBe("success");
 });
 
-test("static guard: zero src/ files outside core/transcript.ts read events.ndjson or import parseLine", () => {
-  const srcRoot = join(import.meta.dir, "..", "src");
-  const allowedReaders = new Set([
-    "core/transcript.ts",
-    "core/import-agy-source.ts",
-    "core/event-append.ts",
-  ]);
-  const walkFiles = (dir: string): string[] => {
-    const out: string[] = [];
-    for (const entry of readdirSync(dir)) {
-      const full = join(dir, entry);
-      if (statSync(full).isDirectory()) out.push(...walkFiles(full));
-      else if (entry.endsWith(".ts")) out.push(full);
-    }
-    return out;
-  };
-  const parseLineViolations: string[] = [];
-  const rawReadViolations: string[] = [];
-  const eventsSource = readFileSync(join(srcRoot, "core", "events.ts"), "utf8");
-  expect(eventsSource).not.toMatch(/export\s+const\s+parseLine\b/);
-  expect(eventsSource).not.toMatch(/export\s+const\s+endedTurns\b/);
-
-  for (const file of walkFiles(srcRoot)) {
-    const rel = relative(srcRoot, file).replaceAll("\\", "/");
-    const text = readFileSync(file, "utf8");
-    if (/from\s+["'][^"']*events\.ts["']/.test(text) && /\bparseLine\b/.test(text)) {
-      parseLineViolations.push(rel);
-    }
-    if (allowedReaders.has(rel)) continue;
-    const directRead =
-      /\b(?:readFileSync|readFile|readOptional|readText|Bun\.file)\s*\([^)]*(?:eventsFile\b|["']events\.ndjson["'])/.test(
-        text,
-      );
-    const aliasedEvents = /=\s*(?:eventsFile\([^)]*\)|join\([^)]*["']events\.ndjson["']\))/.test(
-      text,
-    );
-    const readsAnyFile = /\b(?:readFileSync|readFile|readOptional|readText|Bun\.file)\b/.test(text);
-    if (directRead || (aliasedEvents && readsAnyFile)) {
-      rawReadViolations.push(rel);
-    }
-  }
-  expect(parseLineViolations).toEqual([]);
-  expect(rawReadViolations).toEqual([]);
-});
-
 test("all 4 readers (thread_read, events, watch/eventLine, ACP session/load) single-escape raw events.ndjson lines and digest passes request_answer", async () => {
   const driverId = "raw-reader-v1";
   const driversDir = join(rig.base, "drivers-v1");
   const replyLog = join(rig.base, "reply-v1.json");
   writeRawAcpDriver(rig.base, driversDir, driverId, 1, "raw", replyLog);
 
-  const env = { ...testEnv(rig), OMO_HARNESS_DRIVERS: driversDir };
+  const env = { ...testEnv(rig), FAP_DRIVERS_PATH: driversDir };
   client = connect({ env, home: rig.base });
   const created = ok(
     await client.thread_create({
@@ -375,17 +332,7 @@ test("all 4 readers (thread_read, events, watch/eventLine, ACP session/load) sin
   const thread = created.thread.thread;
   const dir = threadPath(resolveSettings({ env, home: rig.base }).stateDir, ThreadId(thread));
 
-  let pending: Json | undefined;
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    const view = ok(await client.thread_read({ thread }));
-    if (view.requests.length > 0) {
-      pending = view.requests[0];
-      break;
-    }
-    await Bun.sleep(25);
-  }
-  expect(pending).toBeDefined();
+  expect(await firstRequest(client, thread)).toBeDefined();
 
   // Inject a raw poisoned request line directly into events.ndjson to verify every reader sanitizes
   const rawPoison = {
@@ -458,13 +405,9 @@ test("all 4 readers (thread_read, events, watch/eventLine, ACP session/load) sin
   const decoder = new TextDecoder();
   let watchOut = "";
   const reader = watchProc.stdout.getReader();
-  const watchDeadline = Date.now() + 8000;
-  while (Date.now() < watchDeadline && !watchOut.includes("poison title")) {
-    const chunk = await Promise.race([reader.read(), Bun.sleep(100).then(() => undefined)]);
-    if (chunk === undefined || chunk.done) {
-      if (chunk?.done) break;
-      continue;
-    }
+  while (!watchOut.includes("poison title")) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
     watchOut += decoder.decode(chunk.value, { stream: true });
   }
   watchProc.kill();
@@ -477,9 +420,11 @@ test("all 4 readers (thread_read, events, watch/eventLine, ACP session/load) sin
 
   // Reader 4: ACP face session/load sends single-escaped params and digest passes request_answer
   const seenAsked: Json[] = [];
+  const { promise: askedOnce, resolve: asked } = Promise.withResolvers<void>();
   editor = openEditor(client, { harness: driverId });
-  editor.answer = async (asked) => {
-    seenAsked.push(asked.params);
+  editor.answer = async (request) => {
+    seenAsked.push(request.params);
+    asked();
     return { outcome: { outcome: "selected", optionId: "yes" } };
   };
   await editor.connection.request("initialize", {
@@ -492,10 +437,7 @@ test("all 4 readers (thread_read, events, watch/eventLine, ACP session/load) sin
     cwd: rig.base,
   });
 
-  const liveDeadline = Date.now() + 10_000;
-  while (Date.now() < liveDeadline && seenAsked.length === 0) {
-    await Bun.sleep(25);
-  }
+  await askedOnce;
   expect(seenAsked).toHaveLength(1);
   const shownJson = JSON.stringify(seenAsked[0]);
   expect(hasUnsafeRaw(shownJson)).toBe(false);

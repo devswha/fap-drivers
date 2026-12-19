@@ -1,20 +1,22 @@
 import { PROTOCOL, outdatedSkill, versionedOp } from "../device/protocol.ts";
 import { subscribed } from "../device/subscription.ts";
 import type { Delivered, Link } from "./link.ts";
-import { gateOf, type ExecClock } from "./gate.ts";
-import { handedPlainEnv, handedSecretEnv, type Settings } from "../core/env.ts";
-import { admitCall } from "../core/handed.ts";
-import { asText, isRecord, type Json } from "../core/files.ts";
-import { ERROR_CODES, Refusal, type Result } from "../core/result.ts";
-import { checkReachName } from "../core/target.ts";
+import { gateOf } from "./gate.ts";
+import type { WatchPolls } from "../device/watch-polls.ts";
+import { handedPlainEnv, handedSecretEnv, type Settings } from "../core/env-secrets/env.ts";
+import { admitCall } from "../core/calls/handed.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
+import { ERROR_CODES, Refusal, type Result } from "../core/primitives/result.ts";
+import { checkReachName } from "../core/thread-store/target.ts";
 import { LOCAL, runOn, transportOf } from "../device/reach.ts";
 import { ENV_CARRIED, HANDED_OPS } from "../ops/index.ts";
 import { decorate } from "./decorate.ts";
 import { resumed } from "./exec-stream.ts";
 import { linkFailure, reachLost, refusedStream } from "./outcome.ts";
-import { systemClock } from "./pipe.ts";
+import { systemClock, type Clock } from "./pipe.ts";
+import { shellExports } from "../core/primitives/host-names.ts";
 
-export const REMOTE_CLI = '"$HOME/.agents/skills/omo-harness/scripts/cli.ts"';
+export const REMOTE_CLI = '"$HOME/.agents/skills/fap-drivers/scripts/cli.ts"';
 // A remote command starts with a bare PATH that on some machines lacks the folders bun and the
 // harnesses are installed in, so every line adds them before it runs the CLI.
 export const TOOL_PATH = 'PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin"';
@@ -69,7 +71,7 @@ export const decode = (settings: Settings, device: string, stdout: string): Json
 };
 
 // What the caller handed over in connect({ env }) travels in the call's stdin, beside the
-// parameters, never on a command line; the device hands it to the runner (core/launch.ts).
+// parameters, never on a command line; the device hands it to the runner (core/turn-runner/launch.ts).
 // A call that carries env_given carries it inside the parameters.
 export const secretsUnsupported = (device: string, names: readonly string[]): Refusal =>
   new Refusal(
@@ -141,7 +143,7 @@ export const callOn = async (
   limits: CallLimits = {},
 ): Promise<Json> => {
   checkReachName(device);
-  const via = transportOf(settings) === "hc" ? "export OMO_HARNESS_VIA=hc; " : "";
+  const via = transportOf(settings) === "hc" ? shellExports({ FAP_DRIVERS_VIA: "hc" }) : "";
   const sent = envelope(settings, op, params);
   const command = versionedOp(op)
     ? `exec bun ${REMOTE_CLI} forward "$1" --protocol ${PROTOCOL} --selector ${limits.byId ? "exact" : "bare"}`
@@ -197,7 +199,9 @@ export const readOn = async (
   }
 };
 
-export function execLink(settings: Settings, device: string, opts: ExecClock = {}): Link {
+export type ExecOptions = { readonly clock?: Partial<Clock>; readonly watch?: WatchPolls };
+
+export function execLink(settings: Settings, device: string, opts: ExecOptions = {}): Link {
   const stop = new AbortController();
   const clock = opts.clock?.now ?? Date.now;
   const after = opts.clock?.after ?? systemClock.after;
@@ -243,7 +247,7 @@ export function execLink(settings: Settings, device: string, opts: ExecClock = {
       const ending = AbortSignal.any([signalFor(signal), own.signal]);
       const values = resumed(options, {
         device,
-        dial: (next) => subscribed(settings, route, next, ending),
+        dial: (next) => subscribed(settings, route, next, ending, opts.watch),
         signal: ending,
         pause: (ms) => after(ms, ending),
         now: clock,

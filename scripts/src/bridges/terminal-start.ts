@@ -1,6 +1,6 @@
 // Brings up the herdr-core terminal a thread's agent runs in, before the bridge says ready. The
 // hc calls and the pause between status checks come in, so it is tested without herdr-core.
-import { asText, isRecord } from "../core/files.ts";
+import { asText, isRecord } from "../core/disk/files.ts";
 
 export type Frame = Readonly<Record<string, unknown>>;
 export type Hc = (...args: string[]) => Promise<{ readonly code: number; readonly out: string }>;

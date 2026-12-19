@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Harness, ThreadEvent } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
 import { clientFor, ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { BUN, CLI, run } from "./support/cli-run.ts";
 import { makeRig, type Rig } from "./support/rig.ts";

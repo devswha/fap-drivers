@@ -7,13 +7,13 @@ import { basename } from "node:path";
 // and the inbox never rescans; a steer sent into the running turn must still be taken and settled.
 // The mock is installed before anything that loads the watch helper is imported.
 
-const tail = await import("../src/core/tail.ts");
+const tail = await import("../src/core/disk/tail.ts");
 const realWatch = tail.watchPaths;
 // Deaf only while the test that needs it runs: the mock outlives this file.
 let deaf = false;
 // What the mock last handed the real watch, so a test can see the mock pass turns/ through again.
 let forwarded: readonly string[] = [];
-await mock.module("../src/core/tail.ts", () => ({
+await mock.module("../src/core/disk/tail.ts", () => ({
   ...tail,
   watchPaths: (...[paths, ...rest]: Parameters<typeof realWatch>) => {
     forwarded = deaf ? paths.filter((path) => !path.endsWith("/turns")) : paths;
@@ -21,11 +21,11 @@ await mock.module("../src/core/tail.ts", () => ({
   },
 }));
 const { connect } = await import("../sdk.ts");
-const { waitForFile } = await import("../src/core/files.ts");
-const { TurnId } = await import("../src/core/ids.ts");
-const { runThread } = await import("../src/core/runner.ts");
-const { readSteer } = await import("../src/core/steers.ts");
-const { turnFiles } = await import("../src/core/turns.ts");
+const { waitForFile } = await import("../src/core/disk/files.ts");
+const { TurnId } = await import("../src/core/primitives/ids.ts");
+const { runThread } = await import("../src/core/turn-runner/runner.ts");
+const { readSteer } = await import("../src/core/thread-store/steers.ts");
+const { turnFiles } = await import("../src/core/thread-store/turns.ts");
 const { quiet, testEnv, WAIT_MS } = await import("./support/client.ts");
 const { makeRig } = await import("./support/rig.ts");
 const { join } = await import("node:path");
@@ -55,7 +55,7 @@ test("a steer published while the turns/ watch hears nothing is taken into the r
 
 const steerIntoHeldTurn = async (): Promise<void> => {
   rig.hold();
-  rig.set("OMO_HARNESS_RESCAN_MS", String(NO_RESCAN_MS));
+  rig.set("FAP_DRIVERS_RESCAN_MS", String(NO_RESCAN_MS));
   const client = connect({ env: testEnv(rig), home: rig.base });
   const home = await rig.thread({ mode: "rpc" });
   const thread = basename(home);
@@ -82,7 +82,7 @@ const steerIntoHeldTurn = async (): Promise<void> => {
 // a watch on turns/ hears a change again.
 test("after the deaf test, a watch on turns/ is handed to the real watch again", async () => {
   const turns = join(rig.base, "turns");
-  const { watchPaths } = await import("../src/core/tail.ts");
+  const { watchPaths } = await import("../src/core/disk/tail.ts");
   const watched = watchPaths([turns], NO_RESCAN_MS);
   watched.close();
 

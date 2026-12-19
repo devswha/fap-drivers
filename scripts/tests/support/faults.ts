@@ -1,14 +1,14 @@
 import { writeFileSync } from "node:fs";
-import * as tail from "../../src/core/tail.ts";
+import * as tail from "../../src/core/disk/tail.ts";
 import { mock } from "bun:test";
-import * as keys from "../../src/core/idempotency.ts";
-import * as receipts from "../../src/core/receipts.ts";
-import * as send from "../../src/core/send.ts";
-import { waitForFile } from "../../src/core/files.ts";
+import * as keys from "../../src/core/receipts/idempotency.ts";
+import * as receipts from "../../src/core/receipts/receipts.ts";
+import * as send from "../../src/core/calls/send.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
 import { noticedWatching } from "./notices.ts";
 
 if (process.env["FAIL_REMEMBER"] === "1") {
-  void mock.module("../../src/core/idempotency.ts", () => ({
+  void mock.module("../../src/core/receipts/idempotency.ts", () => ({
     ...keys,
     remember: () => {
       throw new Error("injected key failure");
@@ -19,7 +19,7 @@ if (process.env["FAIL_REMEMBER"] === "1") {
 // removes the thread folder and gives its key back. (A failed key-index write is answered with a
 // warning instead, and the thread stays.)
 if (process.env["FAIL_DELIVER"] === "1") {
-  void mock.module("../../src/core/send.ts", () => ({
+  void mock.module("../../src/core/calls/send.ts", () => ({
     ...send,
     deliver: () => {
       throw new Error("injected delivery failure");
@@ -30,7 +30,7 @@ if (process.env["EXPIRED_DEADLINE"] === "1") {
   const deadline = receipts.steerDeadline;
   const start = Date.now() - 20_000;
   let begun = false;
-  void mock.module("../../src/core/receipts.ts", () => ({
+  void mock.module("../../src/core/receipts/receipts.ts", () => ({
     ...receipts,
     steerDeadline: () =>
       deadline({
@@ -51,7 +51,7 @@ if (waiting) {
   // made), never on the periodic rescan or a platform watch that may not be armed yet.
   const noticed = noticedWatching();
   if (process.env["NO_RESCAN"]) process.on("SIGUSR2", noticed.notice);
-  void mock.module("../../src/core/tail.ts", () => ({
+  void mock.module("../../src/core/disk/tail.ts", () => ({
     ...tail,
     watchPaths: (...args: Parameters<typeof watch>) => {
       const [paths, rescan_ms] = args;

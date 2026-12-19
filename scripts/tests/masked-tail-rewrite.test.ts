@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { maskedTail } from "../src/core/masked-tail.ts";
-import { HIDDEN } from "../src/core/redact.ts";
+import { maskedTail } from "../src/core/process/masked-tail.ts";
+import { HIDDEN } from "../src/core/redaction/redact.ts";
 
 // A child's stdout is rewritten line by line before the text pass, the last line too when the
 // child ends without a newline.

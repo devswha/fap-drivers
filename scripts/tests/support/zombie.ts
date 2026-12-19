@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { basename, join } from "node:path";
 import { until } from "../../src/conformance/waits.ts";
-import { processStart } from "../../src/core/process-identity.ts";
+import { processStart } from "../../src/core/process/process-identity.ts";
 import { safeSignal } from "./safe-signal.ts";
 
 export type Zombie = {
@@ -32,7 +32,7 @@ const WAIT_MS = 10_000;
 // A real killed process its parent never reaps. The parent is a shell that starts the child in the
 // background and then `exec`s `sleep`, which never waits on a child. The shell itself does reap a
 // background child that exits while it is still the shell (dash and bash both do), so the child is
-// killed only once the parent is seen to be `sleep` (#197). The child holds a fifo open: its end of
+// killed only once the parent is seen to be `sleep` (sisyphuslabs/omo-harness-skill#197). The child holds a fifo open: its end of
 // file is the event that it exited, and the pid is handed back only once `ps` reads it as a zombie.
 // The parent outlives every test body (`sleep 600`) and holds the zombie until dispose().
 // `beforeExec` is shell run between the child's start and the `exec`: its own test holds the shell

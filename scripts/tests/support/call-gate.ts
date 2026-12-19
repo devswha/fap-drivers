@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { waitForFile } from "../../src/core/files.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
 import { testEnv, WAIT_MS } from "./client.ts";
 import type { Rig } from "./rig.ts";
 
@@ -45,12 +45,20 @@ export const gateCall = async (
     "faults.ts",
     "pause-at.ts",
   ]);
-  await Promise.race([
-    reached(`${gate}.reached`),
-    call.done.then((r) => {
-      throw new Error(`call missed ${at}: ${r.out} ${r.err}`);
-    }),
-  ]);
+  try {
+    await Promise.race([
+      reached(`${gate}.reached`),
+      call.done.then((r) => {
+        throw new Error(`call missed ${at}: ${r.out} ${r.err}`);
+      }),
+    ]);
+  } catch (error) {
+    if (call.proc.exitCode === null && call.proc.signalCode === null) {
+      call.proc.kill("SIGKILL");
+      await call.done.catch(() => undefined);
+    }
+    throw error;
+  }
   return {
     ...call,
     release: () => {

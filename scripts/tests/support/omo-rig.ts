@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../../sdk.ts";
 import { KIT_ENV, parseFacts } from "../../src/conformance/protocol.ts";
-import { isRecord } from "../../src/core/files.ts";
+import { isRecord } from "../../src/core/disk/files.ts";
 import { testEnv } from "./client.ts";
 import { omoRuntime } from "./fake-omo-sdk.ts";
 import type { Rig } from "./rig.ts";
@@ -20,11 +20,11 @@ export const ON_DEVICE = `${DEVICE}/${RECORDED_ID}`;
 export const MODEL = "anthropic/claude-opus-5-5";
 export const PROMPT = "Reply with exactly the single word: pong";
 // The fake answers at once, so the driver's sessions read must not wait on a real clock.
-export const INSTANT = { OMO_HARNESS_RELAY_POLL_MS: "0" };
+export const INSTANT = { FAP_DRIVERS_RELAY_POLL_MS: "0" };
 
 /** omo's runtime as the fake omo ships it: the SDK stand-ins, answering from the fake relay. */
 export const omoSdk = (rig: Rig): Record<string, string> => ({
-  OMO_HARNESS_OMO_RUNTIME: omoRuntime(join(rig.base, "omo-runtime")),
+  FAP_DRIVERS_OMO_RUNTIME: omoRuntime(join(rig.base, "omo-runtime")),
 });
 
 /** The environment of a client whose omo is the fake: its CLI, and its SDKs in omo's runtime. */

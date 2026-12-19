@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { eventsFile } from "../src/core/events.ts";
-import { now, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { isAlive, lockPath, processStart, systemLiveness } from "../src/core/lock.ts";
-import { endOrphan, ORPHAN_EXIT_MS } from "../src/core/recover.ts";
-import { runThread } from "../src/core/runner.ts";
-import { claimTurn, finishTurn, readResult, turnFiles } from "../src/core/turns.ts";
+import { eventsFile } from "../src/core/events/events.ts";
+import { now, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { isAlive, lockPath, processStart, systemLiveness } from "../src/core/process/lock.ts";
+import type { Processes } from "../src/core/process/group-ending.ts";
+import { endOrphan, ORPHAN_EXIT_MS } from "../src/core/turn-runner/recover.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { claimTurn, finishTurn, readResult, turnFiles } from "../src/core/thread-store/turns.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
+import { safeSignal } from "./support/safe-signal.ts";
 
 const T1 = TurnId("t0001");
 
@@ -175,6 +177,60 @@ test("a harness left two runners back is ended by the runner that starts now", a
   expect([running, harness.signalCode]).toEqual([false, "SIGKILL"]);
 });
 
+// A harness that exits between the identity look and the signal is not reaped yet, and macOS
+// refuses to signal its group then (EPERM): ending it is no failure of the runner that starts now.
+const refusedAsOnMacos = (): Error =>
+  Object.assign(new Error("kill() failed: EPERM: Operation not permitted"), {
+    code: "EPERM",
+    syscall: "kill",
+  });
+
+test("a dead runner's harness that exits as it is ended does not fail the runner that starts now", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const harness = orphan();
+  const child = { child_pid: harness.pid, child_started_at: await processStart(harness.pid) };
+  await writeJson(lockPath(dir, 1), { at: now(), released_at: now(), ...child });
+  // The signal reaches the group, and the system then answers as macOS does in that window.
+  const exitingAsSignalled: Processes = {
+    kill: (target, signal) => {
+      safeSignal(Math.abs(target), signal, target < 0 ? "group" : "process");
+      throw refusedAsOnMacos();
+    },
+    leaderExited: () => Promise.resolve(true),
+  };
+
+  const untilExited = async (): Promise<void> => {
+    await harness.exited;
+  };
+
+  const running = await endOrphan(dir, 2, systemLiveness, untilExited, exitingAsSignalled);
+  await harness.exited;
+
+  expect([running, harness.signalCode]).toEqual([false, "SIGKILL"]);
+});
+
+test("a dead runner's harness that runs on and refuses the signal is a real refusal", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const harness = orphan();
+  const child = { child_pid: harness.pid, child_started_at: await processStart(harness.pid) };
+  await writeJson(lockPath(dir, 1), { at: now(), released_at: now(), ...child });
+  const refusing: Processes = {
+    kill: () => {
+      throw refusedAsOnMacos();
+    },
+    leaderExited: () => Promise.resolve(false),
+  };
+
+  const ended = await endOrphan(dir, 2, systemLiveness, () => Promise.resolve(), refusing).then(
+    () => "ended",
+    (error: unknown) => String(error),
+  );
+  harness.kill("SIGKILL");
+  await harness.exited;
+
+  expect(ended).toContain("EPERM");
+});
+
 test("a result written without its ending event gets that event once, however often a runner starts", async () => {
   const dir = await rig.thread({ mode: "print" });
   await rig.queue(dir, "a");
@@ -189,4 +245,45 @@ test("a result written without its ending event gets that event once, however of
   expect(ended.map((line): unknown => JSON.parse(line))).toEqual([
     expect.objectContaining({ turn_id: "t0001", status: "lost" }),
   ]);
+});
+
+test("endOrphan forgives EPERM once an orphan exits and throws when a live leader refuses", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const harness = orphan();
+  const child_started_at = await processStart(harness.pid);
+  await writeJson(lockPath(dir, 1), {
+    at: now(),
+    released_at: now(),
+    child_pid: harness.pid,
+    child_started_at,
+  });
+  let leaderExited = false;
+  let alive = true;
+  let attempts = 0;
+  const liveness = {
+    ...systemLiveness,
+    alive: () => alive,
+    startedAt: () => Promise.resolve(alive ? child_started_at : undefined),
+  };
+  const epermOnce = {
+    kill: (target: number) => {
+      attempts += 1;
+      harness.kill("SIGKILL");
+      if (leaderExited) alive = false;
+      throw Object.assign(new Error(`kill ${target} EPERM`), { code: "EPERM" });
+    },
+    leaderExited: async () => {
+      await harness.exited;
+      return leaderExited;
+    },
+  };
+  const refused = await endOrphan(dir, 2, liveness, () => Promise.resolve(), epermOnce).then(
+    () => "ended",
+    (error: unknown) => String(error),
+  );
+  expect(refused).toContain("EPERM");
+  leaderExited = true;
+  expect(await endOrphan(dir, 2, liveness, () => Promise.resolve(), epermOnce)).toBe(false);
+  expect(attempts).toBe(2);
+  await harness.exited;
 });

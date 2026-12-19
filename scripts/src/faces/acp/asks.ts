@@ -19,7 +19,7 @@ export type Asking = {
   /** The client capabilities the editor declared at `initialize`. */
   readonly editor: Json;
   readonly warn: (message: string) => void;
-  /** Runnable fields arrive already escaped from `core/transcript.ts`. */
+  /** Runnable fields arrive already escaped from `core/events/transcript.ts`. */
   readonly preEscaped?: boolean;
 };
 

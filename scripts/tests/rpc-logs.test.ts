@@ -10,16 +10,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SpawnCommand } from "../src/driver/contract.ts";
-import { systemChecks } from "../src/core/check-exec.ts";
-import { signalGroup } from "../src/core/child.ts";
-import { bunBinary } from "../src/core/env.ts";
-import { hasCode } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { killChildren, spawnFor, type Lifetime } from "../src/core/lifetime.ts";
-import { isAlive } from "../src/core/lock.ts";
-import { turnFiles } from "../src/core/turns.ts";
-import { kit } from "../src/driver/kit.ts";
+import type { SpawnCommand } from "../src/driver-kit/contract.ts";
+import { systemChecks } from "../src/core/checks/check-exec.ts";
+import { signalGroup } from "../src/core/process/group-ending.ts";
+import { bunBinary } from "../src/core/env-secrets/env.ts";
+import { hasCode } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { killChildren, spawnFor, type Lifetime } from "../src/core/turn-runner/lifetime.ts";
+import { isAlive } from "../src/core/process/lock.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
+import { kit } from "../src/driver-kit/kit.ts";
 import { driver as echo } from "./support/echo-driver.ts";
 
 // A conversation child's own log: one name per spawn, even for two children of one runner that
@@ -30,6 +30,7 @@ const T1 = TurnId("t0001");
 
 const lifetimeIn = (threadDir: string): Lifetime => ({
   env: {},
+  machine: "test-machine",
   handed: {},
   threadDir,
   driver: echo(kit),

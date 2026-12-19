@@ -1,25 +1,25 @@
 import { createdId, toolsOwner } from "./tools-owner.ts";
 import { withCreateDispatch } from "./pointer-claims.ts";
 import { deviceLease } from "./caller-writers.ts";
-import { withOperation } from "../core/operation.ts";
+import { withOperation } from "../core/receipts/operation.ts";
 import { resolve } from "node:path";
-import { readCeilings, requirePresetCeiling } from "../core/access.ts";
-import type { CreateInput } from "../core/create-params.ts";
-import { defaultPreset } from "../driver/capabilities.ts";
+import { readCeilings, requirePresetCeiling } from "../core/env-secrets/access.ts";
+import type { CreateInput } from "../core/create/create-params.ts";
+import { defaultPreset } from "../driver-kit/capabilities.ts";
 import { driver as omoDriver } from "../drivers/omo.ts";
-import type { Settings } from "../core/env.ts";
-import { asText, isRecord, now, type Json } from "../core/files.ts";
-import { recordAlias } from "../core/lineage.ts";
-import { callerOrigin, machineId, nodeId, rooted } from "../core/origin.ts";
-import { cached, recoveryAction, Refusal } from "../core/result.ts";
-import { promptOf, requireContent } from "../core/content.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { asText, isRecord, now, type Json } from "../core/disk/files.ts";
+import { recordAlias } from "../core/subagents/lineage.ts";
+import { callerOrigin, machineId, nodeId, rooted } from "../core/thread-store/origin.ts";
+import { cached, recoveryAction, Refusal } from "../core/primitives/result.ts";
+import { promptOf, requireContent } from "../core/content/content.ts";
 import { createFingerprint, createAnswer, ownPointer, type Draft } from "./create-pointer.ts";
 import { refreshPointer } from "./pointers.ts";
 import { outcomeOf } from "./omo-outcome.ts";
 import { refusalFromTool } from "./tools-answer.ts";
 import { refuseForTools } from "./tools-refusals.ts";
 import { LOCAL } from "./reach.ts";
-import { signed } from "../core/sender.ts";
+import { signed } from "../core/content/sender.ts";
 import { monitorFor } from "./tools-calls.ts";
 import {
   deliveryOf,
@@ -109,7 +109,14 @@ const createOwned = async (
 ): Promise<ToolsCreated> => {
   refuseForTools(input);
   // omo's thread tools take text: a block omo does not take is refused, and the rest is its text.
-  const asked = promptOf("prompt", input.prompt, input.content);
+  // Attachments of a thread on another machine are files there, so only this machine's are read.
+  const asked = promptOf(
+    "prompt",
+    input.prompt,
+    input.content,
+    input.attachments,
+    device === undefined,
+  );
   requireContent(omoDriver(), asked);
   const prompt = asked === undefined ? undefined : signed(input.sender, asked).message;
   checkNamed(input, prompt);

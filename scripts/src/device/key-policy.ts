@@ -1,4 +1,4 @@
-import { CorruptStateError, type Json, isRecord } from "../core/files.ts";
+import { CorruptStateError, type Json, isRecord } from "../core/disk/files.ts";
 import { decodeAs, decodeSent } from "./decode.ts";
 import { monitorFor, toolWarning } from "./tools-calls.ts";
 import { deliveryOf, toolViewOf, type ToolsReceipt, type ToolsUpdated } from "./tools-port.ts";

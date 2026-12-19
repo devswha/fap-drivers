@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { scopeRefusal } from "../src/core/request-answer.ts";
+import { scopeRefusal } from "../src/core/requests/request-answer.ts";
 
 // The ceiling check of request_answer fails closed: only a known reject option passes unchecked,
 // any other option needs the host's preset ceiling to allow the request's kind, and a request

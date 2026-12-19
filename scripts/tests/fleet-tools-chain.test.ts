@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { ThreadTools, ToolAnswer } from "../sdk.ts";
-import { resolveSettings } from "../src/core/env.ts";
-import { localNodes, scanLocal } from "../src/core/fleet.ts";
-import { assemble } from "../src/core/fleet-tree.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { localNodes, scanLocal } from "../src/core/fleet/fleet.ts";
+import { assemble } from "../src/core/fleet/fleet-tree.ts";
 import { loadPointers, removePointer, savePointer } from "../src/device/pointers.ts";
 import { createWithTools } from "../src/device/tools-create.ts";
 import { testEnv } from "./support/client.ts";
@@ -73,7 +73,7 @@ test("a tools thread its tools list as running is a live row, and its session's 
   });
   const child = await sessionChild("th-1");
   const tooled = resolveSettings({
-    env: { ...testEnv(rig), OMO_HARNESS_MACHINE: MACHINE },
+    env: { ...testEnv(rig), FAP_DRIVERS_MACHINE: MACHINE },
     tools: toolsListing("running"),
   });
 
@@ -88,7 +88,7 @@ test("a tools thread its tools list as running is a live row, and its session's 
 
 test("a closed tools thread still leads its session's child to the chain above it", async () => {
   const top = await threadIn(rig);
-  const env = { ...testEnv(rig), OMO_HARNESS_MACHINE: MACHINE, OMO_HARNESS_THREAD: top.id };
+  const env = { ...testEnv(rig), FAP_DRIVERS_MACHINE: MACHINE, FAP_DRIVERS_THREAD: top.id };
   const tools = toolsListing("idle");
   const made = await createWithTools(resolveSettings({ env, tools }), tools, {
     harness: "omo",

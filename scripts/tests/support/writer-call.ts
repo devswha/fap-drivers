@@ -1,10 +1,10 @@
-import { pollThread } from "../../src/core/follow.ts";
-import { runThread } from "../../src/core/runner.ts";
-import { asWriter } from "../../src/core/writers.ts";
+import { pollThread } from "../../src/core/calls/follow.ts";
+import { runThread } from "../../src/core/turn-runner/runner.ts";
+import { asWriter } from "../../src/core/process/writers.ts";
 import { helloOf } from "../../src/link/gate.ts";
 import { dropVolatile, learn } from "../../src/link/record.ts";
 import { connect } from "../../sdk.ts";
-import { isRecord } from "../../src/core/files.ts";
+import { isRecord } from "../../src/core/disk/files.ts";
 
 // One SDK call in a process of its own, so a test can pause it (pause-at.ts) while other
 // processes work the thread: `writer-call.ts <home> <op> <params json>`, env from this process.

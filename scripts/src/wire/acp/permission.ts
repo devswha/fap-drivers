@@ -1,11 +1,11 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import { requestPolicy, type Resolved } from "../../core/requests.ts";
-import { approvalNotice, decide, type ApprovalKind } from "../../driver/approvals.ts";
-import type { PeerIo } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import { requestPolicy, type Resolved } from "../../core/requests/requests.ts";
+import { approvalNotice, decide, type ApprovalKind } from "../../driver-kit/approvals.ts";
+import type { PeerIo } from "../../driver-kit/specs.ts";
 import { fapObject } from "./names.ts";
 import { requestMetaFits, requestText } from "./request-text.ts";
 
-// session/request_permission as a request (core/requests.ts): a caller answers it with one of its
+// session/request_permission as a request (core/requests/requests.ts): a caller answers it with one of its
 // options, or a cancel, within the thread's window; else the preset answers through the approval
 // table. The preset picks `allow_once`, never `allow_always`, so it grants nothing durable; a
 // decline picks `reject_once`, then any reject option, then the `cancelled` outcome. When the
@@ -109,7 +109,7 @@ export const askPermission = async (
   }
   const option = chosenOption(resolved);
   const comment = answerComment(resolved);
-  const meta = comment === undefined ? {} : { _meta: { "omo-harness/reason": comment } };
+  const meta = comment === undefined ? {} : { _meta: { "fap-drivers/reason": comment } };
   return {
     outcome:
       option === undefined

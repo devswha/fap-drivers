@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { Json } from "../src/core/files.ts";
-import type { RequestAsk, Resolved } from "../src/core/requests.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import type { RequestAsk, Resolved } from "../src/core/requests/requests.ts";
 import { askElicitation } from "../src/wire/acp/elicitation.ts";
 import { askPermission } from "../src/wire/acp/permission.ts";
 import { REQUEST_META_MAX, REQUEST_TEXT_MAX, TRUNCATED } from "../src/wire/acp/request-text.ts";

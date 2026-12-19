@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBench, type Bench } from "../src/conformance/bench.ts";
 import { expectOk } from "../src/conformance/clause.ts";
-import { childEnv } from "../src/core/env.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { observeWork } from "../src/core/launch.ts";
-import { isLive, readLock } from "../src/core/lock.ts";
-import { RESCAN_MS } from "../src/core/tail.ts";
-import { writersDir } from "../src/core/writers.ts";
+import { childEnv } from "../src/core/env-secrets/env.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { observeWork } from "../src/core/turn-runner/observe-work.ts";
+import { isLive, readLock } from "../src/core/process/lock.ts";
+import { RESCAN_MS, systemWatching, type Watching } from "../src/core/disk/tail.ts";
+import { writersDir } from "../src/core/process/writers.ts";
 import { WAIT_MS } from "./support/client.ts";
 
 const GATED = join(import.meta.dir, "support", "gated-runner.ts");
@@ -34,7 +34,7 @@ afterEach(async () => {
 const barrierDriver = (dir: string, finish: string, closing: string): string => {
   mkdirSync(dir, { recursive: true });
   const echo = join(import.meta.dir, "support", "echo-driver.ts");
-  const files = join(import.meta.dir, "..", "src", "core", "files.ts");
+  const files = join(import.meta.dir, "..", "src", "core", "disk", "files.ts");
   writeFileSync(
     join(dir, "echo.ts"),
     [
@@ -68,7 +68,7 @@ test("a result waited on across a runner's release and retake is the turn's own"
   const opened = openBench(base, "echo", {
     binary: join(import.meta.dir, "support", "fake-echo.ts"),
     state_dir: base,
-    env: { OMO_HARNESS_DRIVERS: drivers },
+    env: { FAP_DRIVERS_PATH: drivers },
   });
   bench = opened;
   const created = await opened.client.thread_create({ harness: "echo" });
@@ -105,10 +105,27 @@ test("a bench's idle answers when the last writer leaves, not at its rescan", as
   root = base;
   const finish = join(base, "finish-close");
   writeFileSync(finish, "");
+  let watchFires = 0;
+  const noRescanWatching: Watching = {
+    now: systemWatching.now,
+    watch: (path, onChange) =>
+      systemWatching.watch(path, () => {
+        watchFires += 1;
+        onChange();
+      }),
+    after: (ms, signal) =>
+      ms === RESCAN_MS
+        ? new Promise<void>((resolve) => {
+            if (signal?.aborted === true) resolve();
+            else signal?.addEventListener("abort", () => resolve(), { once: true });
+          })
+        : systemWatching.after(ms, signal),
+  };
   const opened = openBench(base, "echo", {
     binary: join(import.meta.dir, "support", "fake-echo.ts"),
     state_dir: base,
-    env: { OMO_HARNESS_DRIVERS: barrierDriver(join(base, "drivers"), finish, join(base, "c")) },
+    env: { FAP_DRIVERS_PATH: barrierDriver(join(base, "drivers"), finish, join(base, "c")) },
+    watching: noRescanWatching,
   });
   bench = opened;
   const created = await opened.client.thread_create({ harness: "echo" });
@@ -125,10 +142,64 @@ test("a bench's idle answers when the last writer leaves, not at its rescan", as
   expect((await observeWork(opened.client.settings, opened.dir(thread))).active).toBe(true);
   expect(answered).toBe(false);
 
-  const left = Date.now();
   rmSync(marker);
   const quiet = await idle;
 
   expect(quiet).toBe(true);
-  expect(Date.now() - left).toBeLessThan(RESCAN_MS / 2);
+  expect(watchFires).toBeGreaterThan(0);
+}, 30_000);
+
+test("idle stays blocked without a watch wake when rescan is disabled", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "omo-harness-deaf-")));
+  root = base;
+  const finish = join(base, "finish-close");
+  writeFileSync(finish, "");
+  let now = 0;
+  const BUDGET_MS = 123;
+  // The wait arms its deadline on its own schedule; the test releases it only once it is armed.
+  const deadline = Promise.withResolvers<() => void>();
+  const deafNoRescan: Watching = {
+    now: () => now,
+    watch: () => ({ close: () => undefined }),
+    after: (ms, signal) =>
+      new Promise<void>((resolve) => {
+        if (signal?.aborted === true) return resolve();
+        signal?.addEventListener("abort", () => resolve(), { once: true });
+        if (ms === BUDGET_MS) {
+          deadline.resolve(() => {
+            now = BUDGET_MS;
+            resolve();
+          });
+        }
+      }),
+  };
+  const opened = openBench(base, "echo", {
+    binary: join(import.meta.dir, "support", "fake-echo.ts"),
+    state_dir: base,
+    env: { FAP_DRIVERS_PATH: barrierDriver(join(base, "drivers"), finish, join(base, "c")) },
+    wait_ms: BUDGET_MS,
+    watching: deafNoRescan,
+  });
+  bench = opened;
+  const created = await opened.client.thread_create({ harness: "echo" });
+  const thread = expectOk(created, "thread_create").thread.thread;
+  const marker = join(writersDir(opened.dir(thread)), `${process.pid}-held`);
+  mkdirSync(writersDir(opened.dir(thread)), { recursive: true });
+  writeFileSync(marker, "");
+  let answered = false;
+  const idle = opened.idle(thread).then((quiet) => {
+    answered = true;
+    return quiet;
+  });
+  expect((await observeWork(opened.client.settings, opened.dir(thread))).active).toBe(true);
+  rmSync(marker);
+  const release = await Promise.race([
+    deadline.promise,
+    idle.then(() => {
+      throw new Error(`idle answered before it armed its ${BUDGET_MS} ms deadline`);
+    }),
+  ]);
+  expect(answered).toBe(false);
+  release();
+  expect(await idle).toBe(true);
 }, 30_000);

@@ -89,7 +89,7 @@ Send unrelated problems in separate messages. A message sent while a turn runs i
 ## What the child already has
 
 - **Parent pointer.** The id of the omo session that started it (`parent: "auto"`), so "as discussed" can be looked up.
-- **Memory and skills.** For `index` and `skill-dir` harnesses, an index of omo's memory folders for the working directory and the home, and every skill under the skill roots except `omo-harness` and `omo-agy`, as pointers. `handover: { include: [...] }` narrows the skills; `handover: "none"` hands none. `skills: [...]` makes the first turn activate the named ones. `native` harnesses (`omo`, `omo-compatible`) use omo's own skills and memory and get only the parent pointer.
+- **Memory and skills.** For `index` and `skill-dir` harnesses, an index of omo's memory folders for the working directory and the home, and every skill under the skill roots except `fap-drivers`, `omo-harness`, and `omo-agy`, as pointers. `handover: { include: [...] }` narrows the skills; `handover: "none"` hands none. `skills: [...]` makes the first turn activate the named ones. `native` harnesses (`omo`, `omo-compatible`) use omo's own skills and memory and get only the parent pointer.
 - **Permissions.** `full-access` by default: every tool call is approved.
 
 Do not paste memory or conversation into the brief.

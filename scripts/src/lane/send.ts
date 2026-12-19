@@ -1,4 +1,4 @@
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import type { Ledger } from "./ledger.ts";
 import { ruleLine, ruleTag, type Rule } from "./rules.ts";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { identify, type Identity, type Liveness } from "../src/core/process-identity.ts";
+import { identify, type Identity, type Liveness } from "../src/core/process/process-identity.ts";
 
 // `ps -o lstart` of an instant read as wall-clock fields: "Mon Nov 23 10:00:00 2026".
 const lstart = (ms: number): string => {

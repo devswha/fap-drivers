@@ -1,12 +1,12 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { signalProcess } from "../core/child.ts";
-import { eventsFile } from "../core/events.ts";
-import { waitForFile } from "../core/files.ts";
-import { isSameProcess, readLock } from "../core/lock.ts";
+import { signalProcess } from "../core/process/group-ending.ts";
+import { eventsFile } from "../core/events/events.ts";
+import { waitForFile } from "../core/disk/files.ts";
+import { isSameProcess, readLock } from "../core/process/lock.ts";
 import { gone, until, WAIT_MS } from "./waits.ts";
-import { turnFiles } from "../core/turns.ts";
-import { TurnId } from "../core/ids.ts";
+import { turnFiles } from "../core/thread-store/turns.ts";
+import { TurnId } from "../core/primitives/ids.ts";
 import {
   ClauseFailed,
   expectOk,
@@ -20,7 +20,7 @@ import {
   stdinWith,
   type Check,
 } from "./clause.ts";
-import { readSession } from "../core/store.ts";
+import { readSession } from "../core/thread-store/store.ts";
 import { KIT_ENV, type Fact } from "./protocol.ts";
 
 // C13-C15: a runner that dies, an event log cut mid-line, and the child's environment.
@@ -55,7 +55,7 @@ export const lost: Check = async (kit) => {
   }
   // This kit started the runner through the SDK and reads its pid from the thread's own lock.
   const shared = kit.surface?.shared_server === true;
-  // A runner's record of its harness is written by that runner alone (core/child.ts), so a reply
+  // A runner's record of its harness is written by that runner alone (core/process/child.ts), so a reply
   // still on its way when the runner dies dies with it, and only that reply names the server's
   // turn. On a shared server the cut therefore falls once the held turn's record names the turn
   // the server started for its prompt (when its server names it).
@@ -121,7 +121,10 @@ export const lost: Check = async (kit) => {
         `the cut turn ended ${cut?.status ?? "never"}`,
       ],
       [stdinWith(bench.facts(), prompt).length === 1, "the cut turn was not sent exactly once"],
-      [after?.status === "success", `the next turn ended ${after?.status ?? "never"}`],
+      [
+        after?.status === "success",
+        `the next turn ended ${after?.status ?? "never"}${after?.error === undefined || after.error === "" ? "" : `: ${after.error}`}`,
+      ],
       [stdinWith(bench.facts(), next).length === 1, "the next turn did not run exactly once"],
     ],
     collected

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkStructured } from "../src/core/structured.ts";
+import { checkStructured } from "../src/core/content/structured.ts";
 
 const fenced = (value: unknown): string => `Done.\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
 

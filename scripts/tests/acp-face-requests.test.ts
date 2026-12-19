@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { acp, type Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
-import { APPROVAL_KINDS, decide, type ApprovalKind } from "../src/driver/approvals.ts";
+import { APPROVAL_KINDS, decide, type ApprovalKind } from "../src/driver-kit/approvals.ts";
 import { setCeilings } from "./support/ceilings.ts";
 import { clientFor, ok, quietAll, testEnv } from "./support/client.ts";
 import { openEditor, type Asked, type Editor } from "./support/acp-editor.ts";
@@ -24,7 +24,7 @@ beforeEach(() => {
   rig = makeRig();
   rig.set(KIT_ENV.mode, "approve");
   client = clientFor(rig);
-  const drivers = testEnv(rig)["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = testEnv(rig)["FAP_DRIVERS_PATH"] ?? "";
   writeFileSync(
     join(drivers, "asks.ts"),
     `export { driverRpcAsks as driver } from ${JSON.stringify(ECHO_DRIVER)};\n`,
@@ -93,7 +93,7 @@ test("an allow the host's preset ceiling refuses is declined instead", async () 
     prompt: [{ type: "text", text: "ask" }],
   });
   expect(replied).toEqual({ stopReason: "end_turn" });
-  // A question grants nothing, so no ceiling refuses its answer (core/request-answer.ts).
+  // A question grants nothing, so no ceiling refuses its answer (core/requests/request-answer.ts).
   const allowed = (kind: ApprovalKind) =>
     kind === "question" || decide("read-only", kind) === "allow";
   expect(decisions().map((line) => [line.request, line.decision])).toEqual(

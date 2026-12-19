@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { HIDDEN, lineRedactor, maskText } from "../src/core/redact.ts";
+import { HIDDEN, lineRedactor, maskText } from "../src/core/redaction/redact.ts";
 
 // What is hidden is found against the text the child wrote, and only those characters change:
 // a value reached by decoding (once, or twice for a field escaped outside any quotes) is hidden

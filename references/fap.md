@@ -36,29 +36,30 @@ A thread is named by its id, a unique id prefix, its name, or `<device>/<whole-i
 From a `js` eval cell or any Bun script:
 
 ```js
-const { connect } = await import(`${process.env.HOME}/.agents/skills/omo-harness/scripts/sdk.ts`)
-const harness = connect()
-const made = await harness.thread_create({ harness: "agy", prompt: "Reply with exactly: pong" })
+const { connect } = await import(`${process.env.HOME}/.agents/skills/fap-drivers/scripts/sdk.ts`)
+const fap = connect()
+const made = await fap.thread_create({ harness: "agy", prompt: "Reply with exactly: pong" })
 if (made.kind === "error") throw new Error(`${made.error.code}: ${made.error.next_action}`)
-const read = await harness.thread_read({ thread: made.thread.thread, wait_ms: 120_000 })
+const read = await fap.thread_read({ thread: made.thread.thread, wait_ms: 120_000 })
 ```
 
 On another machine, start from the device. Its threads are then addressed as `<device>/<thread>` everywhere:
 
 ```js
-const far = harness.device("build-box")
+const far = fap.device("build-box")
 const made = await far.thread_create({ harness: "agy", prompt: "Reply with exactly: pong" })
 // made.prompt.watch_command follows the turn; made.prompt.remote_result_path holds its result
 ```
 
-From a shell, `cli.ts call` takes the parameters as JSON on stdin and prints the JSON answer:
+From a shell, `cli.ts call` takes the parameters as one JSON argument (or on stdin when the argument is `-`) and prints the JSON answer. With neither it calls with `{}` and never reads stdin, so it also answers when its stdin stays open:
 
 ```sh
-echo '{"harness":"agy","prompt":"Reply with exactly: pong"}' |
-  bun ~/.agents/skills/omo-harness/scripts/cli.ts call thread_create --device build-box
+bun ~/.agents/skills/fap-drivers/scripts/cli.ts call thread_create \
+  '{"harness":"agy","prompt":"Reply with exactly: pong"}' --device build-box
+bun ~/.agents/skills/fap-drivers/scripts/cli.ts call thread_create - < params.json
 ```
 
-`connect({ env, home })` runs against another environment: `OMO_HARNESS_DRIVERS` adds spec and driver folders, and `OMO_HARNESS_STATE` moves the state folder (default `~/.local/state/omo-harness`, created on first use; each thread is `threads/<id>/` with `events.ndjson` and `turns/<turn>/result.json`).
+`connect({ env, home })` runs against another environment: `FAP_DRIVERS_PATH` adds spec and driver folders, and `FAP_DRIVERS_STATE` moves the state folder (default `~/.local/state/fap-drivers`, created on first use; each thread is `threads/<id>/` with `events.ndjson` and `turns/<turn>/result.json`).
 
 `omo` is the account relay: inside an omo session, pass the session's thread tools with `connect({ tools: tool })` and `omo` threads ride those tools. Outside one, they go through the omo CLI.
 
@@ -73,7 +74,7 @@ Never poll. Every create and send answers with a receipt:
 
 ## 4. Attaching an agent
 
-An agent is a file in `~/.config/omo-harness/drivers/` (or in a folder named by `OMO_HARNESS_DRIVERS`). It shows up in `harnesses()` on that machine. A file that fails to load shows up under `rejected`, with the field at fault.
+An agent is a file in `~/.config/fap-drivers/drivers/` (or in a folder named by `FAP_DRIVERS_PATH`). It shows up in `harnesses()` on that machine. A file that fails to load shows up under `rejected`, with the field at fault.
 
 **a. The agent speaks FAP itself.** Write the wire in section 5 on the agent's stdin and stdout, then add a spec:
 
@@ -130,7 +131,7 @@ Unset fields take these defaults: model `default` (FAP passes the model on as `F
 
 In `harnesses()` a spec's `binary` and `version` are the agent's own (`<agent> --version`, or none when the agent cannot answer it on its own), never the interpreter or the terminal bridge, and `bins["<id>"]` replaces that agent.
 
-Spec fields: `fap` (1), `id` (2-32 of a-z 0-9 -, starting with a letter), `label`, `wire` (`fap`, `terminal` or `acp`), `command` (argv; a bare first word is looked up on PATH; when the first word is an interpreter such as `bun`, `node`, `python3` or `sh` and the second is a path, that script is the agent), and the optional `default_model`, `steer`, `resume`, `usage` (`tokens`, `tokens+cost`, `none`), `env` and, on `wire: "acp"`, `acp` (`versions`, `presets`, `reasoning`, `fs`).
+Spec fields: `fap` (1), `id` (2-32 of a-z 0-9 -, starting with a letter), `label`, `wire` (`fap`, `terminal` or `acp`), `command` (argv; a bare first word is looked up on PATH; when the first word is an interpreter such as `bun`, `node`, `python3` or `sh` and the second is a path, that script is the agent), and the optional `default_model`, `steer`, `resume`, `usage` (`tokens`, `tokens+cost`, `none`), `env` and, on `wire: "acp"`, `acp` (`versions`, `presets`, `reasoning`, `fs`). In `env` values a leading `~` and every `${NAME}` are read from the machine's own environment when the spec loads; a name it does not set stays as written, and a value a caller hands over is never read, so one spec per account can name its own `HOME` (`"HOME": "~/accounts/work"`) without a caller steering it. A spec's `env` never names one of the host's own `FAP_*` variables: such a name, in any case, is dropped when the spec loads. Its values of 8 characters or more are redacted from what the agent writes to stderr, from a turn's stored error and from a failed probe's `probe_error`.
 
 ## 5. The agent wire
 
@@ -151,6 +152,8 @@ Host to agent:
 | `{ "type": "steer", "id": "s1", "message": "..." }` | `{ "type": "ack", "id": "s1", "status": "applied" }` or `"not_applied"` |
 | `{ "type": "abort" }` | ends the turn with `turn_ended` status `interrupted` |
 
+A `prompt` frame also carries `content`, the caller's content blocks in FAP's names, when one of them is more than text: an attachment is `{ "type": "resource_link", "uri": "file:///abs/path", "name": "...", "mime_type": "..." }`, a file on the machine the agent runs on. `message` always holds the same as text, each link as its URL, so an agent that reads only `message` needs nothing more; one that takes files reads them from `content` and leaves their URLs out of what it types.
+
 Agent to host while a turn runs: `assistant` (`text`, appended to the answer), `thinking`, `notice`, `tool_start` (`id`, `name`, `input`), `tool_end` (`id`, `output`, `failed`; a failed one counts in the turn's `failures`), `usage` (`input_tokens`, `output_tokens`, `cache_read_tokens`, `thinking_tokens`, `cost_usd`), `session` (`id`, `file`). The last frame of every turn is `{ "type": "turn_ended", "status": "success" | "error" | "interrupted", "response"?, "error"? }`. When `response` is present it is the turn's answer; when absent, the answer is the `assistant` texts of the turn joined in order. `queued` in a prompt ack means the agent accepted the prompt but will start it after the turn it is running. The host still waits for that turn's own `turn_ended`.
 
 A complete agent fits on one page: `scripts/tests/support/fake-fap.ts` is one.
@@ -160,8 +163,8 @@ A complete agent fits on one page: `scripts/tests/support/fake-fap.ts` is one.
 Check a new agent the way a caller uses it. Run one thread, send a second message, then close it:
 
 ```js
-const harness = connect()
-const made = await harness.thread_create({ harness: "my-agent", prompt: "Reply with exactly: pong" })
+const fap = connect()
+const made = await fap.thread_create({ harness: "my-agent", prompt: "Reply with exactly: pong" })
 // thread_read({ thread, wait_ms }) shows pong; a second thread_send continues the conversation;
 // thread_close leaves no process behind.
 ```
@@ -179,7 +182,7 @@ const { recordLaunch, recordFact, modesOf, holdTurn, holdReply, FAIL_TEXT, KIT_U
 Then run:
 
 ```sh
-bun ~/.agents/skills/omo-harness/scripts/conformance.ts --driver my-agent.json --binary my-stand-in.ts
+bun ~/.agents/skills/fap-drivers/scripts/conformance.ts --driver my-agent.json --binary my-stand-in.ts
 ```
 
 `--binary` replaces the first word of the spec's `command`; the remaining words are still passed as its arguments. The kit executes the file directly, so it needs a shebang line (`#!/usr/bin/env bun`) and execute permission (`chmod +x my-stand-in.ts`).
@@ -194,7 +197,7 @@ Act on `next_action`. It names the call that fixes the problem. `device_unavaila
 
 ## 8. Other machines, and what FAP covers
 
-A call to another machine crosses a Link. Where ssh, a command in `~/.config/omo-harness/links.json` or a provider passed to `connect({ pipes })` can hold a pipe to the machine, every call rides one pipe to `cli.ts link serve` there and herdr-core is not needed; over herdr-core each call is one remote command. `references/link.md` describes the routes and how one is chosen, the frames, what a failed call tells you, and the host id.
+A call to another machine crosses a Link. Where ssh, a command in `~/.config/fap-drivers/links.json` or a provider passed to `connect({ pipes })` can hold a pipe to the machine, every call rides one pipe to `cli.ts link serve` there and herdr-core is not needed; over herdr-core each call is one remote command. `references/link.md` describes the routes and how one is chosen, the frames, what a failed call tells you, and the host id.
 
 Two tables, generated in `scripts/coverage/`, say row by row how much of another protocol FAP covers. Each starts with a line of counts, and its check fails when a row is left unclassified:
 

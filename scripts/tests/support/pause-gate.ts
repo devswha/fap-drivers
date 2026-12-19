@@ -6,7 +6,7 @@ import { join } from "node:path";
 // create leaves a file named by its pid in PAUSE_DIR, so the test sees who sits in the window, and
 // waits until this process is released (create-at-go.ts releases it on its second stdin line).
 
-export const PAUSE_DIR = "OMO_HARNESS_TEST_PAUSE_DIR";
+export const PAUSE_DIR = "FAP_DRIVERS_TEST_PAUSE_DIR";
 
 const released = Promise.withResolvers<void>();
 

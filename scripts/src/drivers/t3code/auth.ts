@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Env } from "../../driver/contract.ts";
-import { asText, hasCode, isRecord } from "../../core/files.ts";
+import type { Env } from "../../driver-kit/contract.ts";
+import { asText, hasCode, isRecord } from "../../core/disk/files.ts";
 import { post, type Wire } from "./mcp.ts";
 import type { RuntimeMode } from "./client.ts";
 
@@ -41,7 +41,7 @@ export const ACCESS: readonly RuntimeMode[] = [
 ];
 
 const REDIRECT = "http://127.0.0.1:53999/callback";
-const LABEL = "omo-harness t3code";
+const LABEL = "fap-drivers t3code";
 
 export const grantFile = (stateDir: string, origin: string): string =>
   join(

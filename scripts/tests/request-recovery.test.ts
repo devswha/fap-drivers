@@ -2,12 +2,19 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { readLock } from "../src/core/lock.ts";
-import { threadPath } from "../src/core/store.ts";
-import { turnFiles } from "../src/core/turns.ts";
-import { clientFor, ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { readLock } from "../src/core/process/lock.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
+import {
+  clientFor,
+  ok,
+  quiet,
+  quietAllWith,
+  testEnv,
+  WAIT_MS,
+  waitForHeld,
+} from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { endProcess } from "./support/rig-runners.ts";
 
@@ -23,7 +30,7 @@ let client: Harness;
 beforeEach(() => {
   rig = makeRig();
   client = clientFor(rig);
-  const drivers = testEnv(rig)["OMO_HARNESS_DRIVERS"] ?? "";
+  const drivers = testEnv(rig)["FAP_DRIVERS_PATH"] ?? "";
   writeFileSync(
     join(drivers, "recovering.ts"),
     `export { driverRecovering as driver } from ${JSON.stringify(DRIVER)};\n`,
@@ -32,9 +39,13 @@ beforeEach(() => {
 
 afterEach(async () => {
   try {
-    await quietAll(client);
+    await quietAllWith(client, AbortSignal.timeout(WAIT_MS));
   } finally {
-    rig.dispose();
+    try {
+      rig.dispose();
+    } finally {
+      rig.restoreEnv();
+    }
   }
 });
 
@@ -53,7 +64,9 @@ test("a request raised in a recovered turn is listed, answered, and ends the tur
   const { thread } = created.thread;
   const dir = threadPath(client.settings.stateDir, ThreadId(thread));
   const first = TurnId(created.prompt?.turn_id ?? "t0001");
-  expect(await waitForFile(turnFiles(dir, first).claim, WAIT_MS)).toBe(true);
+  expect(await waitForHeld(turnFiles(dir, first).claim, turnFiles(dir, first).result, 45_000)).toBe(
+    true,
+  );
   const dead = (await readLock(dir))?.pid;
   if (dead === undefined) throw new Error("the turn has no runner");
   expect(endProcess(dead)).toBe(true);
@@ -79,7 +92,7 @@ test("a request raised in a recovered turn is listed, answered, and ends the tur
   }
   expect(response).toBe("go");
   // The follow-up runs until it is interrupted, and an interrupt reaches only a running turn: one
-  // sent while the follow-up is still queued is a no-op, and the follow-up then never ends (#208).
+  // sent while the follow-up is still queued is a no-op, and the follow-up then never ends (sisyphuslabs/omo-harness-skill#208).
   for await (const event of client.events({ thread, replay: true })) {
     if (event.kind === "turn_started" && event.turn_id === follow) break;
   }

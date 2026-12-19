@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { savePointer } from "../src/device/pointers.ts";
 import { connect } from "../sdk.ts";
 import { ok } from "./support/client.ts";

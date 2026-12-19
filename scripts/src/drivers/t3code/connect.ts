@@ -1,5 +1,4 @@
-import { join } from "node:path";
-import type { Env, Usable } from "../../driver/contract.ts";
+import type { Env, Usable } from "../../driver-kit/contract.ts";
 import {
   dropGrant,
   grantFile,
@@ -13,6 +12,8 @@ import {
 } from "./auth.ts";
 import { openSession, Unauthorized, Unreachable, type Session, type Wire } from "./mcp.ts";
 import { MIN_VERSION, recentEnough, runningServer, type Alive, type Running } from "./server.ts";
+import { hostSetting } from "../../core/primitives/host-names.ts";
+import { stateFolder } from "../../core/env-secrets/folders.ts";
 
 // A signed-in session with the T3 Code server of this machine: found, checked for its version,
 // signed in from the stored grant (or afresh, once, when the server answers 401).
@@ -47,9 +48,9 @@ export type Connected = {
   readonly grant: Grant;
 };
 
-/** The state folder the core uses when the caller named none (core/env.ts). */
+/** The state folder the core uses when the caller named none (core/env-secrets/env.ts). */
 export const stateDirOf = (env: Env, home: string): string =>
-  env["OMO_HARNESS_STATE"] ?? join(home, ".local", "state", "omo-harness");
+  hostSetting(env, "FAP_DRIVERS_STATE") ?? stateFolder(home);
 
 export const findServer = (where: Pick<Where, "env" | "home">, alive: Alive): Running => {
   const server = runningServer(where.env, where.home, alive);

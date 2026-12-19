@@ -13,10 +13,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openRequests } from "../src/core/requests.ts";
-import type { Preset } from "../src/driver/capabilities.ts";
-import type { HarnessEvent, ThreadContext } from "../src/driver/contract.ts";
-import type { Peer } from "../src/driver/specs.ts";
+import { openRequests } from "../src/core/requests/requests.ts";
+import type { Preset } from "../src/driver-kit/capabilities.ts";
+import type { HarnessEvent, ThreadContext } from "../src/driver-kit/contract.ts";
+import type { Peer } from "../src/driver-kit/specs.ts";
 import type { AcpVersion } from "../src/wire/acp/capabilities.ts";
 import { readTextFile, writeTextFile } from "../src/wire/acp/fs.ts";
 import { acpPeer } from "../src/wire/acp/peer.ts";
@@ -25,7 +25,7 @@ import { openTerminals } from "../src/wire/acp/terminal.ts";
 import { controlQueue } from "./support/control-queue.ts";
 import { manualClock } from "./support/scripted-rpc.ts";
 
-// Deterministic TOCTOU regressions (#195): swaps parent folder to an escaping symlink between
+// Deterministic TOCTOU regressions (sisyphuslabs/omo-harness-skill#195): swaps parent folder to an escaping symlink between
 // placement and fd walk without sleeps across read, write, missing-dir mkdir, and terminal cwd.
 
 let base: string;

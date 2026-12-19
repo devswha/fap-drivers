@@ -2,11 +2,16 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { resolveSettings } from "../src/core/env.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { ANCESTORS_CAP, callerOrigin, legacyOrigin, type Origin } from "../src/core/origin.ts";
-import { Refusal } from "../src/core/result.ts";
-import { readRecord, threadPath } from "../src/core/store.ts";
+import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import {
+  ANCESTORS_CAP,
+  callerOrigin,
+  legacyOrigin,
+  type Origin,
+} from "../src/core/thread-store/origin.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
+import { readRecord, threadPath } from "../src/core/thread-store/store.ts";
 import { loadPointers } from "../src/device/pointers.ts";
 import { ops } from "../src/ops/index.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
@@ -32,14 +37,14 @@ afterEach(async () => {
 });
 
 const clientWith = (extra: Record<string, string> = {}, bins: Record<string, string> = {}) => {
-  const env = { ...testEnv(rig), OMO_HARNESS_MACHINE: MACHINE, ...extra };
+  const env = { ...testEnv(rig), FAP_DRIVERS_MACHINE: MACHINE, ...extra };
   const client = connect({ env, home: rig.base, bins });
   clients.push(client);
   return client;
 };
 
 const settingsWith = (extra: Record<string, string>) =>
-  resolveSettings({ env: { ...testEnv(rig), OMO_HARNESS_MACHINE: MACHINE, ...extra } });
+  resolveSettings({ env: { ...testEnv(rig), FAP_DRIVERS_MACHINE: MACHINE, ...extra } });
 
 const recordOf = async (state: string, thread: string) =>
   readRecord(threadPath(state, ThreadId(thread)));
@@ -60,10 +65,11 @@ const identityProbe = (fake: string): { readonly bin: string; readonly seen: () 
   const bin = join(rig.base, "identity-probe.sh");
   writeFileSync(
     bin,
-    `#!/bin/sh\nprintf '%s %s\\n' "$OMO_HARNESS_THREAD" "$OMO_HARNESS_MACHINE" >> '${seen}'\nexec '${fake}' "$@"\n`,
+    `#!/bin/sh\nprintf '%s %s\\n' "$FAP_DRIVERS_THREAD" "$FAP_DRIVERS_MACHINE" >> '${seen}'\nexec '${fake}' "$@"\n`,
   );
   chmodSync(bin, 0o755);
-  return { bin, seen: () => readFileSync(seen, "utf8").trim() };
+  // The last launch is the turn's; an earlier one (the default model's probe) runs outside a thread.
+  return { bin, seen: () => readFileSync(seen, "utf8").trim().split("\n").at(-1) ?? "" };
 };
 
 test("a caller inside a harness thread is that thread, its chain extended by it", async () => {
@@ -78,7 +84,7 @@ test("a caller inside a harness thread is that thread, its chain extended by it"
   });
 
   const origin = await callerOrigin(
-    settingsWith({ OMO_HARNESS_THREAD: parent, PI_SESSION_ID: "ignored" }),
+    settingsWith({ FAP_DRIVERS_THREAD: parent, PI_SESSION_ID: "ignored" }),
     { via: "local" },
   );
 
@@ -95,7 +101,7 @@ test("a caller inside a harness thread is that thread, its chain extended by it"
 test("a harness thread this state folder does not hold starts the chain at itself", async () => {
   const thread = "01900000-0000-7000-8000-000000000001";
 
-  const origin = await callerOrigin(settingsWith({ OMO_HARNESS_THREAD: thread }), { via: "ssh" });
+  const origin = await callerOrigin(settingsWith({ FAP_DRIVERS_THREAD: thread }), { via: "ssh" });
 
   const node = `${MACHINE}/${thread}`;
   expect(origin).toMatchObject({ parent: node, root: node, ancestors: [node], via: "ssh" });
@@ -142,7 +148,7 @@ test("a chain past the cap keeps the newest ancestors and says it was cut", asyn
     recorded_at: "2026-11-24T00:00:00.000Z",
   });
 
-  const origin = await callerOrigin(settingsWith({ OMO_HARNESS_THREAD: parent }), {
+  const origin = await callerOrigin(settingsWith({ FAP_DRIVERS_THREAD: parent }), {
     via: "local",
   });
 
@@ -237,11 +243,11 @@ test("an omo-compatible child keeps its identity after the PI_, SENPI_ and OMO_ 
 
 test("a device create carries the caller's origin, recorded by the device", async () => {
   const reach = makeReach(rig, "ssh");
-  const caller = reach.client({ PI_SESSION_ID: "caller-9", OMO_HARNESS_MACHINE: MACHINE });
+  const caller = reach.client({ PI_SESSION_ID: "caller-9", FAP_DRIVERS_MACHINE: MACHINE });
   clients.push(caller, reach.there);
 
   const created = ok(await caller.device("far-box").thread_create({ harness: "echo" }));
-  const far = join(reach.far, ".local", "state", "omo-harness");
+  const far = join(reach.far, ".local", "state", "fap-drivers");
   const origin = (await recordOf(far, created.thread.thread))?.origin;
 
   expect(origin).toMatchObject({
@@ -261,7 +267,7 @@ test("a keyed device create whose answer was lost recovers its recorded origin w
     "ssh",
     `case "$*" in *thread_create*) echo create >>'${writes}'; if [ ! -e '${lost}' ]; then : > '${lost}'; '${ssh}' "$@" >/dev/null 2>&1; exit 255; fi;; esac\nexec '${ssh}' "$@"`,
   );
-  const caller = reach.client({ PATH, PI_SESSION_ID: "caller-7", OMO_HARNESS_MACHINE: MACHINE });
+  const caller = reach.client({ PATH, PI_SESSION_ID: "caller-7", FAP_DRIVERS_MACHINE: MACHINE });
   clients.push(caller, reach.there);
   const params = { harness: "echo", name: "keyed", idempotency_key: "key-1" };
 
@@ -269,7 +275,7 @@ test("a keyed device create whose answer was lost recovers its recorded origin w
   const second = ok(await caller.device("far-box").thread_create(params));
 
   const pointer = (await loadPointers(stateDir())).find((each) => each.idempotency_key === "key-1");
-  const far = join(reach.far, ".local", "state", "omo-harness");
+  const far = join(reach.far, ".local", "state", "fap-drivers");
   const recorded = (await recordOf(far, second.thread.thread))?.origin;
   expect(first.kind).toBe("error");
   expect(pointer?.thread).toBe(second.thread.thread);

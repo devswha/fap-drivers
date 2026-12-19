@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
-import { loadRecords, readRecord, threadPath } from "../src/core/store.ts";
+import { loadRecords, readRecord, threadPath } from "../src/core/thread-store/store.ts";
 import { loadPointers } from "../src/device/pointers.ts";
 import { clientFor, ok, refusal } from "./support/client.ts";
 import { makeReach } from "./support/reach.ts";

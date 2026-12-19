@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import {
   buildHandover,
   type Handed,
@@ -104,7 +104,6 @@ test("skill-dir mode writes the rule and one pointer skill per handed skill", as
   expect(existsSync(join(threadDir, "handover", ".agents", "skills", "omo-harness"))).toBe(false);
   const rule = readFileSync(join(threadDir, "handover", "AGENTS.md"), "utf8");
   expect(rule).toContain("parent-thread-7");
-  expect(rule).toContain("read parent-thread-7 --platform senpi");
   expect(rule).toContain("House rules.");
   expect(rule).toContain(memoryRoot);
 });

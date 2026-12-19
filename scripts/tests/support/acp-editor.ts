@@ -1,7 +1,7 @@
 import type { Harness } from "../../sdk.ts";
 import type { FaceClient } from "../../src/faces/acp/calls.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
-import type { Frame } from "../../src/driver/specs.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
+import type { Frame } from "../../src/driver-kit/specs.ts";
 import { serveFace, type FaceOptions } from "../../src/faces/acp/serve.ts";
 import { openConnection, type Connection } from "../../src/wire/acp/connection.ts";
 

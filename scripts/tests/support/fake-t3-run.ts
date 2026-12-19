@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFacts, type Fact } from "../../src/conformance/protocol.ts";
-import { waitForFile } from "../../src/core/files.ts";
+import { waitForFile } from "../../src/core/disk/files.ts";
 
 // Starts fake-t3-server.ts for a test, as the conformance bench does, and ends it on stop: the
 // server is ready once it has written the runtime record T3's CLI reads.

@@ -1,6 +1,6 @@
 import type { JsonSchema, Schema } from "../../vendor/surface/index.ts";
-import { isRecord, type Json } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { REFUSALS } from "./fields.ts";
 
 /** What `parseInput` hands back for an input of type `I`: a field left out (or given null when its schema does not accept null) is no key. */

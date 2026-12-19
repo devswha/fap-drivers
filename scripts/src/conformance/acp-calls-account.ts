@@ -1,4 +1,4 @@
-import { readEntriesSync } from "../core/transcript.ts";
+import { readEntriesSync } from "../core/events/transcript.ts";
 import { acpBench, calls, onV2, paramsOf, resumable, surfaceOf, surfaceRow } from "./acp-kit.ts";
 import { expectOk, judge, probe, required, startThread, type Check } from "./clause.ts";
 

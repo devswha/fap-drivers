@@ -9,15 +9,15 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
-import { envCheck } from "../src/core/env-check.ts";
-import { now, readJson, writeJson } from "../src/core/files.ts";
-import { ensureRunner } from "../src/core/launch.ts";
-import { admitRunner, lockPath, processStart, readLock } from "../src/core/lock.ts";
-import { identify } from "../src/core/process-identity.ts";
-import { runThread } from "../src/core/runner.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
-import { readResult } from "../src/core/turns.ts";
+import { envCheck } from "../src/core/env-secrets/env-check.ts";
+import { now, readJson, writeJson } from "../src/core/disk/files.ts";
+import { ensureRunner } from "../src/core/turn-runner/launch.ts";
+import { admitRunner, lockPath, processStart, readLock } from "../src/core/process/lock.ts";
+import { identify } from "../src/core/process/process-identity.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { readResult } from "../src/core/thread-store/turns.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { endProcess, seenToExit } from "./support/rig-runners.ts";
@@ -41,8 +41,8 @@ afterEach(() => {
 const NAME = "HARNESS_TEST_COLOR";
 const VALUE = "synthetic-handed-value-7f3a";
 const ECHO = join(import.meta.dir, "support", "echo-driver.ts");
-const LOCK = join(import.meta.dir, "..", "src", "core", "lock.ts");
-const FILES = join(import.meta.dir, "..", "src", "core", "files.ts");
+const LOCK = join(import.meta.dir, "..", "src", "core", "process", "lock.ts");
+const FILES = join(import.meta.dir, "..", "src", "core", "disk", "files.ts");
 const real = Bun.which("bun") ?? process.execPath;
 
 const awaitRunnerExit = async (dir: string): Promise<void> => {
@@ -72,7 +72,7 @@ const createFrom = async (bin: string, harness: string): Promise<unknown> => {
 test("a driver that cannot open with a handed value fails its turn with the value hidden, runner.log included", async () => {
   const env = testEnv(rig);
   writeFileSync(
-    join(env["OMO_HARNESS_DRIVERS"] ?? "", "bad-open.ts"),
+    join(env["FAP_DRIVERS_PATH"] ?? "", "bad-open.ts"),
     [
       `import { printSpec } from ${JSON.stringify(ECHO)};`,
       "export const driver = (kit) => ({",

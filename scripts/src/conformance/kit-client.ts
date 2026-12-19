@@ -1,6 +1,6 @@
 import type { Harness } from "../connect.ts";
 import { clientOf } from "../connect.ts";
-import { resolveSettings } from "../core/env.ts";
+import { resolveSettings } from "../core/env-secrets/env.ts";
 
 // A bench always hands its client an env, which would make every client a connect({ env }) one
 // and refuse each surface that attaches to a shared server. The caller the kit plays passed

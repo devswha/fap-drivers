@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FapSpec } from "../src/driver/fap-spec.ts";
+import type { FapSpec } from "../src/driver-kit/fap-spec.ts";
 import { ROUNDTRIP_CLAUSES, runRoundTrip } from "../src/conformance/roundtrip.ts";
 import { readTranscript } from "../src/conformance/roundtrip-transcript.ts";
 import { buildTranscript, transcriptFile } from "./support/acp-transcript.ts";

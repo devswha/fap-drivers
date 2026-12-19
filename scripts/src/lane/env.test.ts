@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Refusal } from "../core/result.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import {
   ALLOW_VAR,
   CHALLENGE_MS,
@@ -125,7 +125,7 @@ test("a challenge is spent by its match and dead after a minute", async () => {
 });
 
 test("the spec's commit is read from a bare id or from the fap line, and skew is a prefix mismatch", () => {
-  const line = "Generated from sisyphuslabs/omo-harness-skill@6e35377 scripts/src/ops";
+  const line = "Generated from sisyphuslabs/fap-drivers@6e35377 scripts/src/ops";
   expect(specCommit(line)).toBe("6e35377");
   expect(specCommit("135b850")).toBe("135b850");
   expect(specCommit("not a commit")).toBeUndefined();

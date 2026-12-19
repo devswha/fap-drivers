@@ -8,15 +8,15 @@ import {
   keyLease,
   matchesFingerprint,
   type Call,
-} from "../src/core/idempotency.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
+} from "../src/core/receipts/idempotency.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
 
 const THREAD = "01a21400-0000-7000-8000-0000000000a1";
 const sha = (value: object): string =>
   new Bun.CryptoHasher("sha256").update(JSON.stringify(value)).digest("hex");
 
 // A record written before canonical fingerprints hashed the parsed request in the order its parser
-// emitted it: without the scope, or before #62 with it right after the thread. A change to the
+// emitted it: without the scope, or before sisyphuslabs/omo-harness-skill#62 with it right after the thread. A change to the
 // order ops/fields.ts declares must not turn those keys into idempotency_conflict.
 test("a parameter order change turns no recorded key into idempotency_conflict", async () => {
   const parsed = { thread: THREAD, message: "once", delivery: "steer", idempotency_key: "k" };

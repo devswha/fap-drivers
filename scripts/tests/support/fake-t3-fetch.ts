@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { asText, isRecord, type Json } from "../../src/core/files.ts";
-import type { Clock } from "../../src/core/clock.ts";
+import { asText, isRecord, type Json } from "../../src/core/disk/files.ts";
+import type { Clock } from "../../src/core/primitives/clock.ts";
 import type { Seams } from "../../src/drivers/t3code/connect.ts";
 
 // An in-process T3 Code for the client's own tests: the network, the `t3` command and the process

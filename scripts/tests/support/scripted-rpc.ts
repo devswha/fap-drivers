@@ -1,8 +1,13 @@
-import type { Control } from "../../src/core/controls.ts";
-import { isRecord } from "../../src/core/files.ts";
-import type { ChildExit, ChildHandle, HarnessEvent, TurnIo } from "../../src/driver/contract.ts";
-import type { Clock } from "../../src/driver/rpc-answers.ts";
-import type { Frame } from "../../src/driver/specs.ts";
+import type { Control } from "../../src/core/requests/controls.ts";
+import { isRecord } from "../../src/core/disk/files.ts";
+import type {
+  ChildExit,
+  ChildHandle,
+  HarnessEvent,
+  TurnIo,
+} from "../../src/driver-kit/contract.ts";
+import type { Clock } from "../../src/driver-kit/rpc-answers.ts";
+import type { Frame } from "../../src/driver-kit/specs.ts";
 
 // An in-process stand-in for one RPC child: `respond` sees each frame the driver writes and
 // answers through `out`, which the driver reads as the child's next line.

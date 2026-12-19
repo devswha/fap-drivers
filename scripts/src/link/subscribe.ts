@@ -1,5 +1,5 @@
-import type { FollowOptions } from "../core/follow.ts";
-import { Refusal, type ErrorBody } from "../core/result.ts";
+import type { FollowOptions } from "../core/calls/follow.ts";
+import { Refusal, type ErrorBody } from "../core/primitives/result.ts";
 import { deliveredOf } from "../device/subscription.ts";
 import type { SubscribeParams } from "./frames.ts";
 import type { Delivered, Subscribe } from "./link.ts";

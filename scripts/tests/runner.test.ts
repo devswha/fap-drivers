@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { envCheck } from "../src/core/env-check.ts";
-import { eventsFile } from "../src/core/events.ts";
-import { now, waitForFile, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { isAlive, lockPath, processStart } from "../src/core/lock.ts";
-import { runThread } from "../src/core/runner.ts";
-import { openSteer } from "../src/core/steers.ts";
-import { readSession } from "../src/core/store.ts";
-import { openTurn, readResult, readTurns, turnFiles } from "../src/core/turns.ts";
+import { envCheck } from "../src/core/env-secrets/env-check.ts";
+import { eventsFile } from "../src/core/events/events.ts";
+import { now, waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { isAlive, lockPath, processStart } from "../src/core/process/lock.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { openSteer } from "../src/core/thread-store/steers.ts";
+import { readSession } from "../src/core/thread-store/store.ts";
+import { openTurn, readResult, readTurns, turnFiles } from "../src/core/thread-store/turns.ts";
 import { WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -124,7 +124,7 @@ test("seq is gap-free across two runner lifetimes and a torn last line", async (
 
   const stored = seqs(dir);
   expect(stored).toEqual(Array.from({ length: stored.length }, (_, index) => index + 1));
-  expect(stored.length).toBeGreaterThanOrEqual(6);
+  expect(stored).toHaveLength(12);
 });
 
 test("a runner whose reserved generation was taken over starts no work", async () => {

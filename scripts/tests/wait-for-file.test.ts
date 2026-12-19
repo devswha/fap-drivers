@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitForFile } from "../src/core/files.ts";
-import { RESCAN_MS, type Watching } from "../src/core/tail.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { RESCAN_MS, type Watching } from "../src/core/disk/tail.ts";
 import { WAIT_MS } from "./support/client.ts";
 import { settle, virtualClock } from "./support/virtual-clock.ts";
 

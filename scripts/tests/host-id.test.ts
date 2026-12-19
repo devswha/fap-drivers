@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { waitForFile } from "../src/core/files.ts";
-import { hostId } from "../src/core/host-id.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { hostId } from "../src/core/fleet/host-id.ts";
 import { decodeLocal } from "../src/device/fleet-decode.ts";
 import { linkTo } from "../src/link/link.ts";
 import { recordOf } from "../src/link/record.ts";
@@ -28,14 +28,14 @@ const callHello = (rig: Rig, { state, env = {}, held }: Caller) => {
   const gate =
     held === undefined
       ? {}
-      : { PAUSE_AT: "files.ts:createExclusive", PAUSE_MATCH: "host.json", PAUSE_GATE: held };
+      : { PAUSE_AT: "disk/files.ts:createExclusive", PAUSE_MATCH: "host.json", PAUSE_GATE: held };
   const child = Bun.spawn([process.execPath, ...pause, "cli.ts", "call", "hello"], {
     cwd: CLI,
     env: {
       PATH: process.env["PATH"] ?? "",
       HOME: rig.base,
       TMPDIR: process.env["TMPDIR"] ?? "",
-      OMO_HARNESS_STATE: state,
+      FAP_DRIVERS_STATE: state,
       ...gate,
       ...env,
     },
@@ -76,13 +76,13 @@ test("two first callers, both held at the create after finding the state folder 
   }
 }, 30_000);
 
-test("a second run, and one with OMO_HARNESS_MACHINE set, answer the same host_id", async () => {
+test("a second run, and one with FAP_DRIVERS_MACHINE set, answer the same host_id", async () => {
   const rig = makeRig();
   try {
     const state = join(rig.base, "state");
     const first = await callHello(rig, { state });
     const second = await callHello(rig, { state });
-    const renamed = await callHello(rig, { state, env: { OMO_HARNESS_MACHINE: "other-box" } });
+    const renamed = await callHello(rig, { state, env: { FAP_DRIVERS_MACHINE: "other-box" } });
     expect(second["host_id"]).toBe(first["host_id"]);
     expect(renamed["host_id"]).toBe(first["host_id"]);
   } finally {
@@ -121,7 +121,7 @@ test("fleet_local and the machine row carry the host id, this machine's and a de
   const rig = makeRig();
   const reach: Reach = makeReach(rig, "ssh");
   try {
-    const client = reach.client({ OMO_HARNESS_MACHINE: "here-box" });
+    const client = reach.client({ FAP_DRIVERS_MACHINE: "here-box" });
     const local = ok(await client.call("fleet_local", {}));
     const here = await hostId(client.settings);
     expect(local).toMatchObject({ host_id: here });

@@ -7,10 +7,10 @@ import type {
   TurnInput,
   TurnIo,
   TurnOutcome,
-} from "../../driver/contract.ts";
-import type { Frame } from "../../driver/specs.ts";
-import { applyFrame, launchContext, parseFrame } from "../../driver/frames.ts";
-import { asText, isRecord } from "../../core/files.ts";
+} from "../../driver-kit/contract.ts";
+import type { Frame } from "../../driver-kit/specs.ts";
+import { applyFrame, launchContext, parseFrame } from "../../driver-kit/frames.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
 import { toolAnswerer } from "./approve.ts";
 import type { ClaudeSdk, SdkQuery } from "./load.ts";
 import { effortOf, sdkOptions } from "./options.ts";

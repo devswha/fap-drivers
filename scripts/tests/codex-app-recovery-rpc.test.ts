@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { SteerOffer } from "../src/driver/contract.ts";
+import type { SteerOffer } from "../src/driver-kit/contract.ts";
 import { scriptedChild } from "./support/scripted-rpc.ts";
 import {
   THREAD,

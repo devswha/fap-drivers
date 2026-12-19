@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { isRecord, type Json } from "../core/files.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
 import source from "../../coverage/acp-source.json" with { type: "json" };
 
 // The pinned ACP schema (coverage/acp-source.json), vendored under vendor/acp and checked against

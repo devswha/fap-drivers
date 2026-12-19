@@ -1,5 +1,5 @@
-import { asText, isRecord } from "../core/files.ts";
-import { Refusal } from "../core/result.ts";
+import { asText, isRecord } from "../core/disk/files.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import type { OmoSdk } from "./omo-runtime.ts";
 import { extractPayload, refusalFromTool } from "./tools-answer.ts";
 import type { ThreadTools } from "./tools-port.ts";

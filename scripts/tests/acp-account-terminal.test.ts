@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { Json } from "../src/core/files.ts";
-import { Refusal } from "../src/core/result.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { login, type Short } from "../src/wire/acp/account.ts";
 
 // A sign-in method of type `terminal` is answered as the exact command a person runs, with every

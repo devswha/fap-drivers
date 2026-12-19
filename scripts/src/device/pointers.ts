@@ -3,15 +3,17 @@ import { lutimes, mkdir, open, readdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { withExistingLock, withPointerLock } from "./pointer-lock.ts";
 import {
+  asNumber,
   asText,
   CorruptStateError,
   hasCode,
+  now,
   readJson,
   writeJson,
   type Json,
-} from "../core/files.ts";
-import { storedOrigin, type Origin } from "../core/origin.ts";
-import { Refusal } from "../core/result.ts";
+} from "../core/disk/files.ts";
+import { storedOrigin, type Origin } from "../core/thread-store/origin.ts";
+import { Refusal } from "../core/primitives/result.ts";
 import { TRANSPORTS, type Transport } from "./reach.ts";
 
 export const POINTER_STATES = ["pending", "open", "gone"] as const;
@@ -46,6 +48,8 @@ type PointerFields = {
   /** What the create asked for, so a later create of its key with other arguments is refused. */
   readonly fingerprint?: string;
   readonly fork?: true;
+  /** The first turn id opened on create, used as an inclusive pre-cursor outage replay bound. */
+  readonly first_turn?: string;
 };
 
 /** A thread another machine keeps, reached through herdr-core or ssh. */
@@ -77,6 +81,8 @@ export const pointerDir = (stateDir: string, id: string): string => join(remotes
 // changed, its record in the folder is the one read.
 const fileOf = (stateDir: string, id: string): string => join(remotesDir(stateDir), `${id}.json`);
 const recordOf = (stateDir: string, id: string): string => join(pointerDir(stateDir, id), "record");
+const cursorFile = (stateDir: string, id: string): string =>
+  join(pointerDir(stateDir, id), "watch-cursor.json");
 
 const readStored = async (stateDir: string, id: string): Promise<Pointer | undefined> => {
   const path = fileOf(stateDir, id);
@@ -113,6 +119,7 @@ const parsePointer = (id: string, json: Json, path: string): Pointer => {
   const cwd = asText(json["cwd"]);
   const created_at = asText(json["created_at"]);
   const fingerprint = asText(json["fingerprint"]);
+  const first_turn = asText(json["first_turn"]);
   const fields: PointerFields = {
     id,
     device,
@@ -130,6 +137,7 @@ const parsePointer = (id: string, json: Json, path: string): Pointer => {
     ...(created_at === undefined ? {} : { created_at }),
     ...(fingerprint === undefined ? {} : { fingerprint }),
     ...(json["fork"] === true && { fork: true }),
+    ...(first_turn === undefined ? {} : { first_turn }),
   };
   if (reach === undefined) return { ...fields, kind: "omo-threads" };
   return { ...fields, kind: "reach", reach };
@@ -162,6 +170,28 @@ export const savePointer = async (stateDir: string, pointer: Pointer): Promise<v
 
 export const readPointer = (stateDir: string, id: string): Promise<Pointer | undefined> =>
   readStored(stateDir, id);
+
+/** Returns the last event seq persisted for a watched pointer, if any. */
+export const readWatchCursor = async (
+  stateDir: string,
+  id: string,
+): Promise<number | undefined> => {
+  const json = await readJson(cursorFile(stateDir, id));
+  return asNumber(json?.["seq"]);
+};
+
+/** Persists the latest delivered seq inside an existing pointer directory without recreating a removed one. */
+export const writeWatchCursor = async (
+  stateDir: string,
+  id: string,
+  seq: number,
+): Promise<void> => {
+  try {
+    await writeJson(cursorFile(stateDir, id), { seq, updated_at: now() });
+  } catch (error) {
+    if (!hasCode(error, "ENOENT")) throw error;
+  }
+};
 
 // Replaces an existing pointer's record while its name is held open: a name already removed
 // gives ENOENT and nothing is written. The name's own times are touched afterwards, so a watch on

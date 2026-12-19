@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { isRecord } from "./src/core/files.ts";
+import { isRecord } from "./src/core/disk/files.ts";
 import { openBench, type Bench, type KitOptions } from "./src/conformance/bench.ts";
 import {
   CLAUSES,
@@ -19,7 +19,8 @@ import { fifo, interrupt, late, steer } from "./src/conformance/control.ts";
 import { end, json, ready, usage } from "./src/conformance/output.ts";
 import { env, lost, seq } from "./src/conformance/recovery.ts";
 import { failure, first, ref, resume } from "./src/conformance/session.ts";
-import { account, approve, fork, pin, reconf } from "./src/conformance/surface.ts";
+import { account, approve, fork, pin } from "./src/conformance/surface.ts";
+import { reconf } from "./src/conformance/surface-reconf.ts";
 import { ACP_CHECKS, ACP_CLAUSES, type AcpClauseId } from "./src/conformance/acp.ts";
 import {
   EVENT_CHECKS,
@@ -28,12 +29,12 @@ import {
   SPEC_ONLY_ISSUE,
   type EventClauseId,
 } from "./src/conformance/events.ts";
-import type { DriverFactory } from "./src/driver/contract.ts";
-import { kit as driverKit } from "./src/driver/kit.ts";
-import { acpDriver } from "./src/driver/acp.ts";
-import { fapDriver } from "./src/driver/fap.ts";
-import { findSurface, legacySurface, onSurface, surfacesOf } from "./src/driver/surfaces.ts";
-import { parseSpec, type FapSpec } from "./src/driver/fap-spec.ts";
+import type { DriverFactory } from "./src/driver-kit/contract.ts";
+import { kit as driverKit } from "./src/driver-kit/kit.ts";
+import { acpDriver } from "./src/driver-kit/acp.ts";
+import { fapDriver } from "./src/driver-kit/fap.ts";
+import { findSurface, legacySurface, onSurface, surfacesOf } from "./src/driver-kit/surfaces.ts";
+import { parseSpec, type FapSpec } from "./src/driver-kit/fap-spec.ts";
 
 export {
   CLAUSES,
@@ -42,7 +43,8 @@ export {
   type SurfaceClauseId,
   type Verdict,
 } from "./src/conformance/clause.ts";
-export type { KitOptions, KitServer } from "./src/conformance/bench.ts";
+export type { KitOptions } from "./src/conformance/bench.ts";
+export type { KitServer } from "./src/conformance/bench-server.ts";
 
 export { ACP_CLAUSES, type AcpClauseId } from "./src/conformance/acp.ts";
 export { EVENT_CLAUSES, type EventClauseId } from "./src/conformance/events.ts";
@@ -140,7 +142,7 @@ const runClause = async (
  * Runs every clause, in the pinned order, through the real SDK and runner against `binary`, each
  * in its own folder under `state_dir`; with `surface`, C16 to C20 follow on that surface, and on
  * an `acp-` surface the ACP wire clauses after them, and with `events` the event clauses last. The driver must be loadable by its id: a built-in, or an
- * external file in a folder named by `env.OMO_HARNESS_DRIVERS` (see `driverFolder`).
+ * external file in a folder named by `env.FAP_DRIVERS_PATH` (see `driverFolder`).
  */
 export const runConformance = async (
   factory: DriverFactory,
@@ -251,7 +253,7 @@ const report = async (
       ...ask,
       binary: resolve(binary),
       state_dir: join(base, "state"),
-      env: { OMO_HARNESS_DRIVERS: folder(join(base, "drivers")) },
+      env: { FAP_DRIVERS_PATH: folder(join(base, "drivers")) },
     });
     for (const result of results)
       console.log(`${result.clause} ${result.verdict} ${result.detail}`);

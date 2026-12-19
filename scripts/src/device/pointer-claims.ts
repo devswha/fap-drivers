@@ -1,8 +1,8 @@
-import type { Settings } from "../core/env.ts";
-import { withOperation } from "../core/operation.ts";
+import type { Settings } from "../core/env-secrets/env.ts";
+import { withOperation } from "../core/receipts/operation.ts";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { storedCheck, type EnvCheck } from "../core/env-check.ts";
+import { storedCheck, type EnvCheck } from "../core/env-secrets/env-check.ts";
 import {
   CorruptStateError,
   hasCode,
@@ -10,8 +10,8 @@ import {
   readJson,
   writeJson,
   type Json,
-} from "../core/files.ts";
-import { indexReceipt } from "../core/receipt-index.ts";
+} from "../core/disk/files.ts";
+import { indexReceipt } from "../core/receipts/receipt-index.ts";
 import {
   recoveryAction,
   Refusal,
@@ -19,7 +19,7 @@ import {
   receiptFrom,
   type Effect,
   type Result,
-} from "../core/result.ts";
+} from "../core/primitives/result.ts";
 import { withPointerLock } from "./pointer-lock.ts";
 import { remotesDir, removePointer, type Pointer } from "./pointers.ts";
 

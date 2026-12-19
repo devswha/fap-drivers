@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, REPORT_SCHEMA, type Harness } from "../sdk.ts";
-import { isRecord, readJson, writeJson } from "../src/core/files.ts";
-import { ThreadId } from "../src/core/ids.ts";
-import { threadPath } from "../src/core/store.ts";
-import { strictSchemaProblem } from "../src/core/strict-schema.ts";
+import { isRecord, readJson, writeJson } from "../src/core/disk/files.ts";
+import { ThreadId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { strictSchemaProblem } from "../src/core/content/strict-schema.ts";
 import { ok, quiet, quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

@@ -1,10 +1,10 @@
-import { ACCESS } from "../core/access.ts";
-import { handedSecretEnv, type Settings } from "../core/env.ts";
-import { admitCall } from "../core/handed.ts";
-import { PRESETS } from "../driver/capabilities.ts";
-import { VOCABULARIES } from "../core/vocabulary.ts";
-import { asText, isRecord, type Json } from "../core/files.ts";
-import { Refusal, type Result } from "../core/result.ts";
+import { ACCESS } from "../core/env-secrets/access.ts";
+import { handedSecretEnv, type Settings } from "../core/env-secrets/env.ts";
+import { admitCall } from "../core/calls/handed.ts";
+import { PRESETS } from "../driver-kit/capabilities.ts";
+import { VOCABULARIES } from "../core/events/vocabulary.ts";
+import { asText, isRecord, type Json } from "../core/disk/files.ts";
+import { Refusal, type Result } from "../core/primitives/result.ts";
 import { runOn, transportOf } from "../device/reach.ts";
 import {
   CALL_TIMEOUT_S,
@@ -16,19 +16,13 @@ import {
 import { beyondCeiling } from "./ceiling.ts";
 import type { Hello } from "./link.ts";
 import { helloLost, linkFailure } from "./outcome.ts";
-import type { Clock } from "./pipe.ts";
 import { fresh, learn, learnRevision, recordOf, unsupportedOp, type LinkRecord } from "./record.ts";
 import { HANDED_OPS } from "../ops/index.ts";
+import { shellExports } from "../core/primitives/host-names.ts";
 
 // The caller's record gate (link/record.ts). A call on a device is sent only once what the
 // caller learned about it agrees: a stale record costs one hello before the call, a fresh one
 // none, and an op the host's last handshake did not list is refused before anything is sent.
-
-/**
- * The clock a record's freshness is judged by, and route selection waits by (link/select.ts); a
- * test injects its own, either half or both.
- */
-export type ExecClock = { readonly clock?: Partial<Clock> };
 
 /** One more call to the same device, on the route the call being answered took. */
 type Ask = (op: string) => Promise<Result<Json>>;
@@ -75,7 +69,7 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
   // The handshake is beneath the call layer: it carries no op envelope and crosses no op-level
   // fault, so it asks the far's CLI directly rather than through callOn.
   const probe = async (limits: CallLimits): Promise<Json> => {
-    const via = transportOf(settings) === "hc" ? "export OMO_HARNESS_VIA=hc; " : "";
+    const via = transportOf(settings) === "hc" ? shellExports({ FAP_DRIVERS_VIA: "hc" }) : "";
     const output = await runOn(settings, {
       device,
       script: `${TOOL_PATH}; ${via}${REMOTE_CALL}`,
@@ -100,7 +94,6 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
   };
   const handshake = async (limits: CallLimits): Promise<Hello | { readonly legacy: true }> => {
     const body = await probe(limits);
-    // An answer confirms the machine, and the record keeps the per-call route as the one chosen.
     const rode = { kind: "exec", via: transportOf(settings) } as const;
     const hello = body["kind"] === "ok" ? helloOf(body) : undefined;
     if (hello !== undefined) {

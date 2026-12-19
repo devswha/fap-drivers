@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitForFile, writeJson } from "../src/core/files.ts";
-import { AWAIT_SPAWN, spawnRecorded, spawnWatch } from "../src/core/launch.ts";
+import { waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { AWAIT_SPAWN, spawnRecorded, spawnWatch } from "../src/core/turn-runner/spawn-record.ts";
 import {
   isLive,
   lockPath,
@@ -11,7 +11,7 @@ import {
   recordSpawn,
   systemLiveness,
   takeGeneration,
-} from "../src/core/lock.ts";
+} from "../src/core/process/lock.ts";
 import { testEnv } from "./support/client.ts";
 import { noticedWatching } from "./support/notices.ts";
 import { makeRig } from "./support/rig.ts";
@@ -136,7 +136,7 @@ test(
         process.execPath,
         "--preload",
         join(import.meta.dir, "support", "faults.ts"),
-        join(import.meta.dir, "..", "src", "core", "runner.ts"),
+        join(import.meta.dir, "..", "src", "core", "turn-runner", "runner.ts"),
         thread,
         "1",
         AWAIT_SPAWN,

@@ -1,5 +1,5 @@
-import type { CreateInput } from "../core/create-params.ts";
-import { Refusal } from "../core/result.ts";
+import type { CreateInput } from "../core/create/create-params.ts";
+import { Refusal } from "../core/primitives/result.ts";
 
 // What a create through the caller's thread tools cannot take, since omo, not this machine, keeps
 // that thread: refused before a pointer is written.

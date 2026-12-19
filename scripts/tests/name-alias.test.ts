@@ -3,7 +3,7 @@ import type { Harness } from "../sdk.ts";
 import { clientFor, ok, quietAll } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// A thread value is looked up as an alias, then as a name (core/target.ts findThread), so the two
+// A thread value is looked up as an alias, then as a name (core/thread-store/target.ts findThread), so the two
 // are one namespace: a word a live thread holds either way addresses that thread and no other.
 
 let rig: Rig;

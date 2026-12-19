@@ -1,9 +1,10 @@
+import { providerArgs } from "./local.ts";
 import { join } from "node:path";
-import type { Env } from "../../driver/contract.ts";
-import { parseFrame } from "../../driver/frames.ts";
-import type { Clock } from "../../driver/rpc-answers.ts";
-import type { Ask, Frame } from "../../driver/specs.ts";
-import { isRecord } from "../../core/files.ts";
+import type { Env } from "../../driver-kit/contract.ts";
+import { parseFrame } from "../../driver-kit/frames.ts";
+import type { Clock } from "../../driver-kit/rpc-answers.ts";
+import type { Ask, Frame } from "../../driver-kit/specs.ts";
+import { isRecord } from "../../core/disk/files.ts";
 import { initialize, INITIALIZED, isReplyTo, replyError } from "./wire.ts";
 
 // One short conversation with an app server outside any turn: a sign-in check, the model list,
@@ -14,6 +15,7 @@ export type Target =
   | {
       readonly kind: "stdio";
       readonly binary: string;
+      readonly provider?: string;
       readonly env: Env;
       readonly cwd: string;
     }
@@ -27,14 +29,13 @@ export const controlSocket = (env: Env, home: string): string =>
     "app-server-control.sock",
   );
 
-export const ownTarget = (binary: string, env: Env, cwd: string): Target => ({
+export const ownTarget = (binary: string, env: Env, cwd: string, provider?: string): Target => ({
+  ...(provider === undefined ? {} : { provider }),
   kind: "stdio",
   binary,
   env,
   cwd,
 });
-
-export const socketUrl = (socket: string): string => `ws+unix://${socket}`;
 
 export const HANDSHAKE_MS = 5_000;
 
@@ -70,7 +71,7 @@ const listeners = () => {
 };
 
 const stdioLink = (target: Extract<Target, { kind: "stdio" }>, clock: Clock): Link => {
-  const child = Bun.spawn([target.binary, "app-server"], {
+  const child = Bun.spawn([target.binary, "app-server", ...providerArgs(target.provider)], {
     cwd: target.cwd,
     env: present(target.env),
     stdin: "pipe",
@@ -131,7 +132,7 @@ const NOT_CONNECTED = /Failed to connect/;
 
 // The socket is closed by `cancel` whether or not its upgrade has finished.
 const socketLink = (socket: string): Opening => {
-  const ws = new WebSocket(socketUrl(socket));
+  const ws = new WebSocket(`ws+unix://${socket}`);
   const heard = listeners();
   const ended = Promise.withResolvers<string>();
   const link = new Promise<Link>((resolve, reject) => {

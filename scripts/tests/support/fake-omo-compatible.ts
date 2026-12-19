@@ -13,13 +13,14 @@ import {
   recordLaunch,
   TWO_JSON_ANSWER,
 } from "../../src/conformance/protocol.ts";
-import { asText, isRecord, type Json } from "../../src/core/files.ts";
+import { asText, isRecord, type Json } from "../../src/core/disk/files.ts";
 
 // A stand-in for `omo --mode rpc` at the process boundary. It replays the recorded first turn
 // (tests/fixtures/wire/omo-rpc-first.ndjson) for every prompt and follows the conformance
 // protocol in src/conformance/protocol.ts. Like the real engine started from inside an omo
 // session, it exits 78 with `trust-load-mismatch` when a PI_, SENPI_ or OMO_ name is set, the
-// only exceptions being OMO_HARNESS_THREAD and OMO_HARNESS_MACHINE.
+// only exceptions being the thread identifiers passed to older skills
+// (OMO_HARNESS_THREAD, OMO_HARNESS_MACHINE; the new FAP_DRIVERS_ names are not OMO_ names).
 // Under a preset other than full-access, or with HARNESS_FAKE_ASK set (an `ask` rule of the
 // caller's), it asks approval for a tool as the real engine does for `eval`: the turn waits on a
 // `select` dialog until an `extension_ui_response` answers it. With HARNESS_FAKE_START_DIALOG set,

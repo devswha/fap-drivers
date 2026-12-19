@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import type { HarnessEvent, ThreadContext } from "../src/driver/contract.ts";
-import type { FapSpec } from "../src/driver/fap-spec.ts";
-import { fapDriver } from "../src/driver/fap.ts";
-import { kit } from "../src/driver/kit.ts";
-import type { Frame } from "../src/driver/specs.ts";
+import type { HarnessEvent, ThreadContext } from "../src/driver-kit/contract.ts";
+import type { FapSpec } from "../src/driver-kit/fap-spec.ts";
+import { fapDriver } from "../src/driver-kit/fap.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import type { Frame } from "../src/driver-kit/specs.ts";
 import { ioFor, scriptedChild } from "./support/scripted-rpc.ts";
 
 // One agent process serves three turns. Each turn's script starts with a leftover of the turn

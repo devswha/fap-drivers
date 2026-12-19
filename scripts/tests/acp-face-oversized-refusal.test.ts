@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
-import { isRecord, type Json } from "../src/core/files.ts";
-import type { Resolved } from "../src/core/requests.ts";
+import type { Json } from "../src/core/disk/files.ts";
+import type { Resolved } from "../src/core/requests/requests.ts";
 import { RUN_MAX } from "../src/faces/acp/shown.ts";
 import { askPermission } from "../src/wire/acp/permission.ts";
 import { THREAD } from "./support/acp-engine.ts";
@@ -11,8 +11,8 @@ import { openEditor, updatesOf, type Editor } from "./support/acp-editor.ts";
 import { quietAll, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// #239: An ACP request too large to show (e.g. a file write over RUN_MAX) is declined with a
-// named reason forwarded via _meta["omo-harness/reason"] to the agent and a sanitized
+// sisyphuslabs/omo-harness-skill#239: An ACP request too large to show (e.g. a file write over RUN_MAX) is declined with a
+// named reason forwarded via _meta["fap-drivers/reason"] to the agent and a sanitized
 // session/update notice to the editor — with nothing runnable exposed.
 
 let rig: Rig;
@@ -134,7 +134,7 @@ for (const version of [1, 2] as const) {
     const drivers = join(rig.base, `drivers-over-v${version}`);
     writeOversizedAcpDriver(rig.base, drivers, `acp-over-v${version}`, version, replyLog);
     client = connect({
-      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers },
+      env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers },
       home: rig.base,
     });
     editor = openEditor(client, { harness: `acp-over-v${version}`, preset: "auto" });
@@ -160,7 +160,6 @@ for (const version of [1, 2] as const) {
       expect(replied).toEqual({ stopReason: "end_turn" });
     }
 
-    // Editor never received session/request_permission or the runnable payload.
     expect(editor.asked).toEqual([]);
     const updates = updatesOf(editor, session);
     const notices = updates.filter((u) => u["sessionUpdate"] === "notice");
@@ -175,19 +174,18 @@ for (const version of [1, 2] as const) {
     expect(JSON.stringify(updates)).not.toContain(SENTINEL);
     expect(JSON.stringify(notices)).not.toContain("\u001b");
 
-    // Agent received the reject option with _meta["omo-harness/reason"] naming the bound.
     const agentGot: unknown = JSON.parse(readFileSync(replyLog, "utf8"));
     expect(agentGot).toMatchObject({
       outcome: {
         outcome: "selected",
         optionId: "reject_once",
-        ["_meta"]: { "omo-harness/reason": expect.stringContaining("RUN_MAX") },
+        ["_meta"]: { "fap-drivers/reason": expect.stringContaining("RUN_MAX") },
       },
     });
   });
 }
 
-test("wire askPermission forwards comment as _meta['omo-harness/reason'] only when present", async () => {
+test("wire askPermission forwards comment as _meta['fap-drivers/reason'] only when present", async () => {
   const mkIo = (answer: unknown) => ({
     thread: THREAD,
     raise: () => Promise.resolve({ outcome: "answered" as const, answer }),
@@ -212,7 +210,7 @@ test("wire askPermission forwards comment as _meta['omo-harness/reason'] only wh
     outcome: {
       outcome: "selected",
       optionId: "no",
-      ["_meta"]: { "omo-harness/reason": "too large to show" },
+      ["_meta"]: { "fap-drivers/reason": "too large to show" },
     },
   });
 
@@ -223,10 +221,9 @@ test("wire askPermission forwards comment as _meta['omo-harness/reason'] only wh
   );
   expect(cancelledWithReason).toEqual({
     outcome: { outcome: "cancelled" },
-    ["_meta"]: { "omo-harness/reason": "too deep to show" },
+    ["_meta"]: { "fap-drivers/reason": "too deep to show" },
   });
 
   const plain = await askPermission(mkIo({ option_id: "no" }), baseParams, withdrawn);
   expect(plain).toEqual({ outcome: { outcome: "selected", optionId: "no" } });
-  expect(isRecord(plain) ? plain["_meta"] : undefined).toBeUndefined();
 });

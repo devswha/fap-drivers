@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { HIDDEN, maskText } from "../src/core/redact.ts";
+import { HIDDEN, maskText } from "../src/core/redaction/redact.ts";
 
 // A line with a match in every item costs work in proportion to its length, never items times
 // matches: a JSON array of 8,000 strings, each holding the value, is masked with bounded work per

@@ -7,7 +7,7 @@ A child's turn can run for seconds or for an hour. Never wait on it in a loop: a
 Every create with a `prompt` and every `thread_send` answers with a receipt holding `watch_command`. On this machine it reads:
 
 ```sh
-OMO_HARNESS_STATE='<state dir>' bun '<skill>/scripts/cli.ts' watch <thread id> --from <turn id>
+FAP_DRIVERS_STATE='<state dir>' bun '<skill>/scripts/cli.ts' watch <thread id> --from <turn id>
 ```
 
 Arm it for every turn:
@@ -39,10 +39,10 @@ idle
 
 ## The JSON stream
 
-`cli.ts events <thread> [--from-seq <n>] [--from-turn <turn>] [--replay] [--until-idle] [--vocabulary 2] [--cursor]` prints each event whole, one JSON object per line, with `seq`, `turn_id`, `at` and the kind's fields (`references/sdk.md` section 7). With `--cursor` it first prints `{"kind":"cursor","seq":n}`, the `seq` the events start after. In code, `harness.events({ thread, until_idle: true, from_turn })` yields the same values:
+`cli.ts events <thread> [--from-seq <n>] [--from-turn <turn>] [--replay] [--until-idle] [--vocabulary 2] [--cursor]` prints each event whole, one JSON object per line, with `seq`, `turn_id`, `at` and the kind's fields (`references/sdk.md` section 7). With `--cursor` it first prints `{"kind":"cursor","seq":n}`, the `seq` the events start after. In code, `fap.events({ thread, until_idle: true, from_turn })` yields the same values:
 
 ```js
-for await (const event of harness.events({ thread: "api-client", until_idle: true, from_turn: "t0002" })) {
+for await (const event of fap.events({ thread: "api-client", until_idle: true, from_turn: "t0002" })) {
   if (event.kind === "turn_ended") console.log(event.status, event.response)
 }
 ```
@@ -54,7 +54,7 @@ Without `replay`, `from_turn` or `from_seq`, a stream shows only turns still ope
 ```js
 await tool.monitor({
   description: "all harness threads",
-  command: `bun ${process.env.HOME}/.agents/skills/omo-harness/scripts/cli.ts watch --all`,
+  command: `bun ${process.env.HOME}/.agents/skills/fap-drivers/scripts/cli.ts watch --all`,
   filter: " turn_ended ",
   persistent: true,
 })
@@ -67,7 +67,7 @@ Each line is `<thread name> <event line>`; a device thread's name is `<device>/<
 A device receipt's `watch_command` runs on the caller's machine, with this machine's state folder and skill:
 
 ```sh
-OMO_HARNESS_STATE='<state dir>' bun '<skill>/scripts/cli.ts' watch '<device>/<thread id>' --from '<turn id>'
+FAP_DRIVERS_STATE='<state dir>' bun '<skill>/scripts/cli.ts' watch '<device>/<thread id>' --from '<turn id>'
 ```
 
 It follows the thread through the Link (`references/link.md`), so it is the same command whether the device is reached over herdr-core, ssh or a pipe, and it needs no shell of its own on the device. Arm it exactly like a local one. Its lines are the device's events, in the formats above.
@@ -80,7 +80,7 @@ A local receipt's `result_path` is the turn's `result.json`, written once when t
 
 ```js
 await tool.monitor({ description: "agy hero turn", path: receipt.result_path })
-const now = await harness.thread_read({ thread: receipt.thread })
+const now = await fap.thread_read({ thread: receipt.thread })
 // now.turn.status other than "queued" or "running" means the turn already ended: act on it now
 ```
 

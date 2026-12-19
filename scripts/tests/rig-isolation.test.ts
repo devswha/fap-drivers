@@ -8,7 +8,7 @@ import { makeRig } from "./support/rig.ts";
 
 // A test whose hook timed out never ran its rig's dispose, so that rig's switches stay in this
 // process's environment. A hold left by a dead rig points at a release file nobody will ever
-// write: the next rig must neither run under it nor put it back when it is disposed (#208).
+// write: the next rig must neither run under it nor put it back when it is disposed (sisyphuslabs/omo-harness-skill#208).
 
 const undisposed = mkdtempSync(join(realpathSync(tmpdir()), "undisposed-rig-"));
 const disposals: (() => Promise<void>)[] = [];

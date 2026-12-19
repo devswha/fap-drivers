@@ -9,12 +9,12 @@ import { basename } from "node:path";
 // watches the turn's folder alone. The mock is installed before anything that loads the watch
 // helper is imported.
 
-const tail = await import("../src/core/tail.ts");
+const tail = await import("../src/core/disk/tail.ts");
 const realWatch = tail.watchPaths;
 const seen: boolean[] = [];
 let interruptFile = "";
 let threadFolder = "";
-await mock.module("../src/core/tail.ts", () => ({
+await mock.module("../src/core/disk/tail.ts", () => ({
   ...tail,
   watchPaths: (...args: Parameters<typeof realWatch>) => {
     const [paths] = args;
@@ -23,11 +23,11 @@ await mock.module("../src/core/tail.ts", () => ({
   },
 }));
 const { connect } = await import("../sdk.ts");
-const { now, waitForFile, writeJson } = await import("../src/core/files.ts");
-const { TurnId } = await import("../src/core/ids.ts");
-const { lockPath, processStart } = await import("../src/core/lock.ts");
-const { interruptThread } = await import("../src/core/stop.ts");
-const { claimTurn, turnFiles } = await import("../src/core/turns.ts");
+const { now, waitForFile, writeJson } = await import("../src/core/disk/files.ts");
+const { TurnId } = await import("../src/core/primitives/ids.ts");
+const { lockPath, processStart } = await import("../src/core/process/lock.ts");
+const { interruptThread } = await import("../src/core/calls/stop.ts");
+const { claimTurn, turnFiles } = await import("../src/core/thread-store/turns.ts");
 const { testEnv, WAIT_MS } = await import("./support/client.ts");
 const { makeRig } = await import("./support/rig.ts");
 

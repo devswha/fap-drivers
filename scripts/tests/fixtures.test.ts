@@ -42,7 +42,12 @@ test("every .json fixture is one JSON document", async () => {
 });
 
 test("a recording of a harness that reads its prompt on stdin holds what the client wrote", async () => {
-  for (const name of ["agy-first.ndjson", "omo-rpc-first.ndjson", "omp-rpc-first.ndjson"]) {
+  for (const name of [
+    "agy-first.ndjson",
+    "fx-first.ndjson",
+    "omo-rpc-first.ndjson",
+    "omp-rpc-first.ndjson",
+  ]) {
     const sent = (await frames(name)).filter((frame) => isRecord(frame["__sent"]));
     expect({ name, sent: sent.length > 0 }).toEqual({ name, sent: true });
   }

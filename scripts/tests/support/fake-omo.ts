@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { writeSync } from "node:fs";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
-import { isRecord, type Json } from "../../src/core/files.ts";
+import { isRecord, type Json } from "../../src/core/disk/files.ts";
 import { fixture, holdRead, type Reply } from "./fake-relay-wire.ts";
 import { relayWorld } from "./fake-relay-world.ts";
 

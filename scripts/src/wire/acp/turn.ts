@@ -1,9 +1,9 @@
-import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { ContentBlock } from "../../core/content.ts";
-import type { VocabularyBody } from "../../core/vocabulary.ts";
-import { isExtension } from "../../driver/capabilities.ts";
-import type { HarnessEvent, TurnOutcome } from "../../driver/contract.ts";
-import type { Frame, Step } from "../../driver/specs.ts";
+import { asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { ContentBlock } from "../../core/content/content.ts";
+import type { VocabularyBody } from "../../core/events/vocabulary.ts";
+import { isExtension } from "../../driver-kit/capabilities.ts";
+import type { HarnessEvent, TurnOutcome } from "../../driver-kit/contract.ts";
+import type { Frame, Step } from "../../driver-kit/specs.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { ACP_ERRORS, errorOf, isReplyTo } from "./jsonrpc.ts";
 import { outcomeOf, usageOf } from "./prompt.ts";

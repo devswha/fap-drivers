@@ -1,5 +1,5 @@
 import { s } from "../../vendor/surface/index.ts";
-import { MAX_BYTES } from "../core/transcript.ts";
+import { MAX_BYTES } from "../core/events/transcript.ts";
 
 // The fields of a read and of a wait for a thread's turns; ops/fields.ts builds the inputs.
 

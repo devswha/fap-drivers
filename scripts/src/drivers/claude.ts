@@ -1,4 +1,4 @@
-import type { Capabilities, Preset } from "../driver/capabilities.ts";
+import type { Capabilities, Preset } from "../driver-kit/capabilities.ts";
 import type {
   Driver,
   DriverKit,
@@ -8,14 +8,14 @@ import type {
   TurnInput,
   TurnOutcome,
   Usage,
-} from "../driver/contract.ts";
-import type { Frame, Step } from "../driver/specs.ts";
-import { asNumber, asText, isRecord } from "../core/files.ts";
-import { assertNever } from "../core/result.ts";
-import { terminalSurface } from "../driver/terminal-surface.ts";
+} from "../driver-kit/contract.ts";
+import type { Frame, Step } from "../driver-kit/specs.ts";
+import { asNumber, asText, isRecord } from "../core/disk/files.ts";
+import { assertNever } from "../core/primitives/result.ts";
+import { terminalSurface } from "../driver-kit/terminal-surface.ts";
 import { sdkSurface } from "./claude-sdk/surface.ts";
-import { forkAtLaunch } from "../driver/fork-at-launch.ts";
-import { ownSurface } from "../driver/surfaces.ts";
+import { forkAtLaunch } from "../driver-kit/fork-at-launch.ts";
+import { ownSurface } from "../driver-kit/surfaces.ts";
 import { childEvents, childOf, rowEvent, taskRow } from "./claude-sdk/subagents.ts";
 
 // Claude Code in print mode. `-p` reads the message from stdin, so it never reaches the argv, and
@@ -55,7 +55,7 @@ const permissionFlags = (preset: Preset): string[] => {
       return ["--permission-mode", "auto"];
     case "accept-edits":
       return ["--permission-mode", "acceptEdits"];
-    // Plan mode is a workflow, not a sandbox: it runs a writing Bash call without asking (#36). In
+    // Plan mode is a workflow, not a sandbox: it runs a writing Bash call without asking (sisyphuslabs/omo-harness-skill#36). In
     // the default mode a call Claude Code cannot prove read-only asks, and print mode denies it.
     case "read-only":
       return ["--permission-mode", "default"];

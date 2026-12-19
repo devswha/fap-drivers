@@ -1,5 +1,5 @@
-import type { Json } from "../core/files.ts";
-import { receiptFrom, type Result } from "../core/result.ts";
+import type { Json } from "../core/disk/files.ts";
+import { receiptFrom, type Result } from "../core/primitives/result.ts";
 import { catalogOps } from "./catalog.ts";
 import type { Context } from "./define.ts";
 import { fleetOps } from "./fleet.ts";

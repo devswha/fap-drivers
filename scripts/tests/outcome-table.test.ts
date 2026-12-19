@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Refusal } from "../src/core/result.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { outcomeOf, type Op } from "../src/device/omo-outcome.ts";
 
 // What each code omo 5.1.83 raises means for each op that can get it, written out here rather

@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { asText, CorruptStateError, hasCode, isRecord, writeJson } from "../core/files.ts";
+import { asText, CorruptStateError, hasCode, isRecord, writeJson } from "../core/disk/files.ts";
 import { plainOf } from "./machine-drafts.ts";
 
 // The machines that answered a fleet read before, kept in <state>/fleet/machines.json, so a later

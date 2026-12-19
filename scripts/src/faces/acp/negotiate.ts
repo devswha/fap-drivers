@@ -9,7 +9,7 @@ import { acp, isRecord, type AcpVersion, type HarnessRow, type Json } from "../.
 
 export const SUPPORTED = [1, 2] as const;
 
-export const INFO = { name: "omo-harness", version: "1" } as const;
+export const INFO = { name: "fap-drivers", version: "1" } as const;
 
 /** What the editor said of itself, kept for the session it creates. */
 export type Editor = {

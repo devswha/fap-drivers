@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cp } from "node:fs/promises";
 import { basename } from "node:path";
-import { eventsFile, openEventLog } from "../src/core/events.ts";
-import { parseJsonLine } from "../src/core/files.ts";
-import { ThreadId, TurnId } from "../src/core/ids.ts";
-import { eventLine, shown } from "../src/core/progress.ts";
-import { threadPath } from "../src/core/store.ts";
-import { parseEntry, parseEvent } from "../src/core/transcript.ts";
+import { eventsFile, openEventLog } from "../src/core/events/events.ts";
+import { parseJsonLine } from "../src/core/disk/files.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { eventLine, shown } from "../src/core/events/progress.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { parseEntry, parseEvent } from "../src/core/events/transcript.ts";
 import { nextPoll } from "../src/device/subscription.ts";
 import { callerFrame } from "../src/link/frames.ts";
 import { redials } from "../src/link/redial.ts";

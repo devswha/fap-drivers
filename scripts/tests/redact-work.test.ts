@@ -1,6 +1,6 @@
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
-import * as literals from "../src/core/json-literals.ts";
-import { HIDDEN, lineRedactor, maskText } from "../src/core/redact.ts";
+import * as literals from "../src/core/redaction/json-literals.ts";
+import { HIDDEN, lineRedactor, maskText } from "../src/core/redaction/redact.ts";
 
 // Masking a line does work in proportion to its length: every JSON string literal is opened once,
 // at a quote that is not itself escaped, and an escaped string inside it is reached by decoding
@@ -58,8 +58,8 @@ test("a 200 KB line with JSON escaped three deep is masked opening each literal 
 
   const masked = maskText([VALUE], line);
 
-  expect(line.length).toBeGreaterThan(200_000);
-  expect(work.calls()).toBeGreaterThan(0);
+  expect(line.length).toBe(202_350);
+  expect(work.calls()).toBe(11_233);
   expect(innermost(masked)).toBe(HIDDEN);
 });
 

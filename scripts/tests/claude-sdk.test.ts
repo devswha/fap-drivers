@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Refusal } from "../src/core/result.ts";
-import { kit } from "../src/driver/kit.ts";
-import { surfacesOf } from "../src/driver/surfaces.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
+import { kit } from "../src/driver-kit/kit.ts";
+import { surfacesOf } from "../src/driver-kit/surfaces.ts";
 import { driver as claude } from "../src/drivers/claude.ts";
 import { importSdk, SDK_ENV, UnsupportedSdk } from "../src/drivers/claude-sdk/load.ts";
 import { accountOf, sdkSurface } from "../src/drivers/claude-sdk/surface.ts";
@@ -93,7 +93,7 @@ test("without the package the surface is unusable with the install command as ne
 
   expect(usable).toMatchObject({ ok: false, reason: "sdk_not_installed" });
   expect(usable?.ok === false ? usable.next_action : "").toContain(
-    "bun add --cwd ~/.config/omo-harness @anthropic-ai/claude-agent-sdk@",
+    "bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@",
   );
 });
 

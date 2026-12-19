@@ -1,5 +1,5 @@
-import { asNumber, asText, isRecord, type Json } from "../../core/files.ts";
-import type { TurnInput, TurnOutcome, Usage } from "../../driver/contract.ts";
+import { asNumber, asText, isRecord, type Json } from "../../core/disk/files.ts";
+import type { TurnInput, TurnOutcome, Usage } from "../../driver-kit/contract.ts";
 import { blockToAcp } from "./names.ts";
 
 // `session/prompt` out and its reply in. A message goes as its content blocks, in ACP's names, or

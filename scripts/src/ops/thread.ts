@@ -1,15 +1,15 @@
-import { parseContent, requiredPrompt } from "../core/content.ts";
-import { heldValueNames } from "../core/mcp-servers.ts";
-import type { Json } from "../core/files.ts";
-import { listThreads, renameThread, setModel, setReasoning } from "../core/manage.ts";
-import { readThread } from "../core/reading.ts";
-import { retractTurn } from "../core/retract.ts";
-import { sendMessage } from "../core/send.ts";
-import { closeThread, interruptThread } from "../core/stop.ts";
-import { parseAddress } from "../core/target.ts";
-import { endSelection } from "../core/writers.ts";
+import { parseContent, requiredPrompt } from "../core/content/content.ts";
+import { heldValueNames } from "../core/env-secrets/mcp-servers.ts";
+import type { Json } from "../core/disk/files.ts";
+import { listThreads } from "../core/calls/manage.ts";
+import { readThread } from "../core/calls/reading.ts";
+import { retractTurn } from "../core/calls/retract.ts";
+import { sendMessage } from "../core/calls/send.ts";
+import { interruptThread } from "../core/calls/stop.ts";
+import { closeThread } from "../core/calls/close.ts";
+import { parseAddress } from "../core/thread-store/target.ts";
+import { endSelection } from "../core/process/writers.ts";
 import { LOCAL } from "../device/reach.ts";
-import type { Route } from "../device/route.ts";
 import {
   closeWithTools,
   interruptWithTools,
@@ -18,26 +18,23 @@ import {
   toolsMessage,
 } from "../device/tools-calls.ts";
 import { refuseRetract, unlessLost } from "../device/tools-route.ts";
-import {
-  renameWithTools,
-  setModelWithTools,
-  setReasoningWithTools,
-} from "../device/tools-updates.ts";
 import { createOp } from "./create.ts";
-import { define, operation, type Context } from "./define.ts";
+import { define, operation } from "./define.ts";
 import { inputs } from "./fields.ts";
 import { parseRead, readOnly, viewRead } from "./read-view.ts";
 import { parseInput } from "./parse.ts";
+import { threadUpdateOps } from "./thread-updates.ts";
 
 // A send names its message as text or as content blocks, and never both; the blocks are read here,
-// so a send to another machine is refused before it travels.
+// so a send to another machine is refused before it travels. Its attachments are files of the
+// thread's machine, so only their shape is read here and their files where the thread runs.
 const sendParams = (json: Json) => {
   const given = parseInput(inputs.thread_send, json);
   // The values arrive already taken out (ops/define.ts): each names a server and a pair.
   if (given.mcp_values !== undefined) heldValueNames(given.mcp_values);
   const params =
     given.content === undefined ? given : { ...given, content: parseContent(given.content) };
-  requiredPrompt(params.message, params.content);
+  requiredPrompt(params.message, params.content, params.attachments, false);
   return params;
 };
 
@@ -120,7 +117,7 @@ export function threadOps() {
             runtime.decodeSent(r.device, a, parseAddress(p.thread).device),
           ),
         (r, p) => {
-          const message = toolsMessage(p);
+          const message = toolsMessage(p, r.device === LOCAL);
           return unlessLost("send", () => sendWithTools(settings, r, p, message));
         },
         runtime.sentPolicy,
@@ -191,68 +188,7 @@ export function threadOps() {
       ),
   );
 
-  const updated = (ctx: Context, op: string) => (r: Route, p: object) =>
-    ctx.runtime.forward(ctx.settings, r, op, p, (a) =>
-      ctx.runtime.decodeAs("updated", r.device, a),
-    );
-
-  const thread_rename = operation(
-    {
-      ...write,
-      name: "thread_rename",
-      description: "Change a thread's name or alias.",
-      input: inputs.thread_rename,
-      mutation: "rename",
-      carries: "neither",
-    },
-    (ctx, parse, input) =>
-      ctx.runtime.routesFor(ctx.settings, ctx.name, ctx.bound)(
-        parse,
-        (p, place) => renameThread(place, p),
-        updated(ctx, "thread_rename"),
-        (r, p) => unlessLost("rename", () => renameWithTools(ctx.settings, r, p)),
-        ctx.runtime.updatePolicy("thread_rename"),
-        input,
-      ),
-  );
-  const thread_set_model = operation(
-    {
-      ...write,
-      name: "thread_set_model",
-      description: "Change a thread's model.",
-      input: inputs.thread_set_model,
-      mutation: "set_model",
-      carries: "env",
-    },
-    (ctx, parse, input) =>
-      ctx.runtime.routesFor(ctx.settings, ctx.name, ctx.bound)(
-        parse,
-        (p, place) => setModel(place, p),
-        updated(ctx, "thread_set_model"),
-        (r, p) => unlessLost("set_model", () => setModelWithTools(ctx.settings, r, p)),
-        ctx.runtime.updatePolicy("thread_set_model"),
-        input,
-      ),
-  );
-  const thread_set_reasoning = operation(
-    {
-      ...write,
-      name: "thread_set_reasoning",
-      description: "Change a thread's reasoning level.",
-      input: inputs.thread_set_reasoning,
-      mutation: "set_reasoning",
-      carries: "env",
-    },
-    (ctx, parse, input) =>
-      ctx.runtime.routesFor(ctx.settings, ctx.name, ctx.bound)(
-        parse,
-        (p, place) => setReasoning(place, p),
-        updated(ctx, "thread_set_reasoning"),
-        (r, p) => unlessLost("set_reasoning", () => setReasoningWithTools(ctx.settings, r, p)),
-        ctx.runtime.updatePolicy("thread_set_reasoning"),
-        input,
-      ),
-  );
+  const { thread_rename, thread_set_model, thread_set_reasoning } = threadUpdateOps();
   return {
     thread_receipt,
     thread_create: createOp(),

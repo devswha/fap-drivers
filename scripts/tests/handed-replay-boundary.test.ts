@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
-import { envCheck } from "../src/core/env-check.ts";
-import { HIDDEN, lineRedactor } from "../src/core/redact.ts";
-import { runThread } from "../src/core/runner.ts";
-import { claimTurn, openTurn, readResult, turnFiles } from "../src/core/turns.ts";
+import { envCheck } from "../src/core/env-secrets/env-check.ts";
+import { HIDDEN, lineRedactor } from "../src/core/redaction/redact.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { claimTurn, openTurn, readResult, turnFiles } from "../src/core/thread-store/turns.ts";
 import { makeRig } from "./support/rig.ts";
 
 for (const shape of ["scalar", "mixed"] as const) {

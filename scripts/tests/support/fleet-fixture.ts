@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { resolveSettings } from "../../src/core/env.ts";
-import type { FleetNode } from "../../src/core/fleet.ts";
-import type { Origin } from "../../src/core/origin.ts";
+import { resolveSettings } from "../../src/core/env-secrets/env.ts";
+import type { FleetNode } from "../../src/core/fleet/fleet.ts";
+import type { Origin } from "../../src/core/thread-store/origin.ts";
 import { testEnv } from "./client.ts";
 import type { Rig } from "./rig.ts";
 
@@ -11,7 +11,7 @@ export const NOW = Date.parse("2026-11-24T01:00:00.000Z");
 export const now = () => NOW;
 
 export const fleetSettings = (rig: Rig) =>
-  resolveSettings({ env: { ...testEnv(rig), OMO_HARNESS_MACHINE: MACHINE } });
+  resolveSettings({ env: { ...testEnv(rig), FAP_DRIVERS_MACHINE: MACHINE } });
 
 export const node = (thread: string) => `${MACHINE}/${thread}`;
 

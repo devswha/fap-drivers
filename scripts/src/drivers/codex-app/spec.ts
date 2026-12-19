@@ -1,12 +1,22 @@
+import { defaults, providerArgs, type CodexDefaults } from "./local.ts";
 import { join } from "node:path";
-import type { Capabilities } from "../../driver/capabilities.ts";
-import type { Recorded, ThreadContext } from "../../driver/contract.ts";
-import type { Ask, Frame, Recovered, RpcSpec } from "../../driver/specs.ts";
-import { asText, isRecord } from "../../core/files.ts";
-import { bunBinary } from "../../core/env.ts";
-import { parseFrame } from "../../driver/frames.ts";
+import type { Capabilities } from "../../driver-kit/capabilities.ts";
+import type { Recorded, ThreadContext } from "../../driver-kit/contract.ts";
+import {
+  StartRefused,
+  type Ask,
+  type Frame,
+  type Recovered,
+  type RpcSpec,
+} from "../../driver-kit/specs.ts";
+import { asText, isRecord } from "../../core/disk/files.ts";
+import { bunBinary } from "../../core/env-secrets/env.ts";
+import { parseFrame } from "../../driver-kit/frames.ts";
 import { reduce, turnState, type CodexTurn } from "./frames.ts";
 import { listedTurn, outcome } from "./outcome.ts";
+import { attachesVideo, codexInput } from "./input.ts";
+import type { Naming } from "./title.ts";
+import { videoToolListed } from "./video-tool.ts";
 import {
   answerFor,
   ownArgsProblem,
@@ -42,6 +52,8 @@ export const appCapabilities: Capabilities = {
   // Names go to the server unchecked, so no create starts a process only to list them.
   models: "free",
   placement: "local",
+  // Audio and images go inline as data URLs (input.ts); exec takes text only.
+  content: ["audio", "image"],
   account: true,
   live_reconfigure: true,
 };
@@ -58,6 +70,13 @@ const claimedTurn = (recorded: Recorded): string | undefined => {
   }
   return undefined;
 };
+
+const noVideo = (): StartRefused =>
+  new StartRefused(
+    "content_unsupported",
+    "Video Understanding is unavailable for this account or workspace: codex lists no video_understanding.video_view tool, so the attached video cannot be watched.",
+    "Sign codex in to a ChatGPT account whose workspace has OpenAI's Video Understanding app, or attach no video.",
+  );
 
 const METHOD_NOT_FOUND = -32601;
 
@@ -85,8 +104,9 @@ const findTurn = async (
       return turns.find((turn) => turn["id"] === turn_id);
     }
     if (replyError(listed) !== undefined) return undefined;
-    const found = records(resultOf(listed)["data"]).find((turn) => turn["id"] === turn_id);
-    cursor = asText(resultOf(listed)["nextCursor"]);
+    const page = resultOf(listed);
+    const found = records(page["data"]).find((turn) => turn["id"] === turn_id);
+    cursor = asText(page["nextCursor"]);
     if (found !== undefined || cursor === undefined || seen.has(cursor)) return found;
     seen.add(cursor);
   }
@@ -126,18 +146,26 @@ export const appSpec = (
     readonly label: string;
     readonly locate: RpcSpec<CodexTurn>["locate"];
   },
+  naming: Pick<Naming, "name">,
+  local: CodexDefaults = defaults,
 ): RpcSpec<CodexTurn> => {
   const structured = thread.json_schema !== undefined;
   let thread_id = thread.session?.id ?? "";
+  // Asked once per child, on its first video; a steer carries a video only once it is known listed.
+  let video: Promise<boolean> | undefined;
+  let videoListed = false;
   return {
     ...identity,
     contract_version: 1,
     capabilities: appCapabilities,
     live_reconfigure: true,
-    default_model: "gpt-6-astra",
+    default_model: local.model,
     command: () =>
       wire.kind === "own"
-        ? { argv: ["app-server", ...ownArgs(thread.extra_args)], env: {} }
+        ? {
+            argv: ["app-server", ...providerArgs(local.provider), ...ownArgs(thread.extra_args)],
+            env: {},
+          }
         : { program: bunBinary(), argv: [BRIDGE, wire.socket], env: {} },
     ready: (id) => ({
       probe: initialize(id),
@@ -152,12 +180,21 @@ export const appSpec = (
     opened: async (ask, launched, notify) => {
       const ref = launched.session;
       notify(INITIALIZED);
-      const open = openThread(thread, ref);
+      const open = openThread(thread, ref, local.provider);
       const result = await request(ask, open.method, open.params);
       const opened = isRecord(result["thread"]) ? asText(result["thread"]["id"]) : undefined;
       if (opened === undefined) throw new Error(`codex answered ${open.method} without a thread`);
       thread_id = opened;
+      video = undefined;
+      videoListed = false;
+      await naming.name(ask, opened);
       return { id: opened };
+    },
+    admit: async (turn, ask) => {
+      if (!attachesVideo(turn)) return;
+      video ??= videoToolListed(ask, thread_id);
+      videoListed = await video;
+      if (!videoListed) throw noVideo();
     },
     init: (_turn, id, ref) => turnState(id, ref?.id ?? thread_id),
     prompt: (turn, id, _ref, state) => ({
@@ -168,16 +205,26 @@ export const appSpec = (
         return error === undefined ? "active" : { rejected: error };
       },
     }),
-    steer: (message, state) =>
-      state.turn_id === undefined || state.end !== undefined
-        ? undefined
-        : {
-            send: turnSteer(message.id, state.thread_id, state.turn_id, message.text),
-            ack: (frame) => {
-              if (!isReplyTo(frame, message.id)) return undefined;
-              return replyError(frame) === undefined ? "applied" : "not_applied";
-            },
-          },
+    // A steer whose blocks codex cannot take is declined, so it becomes a turn of its own and that
+    // turn is refused with the reason: no block is dropped from what the caller sent. A video goes
+    // as a steer only once this child is known to list Video Understanding; else its turn asks.
+    steer: (message, state) => {
+      if (state.turn_id === undefined || state.end !== undefined) return undefined;
+      const prompt = {
+        message: message.text,
+        ...(message.content === undefined ? {} : { content: message.content }),
+      };
+      if (!videoListed && attachesVideo(prompt)) return undefined;
+      const sent = codexInput(prompt);
+      if ("problem" in sent) return undefined;
+      return {
+        send: turnSteer(message.id, state.thread_id, state.turn_id, sent.input),
+        ack: (frame) => {
+          if (!isReplyTo(frame, message.id)) return undefined;
+          return replyError(frame) === undefined ? "applied" : "not_applied";
+        },
+      };
+    },
     abort: (_id, _ref, state) =>
       state.turn_id === undefined
         ? undefined

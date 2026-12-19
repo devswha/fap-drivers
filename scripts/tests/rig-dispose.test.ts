@@ -13,10 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startOf } from "../src/conformance/protocol.ts";
 import { gone } from "../src/conformance/waits.ts";
-import { processStart } from "../src/core/process-identity.ts";
+import { processStart } from "../src/core/process/process-identity.ts";
 import { armBunGate } from "./support/bun-gate.ts";
 import { reached } from "./support/call-gate.ts";
 import { startByPs } from "./support/ps-gate.ts";
+import { KIT_ENV } from "../src/conformance/protocol.ts";
+import { clientFor, testEnv, waitForHeld } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
 import { endProcess } from "./support/rig-runners.ts";
 
@@ -26,7 +28,7 @@ import { endProcess } from "./support/rig-runners.ts";
 // gone, the environment is put back and the folder removed all the same, and a process the rig
 // does not own is never signalled, whatever a lock under the rig says.
 
-const RUNNER = join(import.meta.dir, "..", "src", "core", "runner.ts");
+const RUNNER = join(import.meta.dir, "..", "src", "core", "turn-runner", "runner.ts");
 const SWITCH = "HARNESS_KIT_MODE";
 const spawned: Bun.Subprocess[] = [];
 const elsewhere: string[] = [];
@@ -302,7 +304,7 @@ test("a fake's child is ended even when the process table fails after its first 
 });
 
 // A conformance bench records each agent it starts in its own facts.ndjson under the rig. A test
-// that times out before the kit closes its benches leaves those agents running (#205): the
+// that times out before the kit closes its benches leaves those agents running (sisyphuslabs/omo-harness-skill#205): the
 // rig's dispose ends them, and fails as for any child left alive.
 test("an agent a conformance bench under the rig recorded is ended by the dispose", () => {
   const rig = makeRig();
@@ -548,3 +550,47 @@ test("a recorded runner whose start lookup never answers keeps the folder and fa
     rmSync(rig.base, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("testEnv and clientFor ignore leaked kit switches in process.env and restoreEnv cleans synchronously", () => {
+  const dirty = makeRig();
+  const next = makeRig();
+  try {
+    dirty.hold();
+
+    expect(testEnv(next)[KIT_ENV.mode]).toBeUndefined();
+    expect(testEnv(next)[KIT_ENV.hold]).toBeUndefined();
+    const isolated = clientFor(next);
+    expect(testEnv(next)[KIT_ENV.mode]).toBe("hold");
+    expect(testEnv(next)[KIT_ENV.hold]).toBe(next.releaseFile);
+    expect(isolated.settings.env[KIT_ENV.mode]).toBe("hold");
+    expect(isolated.settings.env[KIT_ENV.hold]).toBe(next.releaseFile);
+    expect(KIT_ENV.mode in isolated.settings.given).toBe(false);
+    expect(KIT_ENV.hold in isolated.settings.given).toBe(false);
+
+    next.set("FAKE_ECHO_STUBBORN", "1");
+    expect(process.env["FAKE_ECHO_STUBBORN"]).toBe("1");
+    next.restoreEnv();
+    expect(process.env["FAKE_ECHO_STUBBORN"]).toBeUndefined();
+    expect(process.env[KIT_ENV.mode]).toBeUndefined();
+    expect(process.env[KIT_ENV.hold]).toBeUndefined();
+  } finally {
+    next.dispose();
+    dirty.dispose();
+  }
+});
+
+test("waitForHeld fails immediately when a turn ends before the expected held file arrives", async () => {
+  const local = makeRig();
+  try {
+    const heldPath = join(local.base, "never.held");
+    const resultPath = join(local.base, "result.json");
+    writeFileSync(resultPath, JSON.stringify({ status: "error", error: "early boom" }));
+    const err = await waitForHeld(heldPath, resultPath, 5_000).then(
+      () => "ok",
+      (cause: unknown) => String(cause),
+    );
+    expect(err).toContain("early boom");
+  } finally {
+    local.dispose();
+  }
+});

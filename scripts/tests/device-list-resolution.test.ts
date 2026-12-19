@@ -85,7 +85,7 @@ test("a device whose route refuses the list leaves its rows stale beside this ma
   try {
     // The pipe is required and the skill there has no `link serve`: unsupported, link_serve_missing.
     withoutLinkServe(reach);
-    const client = reach.client({ OMO_HARNESS_LINK: "pipe" });
+    const client = reach.client({ FAP_DRIVERS_LINK: "pipe" });
     ok(await client.thread_create({ harness: "echo", name: "own" }));
     await savePointer(client.settings.stateDir, pointerTo("far-box", "afar"));
 
@@ -104,7 +104,7 @@ test("a client with no route to a device lists its rows stale: the command line'
     const bare = join(rig.base, "bare-bin");
     mkdirSync(bare);
     symlinkSync(process.execPath, join(bare, "bun"));
-    const env = { ...testEnv(rig), OMO_HARNESS_TRANSPORT: "" };
+    const env = { ...testEnv(rig), FAP_DRIVERS_TRANSPORT: "" };
     const here = connect({ env, home: rig.base });
     ok(await here.thread_create({ harness: "echo", name: "own" }));
     // A create over a passed pipe records the transport an older skill reads: ssh (device/reach.ts).

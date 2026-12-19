@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -73,12 +74,12 @@ const git = async (cwd: string, ...args: string[]): Promise<string> => {
 };
 
 const publish = async (): Promise<void> => {
-  await git(base, "init", "-q", "-b", "main", upstream);
+  await git(base, "init", "-q", "-b", "master", upstream);
   await git(upstream, "commit", "-q", "--allow-empty", "-m", "first");
 };
 
 test("an update gets past the tracking ref of a deleted branch whose name a new branch uses as a folder", async () => {
-  const src = join(home, ".omo-harness-skill-src");
+  const src = join(home, ".fap-drivers-skill-src");
   await publish();
   await git(upstream, "branch", "docs");
   await git(base, "clone", "-q", upstream, src);
@@ -92,7 +93,61 @@ test("an update gets past the tracking ref of a deleted branch whose name a new 
   expect(ran.stderr).not.toContain("cannot create");
   expect(ran.code).toBe(0);
   expect(await git(src, "rev-parse", "HEAD")).toBe(head);
-  expect(realpathSync(join(home, ".agents", "skills", "omo-harness"))).toBe(src);
+  expect(realpathSync(join(home, ".agents", "skills", "fap-drivers"))).toBe(src);
+});
+
+test("a checkout that still tracks the repository the skill moved from is pointed at this one and updated", async () => {
+  const src = join(home, ".fap-drivers-skill-src");
+  const former = join(base, "former");
+  await git(base, "init", "-q", "-b", "main", former);
+  await git(former, "commit", "-q", "--allow-empty", "-m", "before the move");
+  await git(base, "clone", "-q", former, src);
+  await publish();
+  const head = await git(upstream, "rev-parse", "HEAD");
+
+  const ran = await run(["sh", "-s"], base, installScript(upstream));
+
+  expect(ran.code).toBe(0);
+  expect(await git(src, "remote", "get-url", "origin")).toBe(upstream);
+  expect(await git(src, "rev-parse", "HEAD")).toBe(head);
+});
+
+test("a checkout left on a branch the repository no longer has is still updated", async () => {
+  const src = join(home, ".fap-drivers-skill-src");
+  const former = join(base, "former");
+  await git(base, "init", "-q", "-b", "main", former);
+  await git(former, "commit", "-q", "--allow-empty", "-m", "before the move");
+  await git(base, "clone", "-q", "--single-branch", "-b", "main", former, src);
+  await publish();
+  const head = await git(upstream, "rev-parse", "HEAD");
+
+  const ran = await run(["sh", "-s"], base, installScript(upstream));
+
+  expect(ran.stderr).not.toContain("couldn't find remote ref");
+  expect(ran.code).toBe(0);
+  expect(await git(src, "rev-parse", "HEAD")).toBe(head);
+});
+
+test("a shipped install points the checkout at this repository too", async () => {
+  const src = join(home, ".fap-drivers-skill-src");
+  const former = join(base, "former");
+  await git(base, "init", "-q", "-b", "main", former);
+  await git(former, "commit", "-q", "--allow-empty", "-m", "before the move");
+  await git(base, "clone", "-q", former, src);
+  await publish();
+  const head = await git(upstream, "rev-parse", "HEAD");
+  await git(upstream, "update-ref", "refs/fap-drivers/install", head);
+  const bundle = join(base, "bundle");
+  await git(upstream, "bundle", "create", "-q", bundle, "refs/fap-drivers/install");
+  const script = join(base, "install.sh");
+  writeFileSync(script, installScript("https://example.invalid/unreachable"));
+  const carried = Buffer.from(readFileSync(bundle)).toString("base64");
+
+  const ran = await run(["sh", script, "", head], base, carried);
+
+  expect(ran.code).toBe(0);
+  expect(await git(src, "rev-parse", "HEAD")).toBe(head);
+  expect(await git(src, "remote", "get-url", "origin")).toBe("https://example.invalid/unreachable");
 });
 
 test("the Agent SDK is added to a project of its own, not to one found above it", async () => {
@@ -104,7 +159,7 @@ test("the Agent SDK is added to a project of its own, not to one found above it"
   const ran = await run(["sh", "-s"], base, installScript(upstream));
 
   expect(ran.code).toBe(0);
-  expect(existsSync(join(home, ".config", "omo-harness", added))).toBe(true);
+  expect(existsSync(join(home, ".config", "fap-drivers", added))).toBe(true);
   expect(existsSync(join(home, "node_modules"))).toBe(false);
   expect(ran.stdout).toContain("claude_sdk=1");
 });

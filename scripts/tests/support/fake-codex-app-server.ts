@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { FAIL_TEXT, holdReply, holdTurn, recordFact } from "../../src/conformance/protocol.ts";
 import { existsSync, rmSync } from "node:fs";
-import { asText, isRecord } from "../../src/core/files.ts";
+import { asText, isRecord } from "../../src/core/disk/files.ts";
 import {
   answerText,
   approvalFact,
@@ -213,6 +213,10 @@ const conversation = (
           data: load(asText(body["threadId"]) ?? "").turns.toReversed(),
           nextCursor: null,
         });
+      case "thread/name/set":
+        if (body["threadId"] !== thread?.id) return refuse(id, "no such thread to name");
+        reply(id, {});
+        return notify("thread/name/updated", { threadName: asText(body["name"]) ?? null });
       case "account/read":
         return reply(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
       case "model/list":

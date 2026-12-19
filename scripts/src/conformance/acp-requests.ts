@@ -1,6 +1,6 @@
-import { isRecord, type Json } from "../core/files.ts";
-import { decide, type ApprovalKind } from "../driver/approvals.ts";
-import type { Preset } from "../driver/capabilities.ts";
+import { isRecord, type Json } from "../core/disk/files.ts";
+import { decide, type ApprovalKind } from "../driver-kit/approvals.ts";
+import type { Preset } from "../driver-kit/capabilities.ts";
 import { acpBench, replyOf, resumable, resultOf } from "./acp-kit.ts";
 import type { Bench } from "./bench.ts";
 import { expectOk, judge, probe, required, startThread, type Check, type Kit } from "./clause.ts";

@@ -1,6 +1,6 @@
 // What the pipe route is handed: a pipe that carries lines both ways, the provider that opens one
 // to a device, and a clock. Each is injected, so a test drives a cut or a deadline by hand; the
-// default clock (core/clock.ts, which the core's watch waits on too) is the one place this route
+// default clock (core/primitives/clock.ts, which the core's watch waits on too) is the one place this route
 // waits on real time.
 
 /** How the process behind a pipe exited, for a pipe a process stands behind. */
@@ -56,11 +56,11 @@ export const IDLE_MS = 60_000;
  */
 export const unwaited = (ending: Promise<unknown>): void => {
   ending.catch((error: unknown) => {
-    console.error("omo-harness: a pipe of the link could not be ended:", error);
+    console.error("fap-drivers: a pipe of the link could not be ended:", error);
   });
 };
 
-export { systemClock, type Clock } from "../core/clock.ts";
+export { systemClock, type Clock } from "../core/primitives/clock.ts";
 
 /** The complete lines of a byte stream read as UTF-8; a last line without its newline is dropped. */
 export async function* linesOf(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {

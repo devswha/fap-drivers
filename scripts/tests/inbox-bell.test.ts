@@ -12,8 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitForFile } from "../src/core/files.ts";
-import { hangBell, ringBell } from "../src/core/inbox-bell.ts";
+import { waitForFile } from "../src/core/disk/files.ts";
+import { hangBell, ringBell } from "../src/core/thread-store/inbox-bell.ts";
 import { makeRig } from "./support/rig.ts";
 
 // Every inbox hangs a bell for as long as it is open and takes it down when it closes. A hung bell

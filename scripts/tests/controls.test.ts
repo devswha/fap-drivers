@@ -2,11 +2,16 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { controlsDir, openControls, postControl, type Control } from "../src/core/controls.ts";
-import { bellSocket } from "../src/core/inbox-bell.ts";
-import { TurnId } from "../src/core/ids.ts";
+import {
+  controlsDir,
+  openControls,
+  postControl,
+  type Control,
+} from "../src/core/requests/controls.ts";
+import { bellSocket } from "../src/core/thread-store/inbox-bell.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
 
-// core/controls.ts (plan seam S2): a caller's process writes a control under the running turn's
+// core/requests/controls.ts (plan seam S2): a caller's process writes a control under the running turn's
 // folder and rings the bell; the runner settles each control once, and the caller waits a bounded
 // time for that settlement. A control nobody settled is settled by whoever gives up first.
 

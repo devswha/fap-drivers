@@ -1,8 +1,8 @@
 import { realpath } from "node:fs/promises";
-import type { Json } from "../../core/files.ts";
-import { REHAND, type McpServer } from "../../core/mcp-servers.ts";
-import type { ThreadContext } from "../../driver/contract.ts";
-import { StartRefused } from "../../driver/specs.ts";
+import type { Json } from "../../core/disk/files.ts";
+import { REHAND, type McpServer } from "../../core/env-secrets/mcp-servers.ts";
+import type { ThreadContext } from "../../driver-kit/contract.ts";
+import { StartRefused } from "../../driver-kit/specs.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { rootSetOf } from "./roots.ts";
 

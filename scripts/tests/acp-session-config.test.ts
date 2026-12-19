@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ThreadContext } from "../src/driver/contract.ts";
-import type { Ask, Frame } from "../src/driver/specs.ts";
+import type { ThreadContext } from "../src/driver-kit/contract.ts";
+import type { Ask, Frame } from "../src/driver-kit/specs.ts";
 import type { AcpVersion } from "../src/wire/acp/capabilities.ts";
 import { readInitialize } from "../src/wire/acp/negotiate.ts";
 import { openSession } from "../src/wire/acp/session.ts";

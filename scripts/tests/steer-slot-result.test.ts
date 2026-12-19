@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import { waitForFile, writeJson } from "../src/core/files.ts";
-import { TurnId } from "../src/core/ids.ts";
-import { runThread } from "../src/core/runner.ts";
-import { openSteer } from "../src/core/steers.ts";
-import { readResult, readTurns, turnFiles } from "../src/core/turns.ts";
+import { waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { TurnId } from "../src/core/primitives/ids.ts";
+import { runThread } from "../src/core/turn-runner/runner.ts";
+import { openSteer } from "../src/core/thread-store/steers.ts";
+import { readResult, readTurns, turnFiles } from "../src/core/thread-store/turns.ts";
 import { clientFor, ok, quiet, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 

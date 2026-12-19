@@ -1,6 +1,6 @@
-import { asText, type Json } from "../../core/files.ts";
-import type { HarnessEvent } from "../../driver/contract.ts";
-import type { Account } from "../../driver/surface-contract.ts";
+import { asText, type Json } from "../../core/disk/files.ts";
+import type { HarnessEvent } from "../../driver-kit/contract.ts";
+import type { Account } from "../../driver-kit/surface-contract.ts";
 import { requireCapability, type Short } from "./account.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { SIGN_IN } from "./session.ts";

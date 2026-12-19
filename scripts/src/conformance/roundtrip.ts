@@ -1,16 +1,8 @@
 import { join } from "node:path";
 import type { Verdict } from "./clause.ts";
-import {
-  capabilities,
-  content,
-  control,
-  CONTROL_FAKE,
-  replay,
-  requests,
-  requestScript,
-  updates,
-  type TripCheck,
-} from "./roundtrip-clauses.ts";
+import { capabilities, content, replay, updates, type TripCheck } from "./roundtrip-clauses.ts";
+import { control, CONTROL_FAKE } from "./roundtrip-control.ts";
+import { requests, requestScript } from "./roundtrip-requests.ts";
 import { sdkClient } from "./roundtrip-sdk.ts";
 import { openTrip, type TripOptions } from "./roundtrip-trip.ts";
 

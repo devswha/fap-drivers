@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord } from "../src/core/files.ts";
-import { Refusal } from "../src/core/result.ts";
+import { isRecord } from "../src/core/disk/files.ts";
+import { Refusal } from "../src/core/primitives/result.ts";
 import { PROTOCOL } from "../src/device/protocol.ts";
 
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
@@ -12,7 +12,7 @@ import { makeRig, type Rig } from "./support/rig.ts";
 // Gate review 19: what an older caller forwards (`call --device local`, `poll`) names a thread by
 // its whole id here, never by a name or the start of an id; a bare start of an id on a client bound
 // to a device is still read there; a device stream refused for its protocol says so. `events` is
-// run by hand, so it takes a name with or without `--cursor` (#101).
+// run by hand, so it takes a name with or without `--cursor` (sisyphuslabs/omo-harness-skill#101).
 
 let rig: Rig;
 let reach: Reach;
@@ -125,7 +125,7 @@ test("events --cursor follows a thread by name, start of id or whole id, as even
 });
 
 test("a poll of <this machine's name>/<id> reads the thread here", async () => {
-  const env = { OMO_HARNESS_MACHINE: "station" };
+  const env = { FAP_DRIVERS_MACHINE: "station" };
   const made = ok(await reach.client(env).thread_create({ harness: "echo", prompt: "a" }));
   ok(await reach.client(env).thread_read({ thread: made.thread.thread, wait_ms: WAIT_MS }));
 
@@ -145,7 +145,7 @@ test("a device that streams in another protocol is refused as an outdated skill"
       "process.exitCode = 1;",
     ].join("\n"),
   );
-  const link = join(reach.far, ".agents", "skills", "omo-harness");
+  const link = join(reach.far, ".agents", "skills", "fap-drivers");
   rmSync(link);
   symlinkSync(dir, link);
 
@@ -173,7 +173,7 @@ test("a device that streams in another protocol is refused as an outdated skill"
 // forms follow a thread in every workspace, as before the versioned stream, which says its scope.
 test("legacy poll, cursor and hand-run events streams reach every workspace; a versioned one keeps its scope", async () => {
   const { thread } = ok(await reach.client().thread_create({ harness: "echo" })).thread;
-  const other = { OMO_HARNESS_WORKSPACE: reach.far };
+  const other = { FAP_DRIVERS_WORKSPACE: reach.far };
   for (const flags of [
     ["poll", thread, "--wait-ms", "0"],
     ["events", thread, "--cursor", "--until-idle"],

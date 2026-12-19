@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { APPROVAL_KINDS, approvalNotice, decide } from "../src/driver/approvals.ts";
-import { capabilitiesProblem, PRESETS } from "../src/driver/capabilities.ts";
+import { APPROVAL_KINDS, approvalNotice, decide } from "../src/driver-kit/approvals.ts";
+import { capabilitiesProblem, PRESETS } from "../src/driver-kit/capabilities.ts";
 
 const table = () =>
   Object.fromEntries(

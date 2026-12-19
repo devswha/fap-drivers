@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { HarnessEvent, SteerOffer } from "../src/driver/contract.ts";
+import type { HarnessEvent, SteerOffer } from "../src/driver-kit/contract.ts";
 import { turnCost } from "../src/drivers/claude-sdk/cost.ts";
 import type { SdkQuery } from "../src/drivers/claude-sdk/load.ts";
 import { cutShort, namedBy, steerBook } from "../src/drivers/claude-sdk/steers.ts";

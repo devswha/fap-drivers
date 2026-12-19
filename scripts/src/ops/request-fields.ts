@@ -1,7 +1,7 @@
 import { s } from "../../vendor/surface/index.ts";
-import type { RequestsSetting } from "../driver/contract.ts";
+import type { RequestsSetting } from "../driver-kit/contract.ts";
 
-// The fields of a thread's requests (core/requests.ts): who answers them, set at create, and
+// The fields of a thread's requests (core/requests/requests.ts): who answers them, set at create, and
 // what request_answer takes beside the thread's address.
 
 // Checked by thread_create itself (request-setting.ts), which names what it takes.
