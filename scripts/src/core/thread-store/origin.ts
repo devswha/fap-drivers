@@ -127,10 +127,10 @@ export const machineId = (env: Env, host = hostname()): string =>
 
 export const nodeId = (machine: string, thread: string): string => `${machine}/${thread}`;
 
-const capped = (ancestors: readonly string[]) =>
+const capped = (ancestors: readonly string[], truncated = false) =>
   ancestors.length > ANCESTORS_CAP
     ? { ancestors: ancestors.slice(-ANCESTORS_CAP), truncated: true }
-    : { ancestors, truncated: false };
+    : { ancestors, truncated };
 
 /** The origin of a thread written before origins were recorded, derived from `parent_thread`. */
 export const legacyOrigin = (record: ThreadRecord, machine: string): Origin => {
@@ -162,13 +162,18 @@ const creatingRecord = async (
   }
 };
 
-const chained = (by: Creator, above: readonly string[], root: string, via: Origin["via"]) => ({
+export const extendOrigin = (
+  by: Creator,
+  above: Origin | undefined,
+  via: Origin["via"],
+  recorded_at = now(),
+): Origin => ({
   by,
   parent: by.id,
-  root,
-  ...capped(above),
+  root: above?.root ?? by.id,
+  ...capped([...(above?.ancestors ?? []), by.id], above?.truncated),
   via,
-  recorded_at: now(),
+  recorded_at,
 });
 
 /**
@@ -188,11 +193,11 @@ export const callerOrigin = async (
     const id = nodeId(machine, thread);
     const record = await creatingRecord(settings, thread);
     if (record === undefined) {
-      return chained({ kind: "harness_thread", id, machine }, [id], id, opts.via);
+      return extendOrigin({ kind: "harness_thread", id, machine }, undefined, opts.via);
     }
     const above = record.origin ?? legacyOrigin(record, machine);
     const by: Creator = { kind: "harness_thread", id, machine, harness: record.harness };
-    return chained(by, [...above.ancestors, id], above.root, opts.via);
+    return extendOrigin(by, above, opts.via);
   }
   const session = set(env["PI_SESSION_ID"]);
   if (session !== undefined) {
@@ -204,12 +209,12 @@ export const callerOrigin = async (
       machine,
       ...(session_file === undefined ? {} : { session_file }),
     };
-    return chained(by, [id], id, opts.via);
+    return extendOrigin(by, undefined, opts.via);
   }
   const terminal = set(env["HC_TERMINAL_ID"]);
   if (terminal !== undefined) {
     const id = `terminal:${terminal}@${machine}`;
-    return chained({ kind: "terminal", id, machine }, [id], id, opts.via);
+    return extendOrigin({ kind: "terminal", id, machine }, undefined, opts.via);
   }
   return {
     by: {
@@ -290,8 +295,7 @@ export const parseOrigin = (json: Json): Origin => {
     by,
     ...(parent === undefined ? {} : { parent }),
     root,
-    ...capped(ancestors.map(String)),
-    ...(truncated ? { truncated } : {}),
+    ...capped(ancestors.map(String), truncated),
     via,
     recorded_at,
   };

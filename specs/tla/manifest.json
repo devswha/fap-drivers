@@ -11,6 +11,15 @@
       ]
     },
     {
+      "id": "lineage-extension",
+      "spec": "specs/tla/lineage-extension.tla.ts",
+      "watch": [
+        "scripts/src/core/thread-store/origin.ts",
+        "scripts/src/core/subagents/subagents.ts",
+        "scripts/tests/origin.test.ts"
+      ]
+    },
+    {
       "id": "close-update",
       "spec": "specs/tla/close-update.tla.ts",
       "watch": [

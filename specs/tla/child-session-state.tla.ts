@@ -1,9 +1,11 @@
 // A child session and its parent can both announce the same boundary.
-let active = true;
-let open = true;
-let began = 1;
+// The first snapshot can create the child record (and its origin) while idle,
+// before the first turn. Resuming reuses that record.
+let active = false;
+let open = false;
+let began = 0;
 let results = 0;
-let reported = "running";
+let reported = "idle";
 let outcome = "";
 let overwritten = false;
 export function childIdle() {
@@ -43,4 +45,4 @@ export function resume() {
 }
 export const synchronized = () => active === open && active === (reported === "running");
 export const balanced = () => open ? began === results + 1 : began === results;
-export const preserved = () => !overwritten && (reported !== "idle" || outcome === "success");
+export const preserved = () => !overwritten && (reported !== "idle" || began === 0 || outcome === "success");
