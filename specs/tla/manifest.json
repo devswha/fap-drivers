@@ -305,6 +305,15 @@
         "scripts/src/link/subscribe.ts",
         "scripts/src/link/redial.ts"
       ]
+    },
+    {
+      "id": "link-host-end",
+      "spec": "specs/tla/link-host-end.tla.ts",
+      "watch": [
+        "scripts/src/link/serve.ts",
+        "scripts/src/link/pipe.ts",
+        "scripts/src/link/frames.ts"
+      ]
     }
   ]
 }

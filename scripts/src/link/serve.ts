@@ -256,10 +256,18 @@ export const serveLink = async (
     return send({ id, error: { code: ERROR_REPLY.failed, message, data: error } });
   };
   let last = 0;
+  // A for-await break joins return() before finally, but return may need EOF.
+  let reader: AsyncIterator<string> | undefined;
   settle();
   try {
-    for await (const line of pipe.lines) {
-      const frame = callerFrame(line);
+    reader = pipe.lines[Symbol.asyncIterator]();
+    for (;;) {
+      const line = await reader.next();
+      if (line.done) {
+        reader = undefined;
+        break;
+      }
+      const frame = callerFrame(line.value);
       if (frame === undefined) break;
       if ("id" in frame) {
         if (frame.id <= last) break;
@@ -271,10 +279,15 @@ export const serveLink = async (
       if (!dispatch(frame)) break;
     }
   } finally {
-    for (const feed of feeds.values()) feed.stop();
-    await Promise.all(work.values());
+    leaving = true;
     idle?.abort();
-    await pipe.close();
+    try {
+      for (const feed of feeds.values()) feed.stop();
+      await Promise.all(work.values());
+      await pipe.close();
+    } finally {
+      await reader?.return?.();
+    }
   }
   if (defect !== undefined) throw defect;
 };

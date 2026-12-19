@@ -12,6 +12,11 @@ for (const path of ["invalid", "close", "cleanup error"]) {
     const failure = new Error("reader cleanup failed");
     const replies: string[] = [];
     let closed = false;
+    const releaseReader = async () => {
+      returning.resolve(closed);
+      await pair.far.ended;
+      if (path === "cleanup error") throw failure;
+    };
     const pipe: Pipe = {
       ...pair.far,
       async write(line) {
@@ -30,16 +35,14 @@ for (const path of ["invalid", "close", "cleanup error"]) {
               yield encode({ id: 2, method: "close", params: {} });
             } else yield "not a frame";
           } finally {
-            returning.resolve(closed);
-            await pair.far.ended;
-            if (path === "cleanup error") throw failure;
+            await releaseReader();
           }
         },
       },
     };
-    const served = serveLink(pipe, virtualClock().clock, () => Promise.resolve({ kind: "ok" })).catch(
-      (error: unknown) => error,
-    );
+    const served = serveLink(pipe, virtualClock().clock, () =>
+      Promise.resolve({ kind: "ok" }),
+    ).catch((error: unknown) => error);
     const released = await returning.promise;
     if (!released) pair.cut(); // Release the broken implementation without advancing idle time.
     expect(await served).toBe(path === "cleanup error" ? failure : undefined);
