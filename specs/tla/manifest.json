@@ -21,6 +21,16 @@
       ]
     },
     {
+      "id": "socket-roster",
+      "spec": "specs/tla/socket-roster.tla.ts",
+      "watch": [
+        "scripts/src/core/fleet/hc-client.ts",
+        "scripts/src/core/fleet/hc-rpc.ts",
+        "scripts/src/device/roster.ts",
+        "scripts/tests/hc-client.test.ts"
+      ]
+    },
+    {
       "id": "lineage-extension",
       "spec": "specs/tla/lineage-extension.tla.ts",
       "watch": [

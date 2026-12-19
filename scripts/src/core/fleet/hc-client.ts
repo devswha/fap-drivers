@@ -85,8 +85,8 @@ export const hcMachineList = async (
     signal === undefined ? {} : { signal },
   );
   const machineRows = rosterReply["machines"];
-  const machines = Array.isArray(machineRows) ? machineRows.filter(isRecord) : [];
-  return { machines };
+  if (!Array.isArray(machineRows)) throw new Error("machine.list response lacks a machines array");
+  return { machines: machineRows.filter(isRecord) };
 };
 
 export const hcMachineExec = async (

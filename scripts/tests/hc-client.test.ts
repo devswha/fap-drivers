@@ -20,7 +20,7 @@ import { HcRpcError } from "../src/core/fleet/hc-rpc.ts";
 import { existingHcSocket, hcSocketCandidates, hcSocketPath } from "../src/core/fleet/hc-socket.ts";
 import { isRecord, type Json } from "../src/core/disk/files.ts";
 import { runOn, transportOf } from "../src/device/reach.ts";
-import { reachRoster } from "../src/device/roster.ts";
+import { devicesFrom, reachRoster } from "../src/device/roster.ts";
 import { fapDriver } from "../src/driver-kit/fap.ts";
 import { kit } from "../src/driver-kit/kit.ts";
 import type { FapSpec } from "../src/driver-kit/fap-spec.ts";
@@ -45,6 +45,8 @@ afterEach(async () => {
   rig.dispose();
 });
 
+const disconnect = Symbol("close without replying");
+
 type RpcHandler = (method: string, params: Record<string, unknown>) => unknown;
 
 const listenRpc = async (socketPath: string, handler: RpcHandler): Promise<Server> => {
@@ -64,6 +66,10 @@ const listenRpc = async (socketPath: string, handler: RpcHandler): Promise<Serve
             const params = isRecord(parsed["params"]) ? parsed["params"] : {};
             (async () => handler(method, params))()
               .then((result) => {
+                if (result === disconnect) {
+                  conn.end();
+                  return;
+                }
                 conn.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
               })
               .catch((error: unknown) => {
@@ -141,6 +147,33 @@ test("socket discovery honors priority and isolates temp test homes", () => {
   const realCandidates = hcSocketCandidates({ HOME: real, XDG_RUNTIME_DIR: "/tmp/rt-test" }, real);
   expect(realCandidates[0]).toBe("/tmp/rt-test/herdr-core/default.sock");
 });
+
+for (const [name, reply] of [
+  ["missing list", {}],
+  ["wrong list type", { machines: "unpublished payload" }],
+  ["null result", null],
+  ["early EOF", disconnect],
+] as const) {
+  test(`socket roster distinguishes ${name} from an empty list and recovers`, async () => {
+    const sock = join(rig.base, "roster.sock");
+    const row = { name: "worker", state: "connected" };
+    const replies: unknown[] = [reply, { machines: [] }, { machines: [null, row] }];
+    await listenRpc(sock, () => replies.shift());
+    const env = { ...testEnv(rig), PATH: barePath(), HC_SOCKET: sock };
+    const { settings } = connect({ env, home: rig.base });
+    const scan = async () => devicesFrom("hc", await reachRoster(settings), { rows: [] });
+    const failed = await scan();
+    expect(failed.reach_error).toContain("machine.list");
+    expect(failed.reach_error).not.toContain("unpublished payload");
+    const empty = await scan();
+    expect(empty).not.toHaveProperty("reach_error");
+    expect(empty.devices).toHaveLength(1);
+    const recovered = await scan();
+    expect(recovered).not.toHaveProperty("reach_error");
+    expect(recovered.devices.map((device) => device.name)).toEqual(["local", "worker"]);
+    expect(replies).toHaveLength(0);
+  });
+}
 
 test("hcMachineList and hcMachineExec talk directly over Unix socket without hc on PATH", async () => {
   const sock = join(rig.base, "hc.sock");
