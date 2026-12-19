@@ -26,3 +26,6 @@ export const compareTurnIds = (left: TurnId, right: TurnId): number => {
   if (left.length !== right.length) return left.length - right.length;
   return left === right ? 0 : left < right ? -1 : 1;
 };
+
+export const atOrAfterTurn = (turn: TurnId, start: string): boolean =>
+  isTurnId(start) ? compareTurnIds(turn, start) >= 0 : turn >= start;

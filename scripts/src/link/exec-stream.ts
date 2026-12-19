@@ -35,7 +35,7 @@ export async function* resumed(asked: FollowOptions, redial: Redial): AsyncGener
   for (;;) {
     try {
       for await (const value of redial.dial(options)) {
-        resume.heard(value);
+        if (!resume.heard(value)) continue;
         if (value.kind === "cursor") {
           if (start !== undefined) continue;
           start = value.seq;

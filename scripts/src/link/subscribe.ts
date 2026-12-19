@@ -147,10 +147,13 @@ export const pipeSubscription = (
     event: (json) => {
       if (feed !== own) return;
       const value = deliveredOf(JSON.stringify(json));
-      if (value !== undefined) resume.heard(value);
       // A value the caller cannot read, or the start of a redial, whose own start the consumer
       // already has, is never handed over and frees its credit all the same.
-      if (value === undefined || (value.kind === "cursor" && start !== undefined)) {
+      if (
+        value === undefined ||
+        !resume.heard(value) ||
+        (value.kind === "cursor" && start !== undefined)
+      ) {
         took(own);
         return;
       }

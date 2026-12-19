@@ -22,7 +22,8 @@ export function redial() {
 }
 export function earlier() {
   if (phase !== "connected" && phase !== "resumed") return;
-  earlierSeen = explicitSeq || phase === "resumed";
+  const hostSent = explicitSeq || phase === "resumed";
+  earlierSeen = hostSent && explicitSeq;
   phase = "advanced";
 }
 export function wanted() {
