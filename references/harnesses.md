@@ -14,9 +14,43 @@ Every child loses an empty or missing `SSL_CERT_FILE` or `SSL_CERT_DIR` from its
 
 Contents: agy, agy-acp, claude, claude-acp, codex, fx, omp, omo, omo-compatible, opencode, t3code, signing in without a browser.
 
+## Interactive terminal
+
+Use `terminal-interactive` only with someone watching the terminal. Check the selected harness's
+`surfaces` for an available row with `capabilities.interactive_terminal` set to `true`. A create
+must supply all three settings shown below. Automatic selection skips this surface.
+
+```ts
+const result = await fap.thread_create({
+  harness: "agy",
+  surface: "terminal-interactive",
+  permission_preset: "full-access",
+  requests: "wait",
+  prompt: "Review the current diff.",
+})
+```
+
+The terminal runs the bare `agy`, `claude` or `codex` command with the user's own settings.
+This includes any permissions already granted and the agent's usual server selection. The bridge
+adds no permission or daemon flags. Only use this surface where the host and person permit
+`full-access`, since the bridge cannot enforce a lower ceiling or promise that the CLI will ask.
+A request for a narrower preset fails. For a restricted review, use a surface that offers the
+requested restrictions.
+
+When hc reports a blocked terminal, the turn emits a notice with the terminal name. Review the
+folder or tool request there. The bridge checks once per second for up to 600 checks per dialog.
+It never answers a prompt or sends the task a second time. These native dialogs have no
+`request_answer` ID. After a timeout, inspect the terminal before deciding what to do next.
+A pre-existing busy turn is left alone. When the original terminal is gone, resume fails.
+
+The CLI chooses its model, shown as `native` in the thread. Leave out model, reasoning, session
+adoption, config, extra arguments, additional directories, checks and handed credentials. The
+thread owns a new terminal and reuses it across turns. A terminal bridge reads responses from the
+screen and offers prompted structured output. It reports neither token usage nor tool calls.
+
 ## agy
 
-Antigravity's CLI in headless print mode. One process per turn.
+The default surface runs Antigravity's CLI in headless print mode. One process per turn.
 
 ```text
 agy --input-format stream-json --output-format stream-json --model <model>
@@ -63,7 +97,7 @@ Watching and taking over. The ACP session id is agy's conversation id (`session_
 
 ## claude
 
-Three surfaces, in order: `sdk` (the Claude Agent SDK), `print` (one process per turn), `terminal` (the terminal bridge running `claude`). The first usable one is chosen at `thread_create` and recorded as the thread's `surface`; a thread created before surfaces existed runs on `print`.
+Three automatic surfaces, in order: `sdk` (the Claude Agent SDK), `print` (one process per turn), `terminal` (the terminal bridge running `claude`). The first usable one is chosen at `thread_create` and recorded as the thread's `surface`; a thread created before surfaces existed runs on `print`.
 
 ### sdk
 
@@ -124,7 +158,7 @@ The Codex default is the built-in `codex` harness (below), which talks to the Co
 
 ## codex
 
-Four surfaces, tried in this order when a thread is created; the thread keeps the one it got.
+Four automatic surfaces run in this order. A thread keeps the selected surface.
 
 | surface | what runs | usable when |
 |---|---|---|

@@ -25,11 +25,12 @@ const hostWith = (folder: string) => ({
   which: () => undefined,
 });
 
-test("claude offers the Agent SDK first, then print mode, then the terminal", () => {
+test("claude offers the Agent SDK first, then print mode and both terminals", () => {
   expect(surfacesOf(claude(kit)).map((surface) => surface.id)).toEqual([
     "sdk",
     "print",
     "terminal",
+    "terminal-interactive",
   ]);
 });
 

@@ -44,7 +44,9 @@ type Surface = NonNullable<HarnessRow["surfaces"]>[number];
 /** The surface a session of this face runs on: the one named, else the first available. */
 export const surfaceOf = (row: HarnessRow, wanted?: string): Surface | undefined =>
   row.surfaces?.find((surface) =>
-    wanted === undefined ? surface.available : surface.id === wanted,
+    wanted === undefined
+      ? surface.available && !surface.capabilities.interactive_terminal
+      : surface.id === wanted,
   );
 
 const probedOn = (surface: Surface | undefined, version: AcpVersion): Json | undefined => {

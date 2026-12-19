@@ -105,7 +105,7 @@ const ownRow = async (
     ),
   );
   const at = Math.max(
-    rows.findIndex((row) => row.available),
+    rows.findIndex((row) => row.available && !row.capabilities.interactive_terminal),
     0,
   );
   const chosen = rows[at];

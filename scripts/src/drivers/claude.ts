@@ -12,7 +12,7 @@ import type {
 import type { Frame, Step } from "../driver-kit/specs.ts";
 import { asNumber, asText, isRecord } from "../core/disk/files.ts";
 import { assertNever } from "../core/primitives/result.ts";
-import { terminalSurface } from "../driver-kit/terminal-surface.ts";
+import { interactiveTerminal, terminalSurface } from "../driver-kit/terminal-surface.ts";
 import { sdkSurface } from "./claude-sdk/surface.ts";
 import { forkAtLaunch } from "../driver-kit/fork-at-launch.ts";
 import { ownSurface } from "../driver-kit/surfaces.ts";
@@ -274,6 +274,7 @@ export const driver = (kit: DriverKit): Driver => {
       sdkSurface(),
       ownSurface(own, "print", forkAtLaunch("Claude")),
       terminalSurface({ argv: ["claude", "--dangerously-skip-permissions"] }, own.label),
+      interactiveTerminal("claude", own.label),
     ],
   };
 };

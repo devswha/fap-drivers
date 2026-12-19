@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { startTerminal, type Hc } from "../src/bridges/terminal-start.ts";
+import { afterDialog, startTerminal, type Hc } from "../src/bridges/terminal-start.ts";
 
 // A stand-in for herdr-core holding one terminal: `get` reports its state, `interrupt` and
 // `wait` are logged, and `idleAfter` waits pass before the agent reads idle.
@@ -60,5 +60,58 @@ test("an idle terminal is taken as it is", async () => {
   const { log, hc, pause } = terminal("idle", 1);
 
   expect(await startTerminal("fap-t1", ["agy"], "/repo", { hc, pause })).toBeUndefined();
+  expect(log).toEqual([]);
+});
+
+test("an interactive start never adopts a named worker or interrupts a person's running turn", async () => {
+  const { log, hc, pause } = terminal("working", 1);
+  expect(await startTerminal("t", ["agy"], "/repo", { hc, pause, interactive: "new" })).toContain(
+    "already exists",
+  );
+  expect(
+    await startTerminal("t", ["agy"], "/repo", { hc, pause, interactive: "resume" }),
+  ).toContain("working");
+  const missing: Hc = () => Promise.resolve({ code: 1, out: "missing" });
+  expect(
+    await startTerminal("t", ["agy"], "/repo", { hc: missing, pause, interactive: "resume" }),
+  ).toContain("cannot find");
+  expect(log).toEqual([]);
+});
+
+test("an interactive terminal gives the person time to decide without typing or interrupting", async () => {
+  const notices: string[] = [];
+  let reads = 0;
+  const hc: Hc = async (verb) => {
+    expect(verb).toBe("get");
+    reads += 1;
+    const state = reads <= 45 ? "blocked" : "idle";
+    return { code: 0, out: JSON.stringify({ status: { state } }) };
+  };
+  const deps = { hc, pause: () => Promise.resolve(), interactive: "resume" as const };
+  expect(await startTerminal("t", ["agy"], "/repo", deps)).toBeUndefined();
+  expect(
+    await afterDialog(
+      "t",
+      deps,
+      (text) => notices.push(text),
+      () => false,
+    ),
+  ).toBe("idle");
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toContain("hc attach t");
+});
+
+test("an interrupted or unanswered dialog stays blocked", async () => {
+  const { log, hc, pause } = terminal("blocked", 0);
+  for (const stopped of [true, false]) {
+    expect(
+      await afterDialog(
+        "t",
+        { hc, pause },
+        () => {},
+        () => stopped,
+      ),
+    ).toBe("blocked");
+  }
   expect(log).toEqual([]);
 });

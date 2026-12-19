@@ -60,6 +60,8 @@ export type Capabilities = {
    * `failures`. Absent for every harness that reports them.
    */
   readonly tool_calls_unreported?: true;
+  /** Only an explicit create may start this native UI. A person answers its prompts in the terminal. */
+  readonly interactive_terminal?: true;
   /** Sign-in state is readable without a turn. Absent means false. */
   readonly account?: boolean;
   /** A model or reasoning change reaches a live conversation. Absent means false. */
@@ -100,7 +102,12 @@ export const defaultPreset = (
 
 const FEATURES = ["steer", "resume", "fork"] as const;
 const OPTIONAL_FLAGS = ["account", "live_reconfigure"] as const;
-const TRUE_FLAGS = ["strict_schema", "tool_calls_unreported", "requires_sender"] as const;
+const TRUE_FLAGS = [
+  "strict_schema",
+  "tool_calls_unreported",
+  "requires_sender",
+  "interactive_terminal",
+] as const;
 type Feature = (typeof FEATURES)[number];
 
 export type Need =

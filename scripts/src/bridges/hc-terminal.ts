@@ -14,10 +14,20 @@ import {
 import { existingHcSocket } from "../core/fleet/hc-socket.ts";
 import { readAnswer } from "./screen.ts";
 import { terminalName } from "./terminal-name.ts";
-import { json, startTerminal, statusOf, type Frame } from "./terminal-start.ts";
+import {
+  acceptsInput,
+  afterDialog,
+  json,
+  startTerminal,
+  statusOf,
+  type Frame,
+} from "./terminal-start.ts";
 
 // Bun may drop the `--` before the agent's argv, so it is skipped only when present.
-const given = process.argv.slice(2);
+const mode = process.argv[2];
+const interactive =
+  mode === "--interactive" ? "new" : mode === "--interactive-resume" ? "resume" : undefined;
+const given = process.argv.slice(interactive === undefined ? 2 : 3);
 const agent = given[0] === "--" ? given.slice(1) : given;
 const thread = process.env["FAP_THREAD"] ?? Bun.randomUUIDv7();
 const name = terminalName(thread);
@@ -152,12 +162,35 @@ const waitedOf = (code: number, out: string): Waited => {
 };
 
 let aborted = false;
+let sentPrompt = false;
+const dialog = () =>
+  afterDialog(
+    name,
+    { hc, pause: Bun.sleep },
+    (text) => emit({ type: "notice", text }),
+    () => aborted,
+  );
+const held = (state: string | undefined): void =>
+  emit({
+    type: "turn_ended",
+    status: aborted ? "interrupted" : "error",
+    error: `No message sent. Check interactive terminal ${name} (${state ?? "unverified"}).`,
+  });
 
 const turn = async (id: string, message: string): Promise<void> => {
   aborted = false;
   emit({ type: "ack", id, status: "active" });
   emit({ type: "session", id: name });
+  if (interactive) {
+    const state = await dialog();
+    if (aborted || !acceptsInput(state)) return held(state);
+  }
   const before = await hc("read", name, "--lines", String(HISTORY_LINES));
+  if (interactive) {
+    const state = asText((await statusOf(hc, name))["state"]);
+    if (aborted || before.code !== 0 || !acceptsInput(state)) return held(state);
+  }
+  sentPrompt = true;
   // After `--` a message that starts with "-" is text, not an option of hc's.
   const sent = await hc(
     "send",
@@ -170,9 +203,26 @@ const turn = async (id: string, message: string): Promise<void> => {
     message,
   );
   let waited = waitedOf(sent.code, sent.out);
-  while (!waited.ended) {
+  for (;;) {
+    if (interactive && aborted) break;
+    if (interactive && waited.status === "blocked") {
+      const state = await dialog();
+      if (state !== "working" || aborted) {
+        waited = { ended: true, status: state ?? "unknown" };
+        break;
+      }
+    } else if (waited.ended) break;
     const again = await hc("wait", name, "--json", "--timeout", String(TURN_WAIT_S));
     waited = waitedOf(again.code, again.out);
+  }
+  sentPrompt = false;
+  if (interactive && (aborted || !acceptsInput(waited.status))) {
+    emit({
+      type: "turn_ended",
+      status: aborted ? "interrupted" : "error",
+      error: `Check interactive terminal ${name} (${waited.status}). Do not resend the message.`,
+    });
+    return;
   }
   const read = async (lines: number) => (await hc("read", name, "--lines", String(lines))).out;
   const response = await readAnswer(before.out, message, read, HISTORY_LINES);
@@ -200,7 +250,11 @@ const handle = async (frame: Frame): Promise<void> => {
   const id = typeof frame["id"] === "string" ? frame["id"] : "";
   switch (frame["type"]) {
     case "hello": {
-      const failed = await startTerminal(name, agent, process.cwd(), { hc, pause: Bun.sleep });
+      const failed = await startTerminal(name, agent, process.cwd(), {
+        hc,
+        pause: Bun.sleep,
+        ...(interactive === undefined ? {} : { interactive }),
+      });
       if (failed === undefined) emit({ type: "ready", id });
       else {
         process.stderr.write(`terminal ${name} not ready: ${failed}\n`);
@@ -216,7 +270,7 @@ const handle = async (frame: Frame): Promise<void> => {
       return;
     case "abort":
       aborted = true;
-      await hc("interrupt", name);
+      if (!interactive || sentPrompt) await hc("interrupt", name);
       return;
     default:
       return;
