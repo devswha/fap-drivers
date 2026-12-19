@@ -2,7 +2,7 @@ import type { Control } from "../core/requests/controls.ts";
 import { openRequests, type Requests } from "../core/requests/requests.ts";
 import type { HarnessEvent, ThreadContext, TurnIo } from "./contract.ts";
 import type { Clock } from "./rpc-answers.ts";
-import type { RpcChild } from "./rpc-child.ts";
+import { onChildEnd, type RpcChild } from "./rpc-child.ts";
 import { askOf } from "./rpc-follow.ts";
 import type { Frame, Peer, PeerIo } from "./specs.ts";
 
@@ -103,7 +103,9 @@ export const peering = (
     // A peer that cannot answer leaves the harness waiting forever, so the child is ended.
     const failed = async (error: unknown): Promise<void> => {
       tell({ type: "notice", text: `the harness's request failed: ${failure(error)}` });
-      await child.stop();
+      await child.stop().catch((reason: unknown) => {
+        tell({ type: "notice", text: `the harness did not stop cleanly: ${failure(reason)}` });
+      });
     };
     const unlisten = child.listen((frame) => {
       let serving: Promise<Frame> | undefined;
@@ -115,7 +117,7 @@ export const peering = (
       }
       void serving?.then((reply) => child.send(reply), failed);
     });
-    const closed = child.child.exited.then(async () => {
+    const closed = onChildEnd(child.child, async () => {
       unlisten();
       ended.abort();
       controls.end();

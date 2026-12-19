@@ -20,7 +20,6 @@ export function failed() {
 export function publish() {
   if (!exited || drain === "pending" || result !== "pending") return;
   result = drain;
-  if (result === "failed") return;
   alive = false;
   peer = false;
   timer = false;
