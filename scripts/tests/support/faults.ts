@@ -1,3 +1,4 @@
+import { MessageChannel } from "node:worker_threads";
 import { writeFileSync } from "node:fs";
 import * as tail from "../../src/core/disk/tail.ts";
 import { mock } from "bun:test";
@@ -50,16 +51,31 @@ if (waiting) {
   // NO_RESCAN: a wait wakes only on the change notice its test sends (SIGUSR2, once the change is
   // made), never on the periodic rescan or a platform watch that may not be armed yet.
   const noticed = noticedWatching();
-  if (process.env["NO_RESCAN"]) process.on("SIGUSR2", noticed.notice);
+
   void mock.module("../../src/core/disk/tail.ts", () => ({
     ...tail,
     watchPaths: (...args: Parameters<typeof watch>) => {
       const [paths, rescan_ms] = args;
-      const changes = process.env["NO_RESCAN"]
-        ? watch(paths, rescan_ms, noticed.watching)
-        : watch(...args);
+      // A signal listener alone does not keep Bun 1.5 alive. Mirror the real watch's
+      // lifetime with a referenced port. Only SIGUSR2 delivers a change; no timer rescans.
+      const channel = process.env["NO_RESCAN"] ? new MessageChannel() : undefined;
+      const notify = () => channel?.port2.postMessage(null);
+      if (channel) {
+        channel.port1.on("message", noticed.notice);
+        channel.port1.ref();
+        process.on("SIGUSR2", notify);
+      }
+      const changes = channel ? watch(paths, rescan_ms, noticed.watching) : watch(...args);
       return {
         ...changes,
+        close: () => {
+          if (channel) {
+            process.off("SIGUSR2", notify);
+            channel.port1.close();
+            channel.port2.close();
+          }
+          changes.close();
+        },
         next: () => {
           writeFileSync(waiting, "");
           return changes.next();
