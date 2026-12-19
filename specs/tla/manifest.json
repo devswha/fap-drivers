@@ -152,6 +152,15 @@
       ]
     },
     {
+      "id": "exit-witness",
+      "spec": "specs/tla/exit-witness.tla.ts",
+      "watch": [
+        "scripts/tests/support/exit-witness.ts",
+        "scripts/tests/acp-v2-turn.test.ts",
+        "scripts/tests/exit-witness.test.ts"
+      ]
+    },
+    {
       "id": "watch-outage",
       "spec": "specs/tla/watch-outage.tla.ts",
       "watch": [

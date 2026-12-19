@@ -259,8 +259,7 @@ test("ohs#199: v2 recovery ends a live orphan uniformly and logs a warning notic
       expect(lock?.child_pid).toBeNumber();
       const runnerPid = lock?.pid ?? 0;
       const agentPid = lock?.child_pid ?? 0;
-      signalProcess(runnerPid, "SIGKILL");
-      await exitedPid(runnerPid);
+      await exitedPid(runnerPid, () => signalProcess(runnerPid, "SIGKILL"));
 
       const result1Path = turnFiles(threadDir, TurnId("t0001")).result;
       if (waitForExitFirst) {
