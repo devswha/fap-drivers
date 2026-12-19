@@ -135,7 +135,8 @@ test("a failed bell removal still wakes the reader and refuses the outstanding a
   const bell = join(dir, "turns", ".controls");
   rmSync(bell);
   mkdirSync(bell);
-  await expect(controls.close()).rejects.toThrow();
+  const failure: unknown = await controls.close().catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(Error);
   expect(first.done).not.toBe(true);
   expect(await readJson(join(folder, "pending.settled.json"))).toMatchObject({
     ok: false,

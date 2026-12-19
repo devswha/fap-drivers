@@ -207,10 +207,11 @@ export const openControls = (options: ControlsOptions): Controls => {
     }
   };
   // A scan that fails stops offering; its failure is the close's, so it is never unhandled.
-  const scanning = scan().then(
-    () => undefined,
-    (error: unknown) => error,
-  );
+  const failures: unknown[] = [];
+  const record = (error: unknown): void => {
+    failures.push(error);
+  };
+  const scanning = scan().catch(record);
   async function* items(): AsyncGenerator<Control> {
     for (;;) {
       if (closed) return;
@@ -227,16 +228,23 @@ export const openControls = (options: ControlsOptions): Controls => {
     close: async () => {
       closed = true;
       changes.close();
-      await unhang();
       wake?.();
-      const broke = await scanning;
+      // Removing a bell may throw synchronously. Still join the scanner and
+      // refuse each outstanding answer before reporting teardown failures.
+      try {
+        await unhang();
+      } catch (error) {
+        record(error);
+      }
+      await scanning;
       queue.length = 0;
       const left = unavailable("The turn ended before it took the answer.");
-      for (const name of await readdir(dir)) {
+      for (const name of (await readdir(dir).catch(record)) ?? []) {
         const id = idOf(name);
-        if (id !== undefined) await settleFile(dir, id, left);
+        if (id !== undefined) await settleFile(dir, id, left).catch(record);
       }
-      if (broke !== undefined) throw broke;
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "Control teardown failed");
     },
   };
 };
