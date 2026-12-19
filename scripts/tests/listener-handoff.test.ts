@@ -23,6 +23,7 @@ for (const bell of ["controls", "inbox"] as const) {
     const rig = makeRig();
     try {
       const dir = await rig.thread({ mode: "rpc" });
+      await rig.queue(dir, "first");
       const previous = open(dir, TurnId("t0001"));
       await previous.close();
       const next = open(dir, TurnId("t0002"));
@@ -43,6 +44,7 @@ for (const bell of ["controls", "inbox"] as const) {
     const rig = makeRig();
     try {
       const dir = await rig.thread({ mode: "rpc" });
+      await rig.queue(dir, "first");
       const listener = open(dir, TurnId("t0001"));
       const path = join(dir, "turns", `.${bell}`);
       unlinkSync(path);
