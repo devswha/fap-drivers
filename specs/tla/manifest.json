@@ -20,6 +20,15 @@
       ]
     },
     {
+      "id": "acp-launch",
+      "spec": "specs/tla/acp-launch.tla.ts",
+      "watch": [
+        "scripts/src/wire/acp/terminal.ts",
+        "scripts/src/wire/acp/served.ts",
+        "scripts/tests/acp-terminal.test.ts"
+      ]
+    },
+    {
       "id": "terminal-ready",
       "spec": "specs/tla/terminal-ready.tla.ts",
       "watch": [
