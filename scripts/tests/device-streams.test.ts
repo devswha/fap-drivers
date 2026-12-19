@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
-import { KIT_ENV } from "../src/conformance/protocol.ts";
 import { waitForFile } from "../src/core/disk/files.ts";
 import type { WatchLine } from "../src/core/calls/follow.ts";
 import {
@@ -31,6 +30,9 @@ let client: Harness;
 
 beforeEach(() => {
   rig = makeRig();
+  // Every sender and watcher snapshots the same gate. Only the release file changes.
+  rig.hold();
+  rig.release();
   reach = makeReach(rig, "ssh");
   client = reach.client();
 });
@@ -160,24 +162,26 @@ test("a reach that cannot even be started drops that one subscription with a not
     FAP_DRIVERS_POINTER_RESCAN_MS: "600000",
   });
 
-  const notice = await readUntil(watcher.stdout, (text) => text.includes("far-box/afar notice "));
-  rmSync(join(broken, "ssh"));
-  symlinkSync(join(import.meta.dir, "support", "fake-reach.sh"), join(broken, "ssh"));
-  const hold = rig.held.slice(0, -".held".length);
-  const holding = reach.client({ [KIT_ENV.mode]: "hold", [KIT_ENV.hold]: hold });
-  ok(await holding.thread_send({ thread: "afar", message: "after" }));
-  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
-  pokePointers();
-  await readUntil(watcher.stdout, (text) => text.includes("far-box/afar turn_started t0002"));
-  rig.release();
-  const ended = await readUntil(watcher.stdout, (text) =>
-    text.includes("far-box/afar turn_ended t0002"),
-  );
-  watcher.kill();
-  await watcher.exited;
+  try {
+    const notice = await readUntil(watcher.stdout, (text) => text.includes("far-box/afar notice "));
+    rig.hold();
+    ok(await client.thread_send({ thread: "afar", message: "after" }));
+    expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+    rmSync(join(broken, "ssh"));
+    symlinkSync(join(import.meta.dir, "support", "fake-reach.sh"), join(broken, "ssh"));
+    pokePointers();
+    await readUntil(watcher.stdout, (text) => text.includes("far-box/afar turn_started t0002"));
+    rig.release();
+    const ended = await readUntil(watcher.stdout, (text) =>
+      text.includes("far-box/afar turn_ended t0002"),
+    );
 
-  expect(notice).toMatch(/far-box\/afar notice .*ENOENT/);
-  expect(ended).toContain("far-box/afar turn_ended t0002 success echo: after");
+    expect(notice).toMatch(/far-box\/afar notice .*ENOENT/);
+    expect(ended).toContain("far-box/afar turn_ended t0002 success echo: after");
+  } finally {
+    watcher.kill();
+    await watcher.exited;
+  }
 }, 60_000);
 
 test("a pointer whose machine cannot be resolved shows a notice, and stays in the watch", async () => {
@@ -277,15 +281,14 @@ test("an initial outage before any cursor replays turns from the initial turn fo
   let out = "";
   try {
     out += await readUntil(watcher.stdout, (text) => text.includes("far-box/afar notice "));
-    rmSync(join(broken, "ssh"));
-    symlinkSync(join(import.meta.dir, "support", "fake-reach.sh"), join(broken, "ssh"));
     // t0002 starts and completes while the watcher has never received a seq/cursor yet.
     ok(await reach.there.thread_send({ thread: created.thread.thread, message: "missed-initial" }));
     await quietAll(reach.there);
-    const hold = rig.held.slice(0, -".held".length);
-    const holding = reach.client({ [KIT_ENV.mode]: "hold", [KIT_ENV.hold]: hold });
-    ok(await holding.thread_send({ thread: "afar", message: "after-reconnect" }));
+    rig.hold();
+    ok(await client.thread_send({ thread: "afar", message: "after-reconnect" }));
     expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+    rmSync(join(broken, "ssh"));
+    symlinkSync(join(import.meta.dir, "support", "fake-reach.sh"), join(broken, "ssh"));
     pokePointers();
     out += await readUntil(watcher.stdout, (text) =>
       text.includes("far-box/afar turn_started t0003"),
@@ -328,9 +331,8 @@ test("across watcher restarts, persisted watch cursor resumes without dropping c
   // t0002 runs and ends while no watcher process is running.
   ok(await reach.there.thread_send({ thread: created.thread.thread, message: "during-restart" }));
   await quietAll(reach.there);
-  const hold = rig.held.slice(0, -".held".length);
-  const holding = reach.client({ [KIT_ENV.mode]: "hold", [KIT_ENV.hold]: hold });
-  ok(await holding.thread_send({ thread: "afar", message: "after-restart" }));
+  rig.hold();
+  ok(await client.thread_send({ thread: "afar", message: "after-restart" }));
   expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
 
   const watcher2 = watchAll({});

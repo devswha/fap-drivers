@@ -1,7 +1,7 @@
 // A watcher or a sender can start the observed turn. Both must see the same
 // gate, and the missed turn must complete before the first successful dial.
 let phase = "down";
-let gateInSnapshot = false;
+let gateInSnapshot = true;
 let held = false;
 let replayed = false;
 export function completeMissed() {
