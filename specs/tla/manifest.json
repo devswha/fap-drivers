@@ -62,6 +62,19 @@
         "scripts/src/core/calls/follow.ts",
         "scripts/src/core/create/import-agy-source.ts"
       ]
+    },
+    {
+      "id": "redial-turn",
+      "spec": "specs/tla/redial-turn.tla.ts",
+      "watch": [
+        "scripts/src/link/subscribe.ts",
+        "scripts/src/link/redial.ts",
+        "scripts/src/link/exec-stream.ts",
+        "scripts/src/device/subscription.ts",
+        "scripts/src/device/watch-polls.ts",
+        "scripts/src/core/calls/follow.ts",
+        "scripts/src/core/primitives/ids.ts"
+      ]
     }
   ]
 }
