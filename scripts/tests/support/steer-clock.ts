@@ -12,7 +12,10 @@ export const movedClock = () => {
     now: () => now,
     waitFor: (path, ms) =>
       new Promise<boolean>((resolve) => {
-        if (ms <= 0) return resolve(existsSync(path));
+        if (ms <= 0) {
+          resolve(existsSync(path));
+          return;
+        }
         timers.push({ at: now + ms, end: () => resolve(existsSync(path)) });
         for (const wake of wakes.splice(0)) wake();
         void waitForFile(path, 60_000).then((found) => found && resolve(true));

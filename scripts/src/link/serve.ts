@@ -242,8 +242,8 @@ export const serveLink = async (
   const called = async (id: number, params: CallParams): Promise<void> => {
     const answered = await settled(() => answerFrame(answer, params));
     if (dropped.has(id)) return;
-    if ("ok" in answered) return send({ id, result: answered.ok });
-    return send({ id, error: { code: ERROR_REPLY.failed, message: answered.failed } });
+    if ("ok" in answered) await send({ id, result: answered.ok });
+    else await send({ id, error: { code: ERROR_REPLY.failed, message: answered.failed } });
   };
   const hello = async (id: number): Promise<void> => {
     const answered = await settled(() => answer("hello", {}, ["--device", LOCAL], "call"));

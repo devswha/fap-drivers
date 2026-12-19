@@ -178,7 +178,8 @@ export const openSession = (
     if (!("v" in event)) {
       if (event.kind === "turn_ended") {
         tellPrompt(turn);
-        return end(turn, event.status, event.error);
+        end(turn, event.status, event.error);
+        return;
       }
       const said = event.kind === "turn_started" ? prompts.get(turn) : undefined;
       if (said !== undefined) unsaid.set(turn, said);
@@ -186,9 +187,14 @@ export const openSession = (
     }
     if (userMessage(event)) unsaid.delete(turn);
     else tellPrompt(turn);
-    if (event.kind === "request") return replaying ? undefined : ask(event);
-    if (event.kind === "request_resolved")
-      return replaying ? undefined : out.resolved(event.request_id);
+    if (event.kind === "request") {
+      if (!replaying) ask(event);
+      return;
+    }
+    if (event.kind === "request_resolved") {
+      if (!replaying) out.resolved(event.request_id);
+      return;
+    }
     if (event.kind === "state") {
       states.set(turn, event);
       reported.add(turn);

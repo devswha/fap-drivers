@@ -26,7 +26,10 @@ export const virtualClock = (start = Date.parse("2026-11-28T00:00:00.000Z")) => 
     now: () => time,
     after: (ms, signal) =>
       new Promise<void>((resolve) => {
-        if (signal?.aborted === true) return resolve();
+        if (signal?.aborted === true) {
+          resolve();
+          return;
+        }
         const timer = { at: time + ms, fire: resolve };
         timers.push(timer);
         const woken = wakes;

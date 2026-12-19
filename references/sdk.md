@@ -15,7 +15,7 @@ Contents:
 
 ## 1. Loading and connecting
 
-Bun 1.4 runs the sources directly and the SDK has no runtime dependency.
+Bun 1.5.0 or newer runs the sources directly and the SDK has no runtime dependency.
 
 ### Attachments
 

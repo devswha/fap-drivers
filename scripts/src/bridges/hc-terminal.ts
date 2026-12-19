@@ -200,12 +200,18 @@ const turn = async (id: string, message: string): Promise<void> => {
   emit({ type: "session", id: name });
   if (interactive) {
     const state = await dialog();
-    if (aborted || !acceptsInput(state)) return held(state);
+    if (aborted || !acceptsInput(state)) {
+      held(state);
+      return;
+    }
   }
   const before = await hc("read", name, "--lines", String(HISTORY_LINES));
   if (interactive) {
     const state = asText((await statusOf(hc, name))["state"]);
-    if (aborted || before.code !== 0 || !acceptsInput(state)) return held(state);
+    if (aborted || before.code !== 0 || !acceptsInput(state)) {
+      held(state);
+      return;
+    }
   }
   sentPrompt = true;
   // After `--` a message that starts with "-" is text, not an option of hc's.

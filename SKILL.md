@@ -71,7 +71,7 @@ const made = await fap.thread_create({
   json_schema: REPORT_SCHEMA,
   prompt: brief({
     goal: "Implement parseCsv in src/csv.ts so the tests in src/csv.test.ts pass.",
-    context: "Bun 1.4, TypeScript strict. No runtime dependencies.",
+    context: "Bun 1.5.0, TypeScript strict. No runtime dependencies.",
     contract: "export function parseCsv(text: string): string[][]. Quoted fields may hold commas and doubled quotes.",
     files: { edit: ["src/csv.ts"], read: ["src/csv.test.ts"] },
     verify: ["bun test src/csv.test.ts"],

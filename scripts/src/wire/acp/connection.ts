@@ -95,15 +95,18 @@ export const openConnection = ({ frames, write, serve, notified, stop }: Peer): 
         write(errorReply(frame["id"], ACP_ERRORS.invalid_request, "method must be a string."));
       return;
     }
-    if (method === undefined) return settle(frame);
+    if (method === undefined) {
+      settle(frame);
+      return;
+    }
     if (frame["id"] !== undefined) {
       const answered = answer(frame["id"], method, paramsOf(frame));
       answering.add(answered);
       void answered.finally(() => answering.delete(answered));
       return;
     }
-    if (method === "$/cancel_request") return serving.get(paramsOf(frame)["requestId"])?.abort();
-    notified(method, paramsOf(frame));
+    if (method === "$/cancel_request") serving.get(paramsOf(frame)["requestId"])?.abort();
+    else notified(method, paramsOf(frame));
   };
 
   const stopped = new Promise<"stopped">((resolve) => {

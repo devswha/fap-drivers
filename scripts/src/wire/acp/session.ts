@@ -162,10 +162,17 @@ const chooseModel = async (
 ): Promise<void> => {
   const option = modelValues(answer);
   const legacy = legacyModels(answer, version);
-  if (option.option !== undefined && (option.values.length === 0 || option.values.includes(model)))
-    return void (await set(option.option, model));
-  if (legacy !== undefined && (legacy.length === 0 || legacy.includes(model)))
-    return void (await call(ask, "session/set_model", { sessionId, modelId: model }));
+  if (
+    option.option !== undefined &&
+    (option.values.length === 0 || option.values.includes(model))
+  ) {
+    await set(option.option, model);
+    return;
+  }
+  if (legacy !== undefined && (legacy.length === 0 || legacy.includes(model))) {
+    await call(ask, "session/set_model", { sessionId, modelId: model });
+    return;
+  }
   if (option.option === undefined && legacy === undefined) return;
   const offered = [...option.values, ...(legacy ?? [])];
   throw new StartRefused(

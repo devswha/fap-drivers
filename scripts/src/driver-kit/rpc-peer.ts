@@ -160,5 +160,8 @@ export const peering = (
       if (link !== undefined && !link.child.alive()) await link.closed;
     };
   };
-  return { attach, during, close: async () => void (await Promise.all(closing)) };
+  const close = async (): Promise<void> => {
+    await Promise.all(closing);
+  };
+  return { attach, during, close };
 };

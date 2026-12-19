@@ -38,6 +38,6 @@ test("test code cannot bypass the PID guard with a raw kill", () => {
     .split("\n")
     .filter((line) => line !== "" && !line.startsWith("tests/support/safe-signal.ts:"));
   expect(found.stderr.toString()).toBe("");
-  expect([0, 1]).toContain(found.exitCode);
+  expect(found.exitCode).toBeOneOf([0, 1]);
   expect(unguarded).toEqual([]);
 });

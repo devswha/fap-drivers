@@ -163,7 +163,10 @@ test("idle stays blocked without a watch wake when rescan is disabled", async ()
     watch: () => ({ close: () => undefined }),
     after: (ms, signal) =>
       new Promise<void>((resolve) => {
-        if (signal?.aborted === true) return resolve();
+        if (signal?.aborted === true) {
+          resolve();
+          return;
+        }
         signal?.addEventListener("abort", () => resolve(), { once: true });
         if (ms === BUDGET_MS) {
           deadline.resolve(() => {

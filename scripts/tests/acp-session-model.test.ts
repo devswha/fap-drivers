@@ -70,7 +70,7 @@ test("a model only the older models object lists is set with session/set_model",
 
 test("a model neither lists ends the start and names what the agent offers", async () => {
   const refused = opened("gpt-x", { configOptions: [OPTION], models: MODELS });
-  expect(refused).rejects.toBeInstanceOf(StartRefused);
+  await expect(refused).rejects.toBeInstanceOf(StartRefused);
   await refused.catch((error: unknown) => {
     expect(error).toMatchObject({ kind: "model_not_found" });
     expect(String(error)).toContain("gemini-4-neon-low");

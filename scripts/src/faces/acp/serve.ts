@@ -79,13 +79,17 @@ const initialize = async (face: Face, params: Json): Promise<Json> => {
 const stopTurn = async (face: Face, thread: string, turn_id: string): Promise<void> => {
   const interrupt = () => face.client.call("thread_interrupt", { thread, turn_id });
   const interrupted = await interrupt();
-  if (interrupted.kind === "error")
-    return face.warn(`interrupting ${thread}: ${interrupted.error.message}`);
+  if (interrupted.kind === "error") {
+    face.warn(`interrupting ${thread}: ${interrupted.error.message}`);
+    return;
+  }
   const stopped: Json = Object.fromEntries(Object.entries(interrupted));
   if (stopped["interrupted"] === true) return;
   const retracted = await face.client.call("thread_retract", { thread, turn_id });
-  if (retracted.kind === "error")
-    return face.warn(`withdrawing ${turn_id} of ${thread}: ${retracted.error.message}`);
+  if (retracted.kind === "error") {
+    face.warn(`withdrawing ${turn_id} of ${thread}: ${retracted.error.message}`);
+    return;
+  }
   const withdrawn: Json = Object.fromEntries(Object.entries(retracted));
   if (withdrawn["retracted"] === true) return;
   const again = await interrupt();

@@ -147,9 +147,12 @@ const connect = (
   const fromInit = async (key: string): Promise<unknown> => (await initialized)[key];
   return Object.assign(messages(), {
     interrupt: () => request({ subtype: "interrupt" }),
-    setModel: async (model?: string) => void (await request({ subtype: "set_model", model })),
-    applyFlagSettings: async (settings: Json) =>
-      void (await request({ subtype: "apply_flag_settings", settings })),
+    setModel: async (model?: string) => {
+      await request({ subtype: "set_model", model });
+    },
+    applyFlagSettings: async (settings: Json) => {
+      await request({ subtype: "apply_flag_settings", settings });
+    },
     supportedModels: async () => {
       const models = await fromInit("models");
       return Array.isArray(models) ? models.filter(isRecord).map(modelOf) : [];
