@@ -209,6 +209,16 @@
         "scripts/src/core/turn-runner/inbox.ts",
         "scripts/src/core/thread-store/inbox-bell.ts"
       ]
+    },
+    {
+      "id": "turn-preparation",
+      "spec": "specs/tla/turn-preparation.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/turn-runner/turn-interrupt.ts",
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/core/turn-runner/inbox.ts"
+      ]
     }
   ]
 }
