@@ -301,3 +301,48 @@ test("a child that dies closes its peer, and the next child gets a new one", asy
   await conversation.close();
   expect(seen.closed).toBe(2);
 });
+
+for (const when of ["before launch", "while silent", "with ready"] as const) {
+  test(`an interrupt ${when} cannot strand a starting child or open its session`, async () => {
+    const seen: Seen = { made: 0, closed: 0 };
+    const child = scriptedChild(() => {});
+    const conversation = rpcDriver(spec(seen), manualClock().clock).open(THREAD);
+    const cut = new AbortController();
+    const hello = child.wrote("hello");
+    if (when === "before launch") cut.abort();
+    const running = conversation.run(turn("t1"), {
+      ...ioFor(child.handle, []),
+      interrupted: cut.signal,
+    });
+    try {
+      if (when !== "before launch") {
+        await hello;
+        if (when === "with ready") child.out({ type: "ready" });
+        cut.abort();
+      }
+      const outcome = await Promise.race([
+        running,
+        new Promise<"still waiting">((resolve) => setImmediate(() => resolve("still waiting"))),
+      ]);
+      expect(outcome).toMatchObject({ status: "interrupted" });
+      expect(seen.opened).toBeUndefined();
+      expect(seen.made).toBe(when === "before launch" ? 0 : 1);
+      expect(seen.closed).toBe(seen.made);
+      expect(child.sent.map((frame) => frame["type"])).toEqual(
+        when === "before launch" ? [] : ["hello"],
+      );
+      const next = scriptedChild((frame, out) => {
+        if (frame["type"] === "hello") out({ type: "ready" });
+        if (frame["type"] === "prompt") out({ type: "done", answer: "ok" });
+      });
+      expect(await conversation.run(turn("t2"), ioFor(next.handle, []))).toMatchObject({
+        status: "success",
+        response: "ok",
+      });
+    } finally {
+      child.handle.stdin?.end();
+      await running;
+      await conversation.close();
+    }
+  });
+}

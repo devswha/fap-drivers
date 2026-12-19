@@ -105,6 +105,18 @@
         "scripts/src/driver-kit/frames.ts",
         "scripts/src/core/process/masked-tail.ts"
       ]
+    },
+    {
+      "id": "rpc-start",
+      "spec": "specs/tla/rpc-start.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/rpc-start.ts",
+        "scripts/src/driver-kit/rpc-open.ts",
+        "scripts/src/driver-kit/rpc-child.ts",
+        "scripts/src/driver-kit/rpc-peer.ts",
+        "scripts/src/driver-kit/rpc-answers.ts"
+      ]
     }
   ]
 }

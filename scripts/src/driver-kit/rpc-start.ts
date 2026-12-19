@@ -2,7 +2,7 @@ import type { HarnessEvent, SessionRef, ThreadContext } from "./contract.ts";
 import { answerFrames, type Clock } from "./rpc-answers.ts";
 import type { RpcChild } from "./rpc-child.ts";
 import { askOf, exitText } from "./rpc-follow.ts";
-import { openUnlessInterrupted } from "./rpc-open.ts";
+import { openUnlessInterrupted, untilInterrupted } from "./rpc-open.ts";
 import { StartRefused, type Frame, type Peer, type RpcSpec } from "./specs.ts";
 
 // How a started child comes to serve a thread: it says it is ready (or refuses), answers what it
@@ -52,7 +52,10 @@ export const handshake = async <State>(
     return typeof read === "string" ? { refused: read } : undefined;
   });
   if (ready.probe !== undefined) started.send(ready.probe);
-  const first = await Promise.race([seen, answering?.stalled ?? seen]);
+  const readyOrStalled = answering === undefined ? seen : Promise.race([seen, answering.stalled]);
+  const first = await untilInterrupted(readyOrStalled, interrupted);
+  if (interrupted.aborted)
+    return refusedWith("the turn was interrupted before the harness was ready");
   if (typeof first === "string") {
     return refusedWith(
       `the harness waits while starting for an answer it reads only once started (${first})`,
