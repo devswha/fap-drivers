@@ -324,6 +324,16 @@
         "scripts/src/core/turn-runner/inbox.ts",
         "scripts/src/core/turn-runner/turn.ts"
       ]
+    },
+    {
+      "id": "subscription-drain",
+      "spec": "specs/tla/subscription-drain.tla.ts",
+      "watch": [
+        "scripts/src/link/subscribe.ts",
+        "scripts/src/link/session.ts",
+        "scripts/src/link/pipe.ts",
+        "scripts/src/link/redial.ts"
+      ]
     }
   ]
 }
