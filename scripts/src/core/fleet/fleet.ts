@@ -138,7 +138,11 @@ const claimedAt = async (threadDir: string, state: TurnState): Promise<string | 
 
 const turnOf = async (threadDir: string, state: TurnState, now: number): Promise<FleetTurn> => {
   const { request, result } = state;
-  const started_at = (await claimedAt(threadDir, state)) ?? request.created_at;
+  // A claim published after readTurns belongs to the next scan.
+  const started_at =
+    state.status === "queued"
+      ? request.created_at
+      : ((await claimedAt(threadDir, state)) ?? request.created_at);
   const ended_at = result?.ended_at === "" ? undefined : result?.ended_at;
   const duration_s =
     result?.duration_seconds ??
@@ -155,9 +159,6 @@ const turnOf = async (threadDir: string, state: TurnState, now: number): Promise
   };
 };
 
-const isOpenTurn = (state: TurnState): boolean =>
-  state.status === "running" || state.status === "queued";
-
 const recordNode = async (
   settings: Settings,
   record: ThreadRecord,
@@ -168,7 +169,8 @@ const recordNode = async (
   const turns = await readTurns(dir);
   const session = await readSession(dir);
   const open =
-    turns.states.find((state) => state.status === "running") ?? turns.states.find(isOpenTurn);
+    turns.states.find((state) => state.status === "running") ??
+    turns.states.find((state) => state.status === "queued");
   const ended = turns.states.findLast((state) => state.result !== undefined);
   const origin = record.origin ?? legacyOrigin(record, machine);
   const results = turns.states.flatMap((state) =>
