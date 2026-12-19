@@ -419,6 +419,16 @@
       ]
     },
     {
+      "id": "watch-acquisition",
+      "spec": "specs/tla/watch-acquisition.tla.ts",
+      "watch": [
+        "scripts/src/core/disk/tail.ts",
+        "scripts/src/core/calls/follow.ts",
+        "scripts/tests/poll-many.test.ts",
+        "scripts/tests/watch-exhaustion.test.ts"
+      ]
+    },
+    {
       "id": "control-drain",
       "spec": "specs/tla/control-drain.tla.ts",
       "watch": [

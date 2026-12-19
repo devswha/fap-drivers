@@ -17,6 +17,10 @@ export function cursor() {
 export function lose() {
   if (phase === "connected") phase = "lost";
 }
+// A failed poll setup is retried from the same cursor, without delivery.
+export function armFailed() {
+  if (phase === "resumed") phase = "lost";
+}
 export function redial() {
   if (phase === "lost") phase = "resumed";
 }
@@ -34,3 +38,4 @@ export function wanted() {
 export const turnFloor = () => explicitSeq || !earlierSeen;
 export const complete = () => phase !== "ended" || (wantedSeen && earlierSeen === explicitSeq);
 export const oneStart = () => phase === "start" || cursorCount === 1;
+export const noEarlyDelivery = () => phase !== "lost" || (!earlierSeen && !wantedSeen);
