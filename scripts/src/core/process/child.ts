@@ -187,8 +187,14 @@ export const spawnChild = (
     const signal = child.signalCode;
     return signal === null ? { code, signal: null } : { code: null, signal: String(signal) };
   });
+  // This runner owns the log. Wake the reader after the append, even when the
+  // file watch coalesces writes. No shell or tail process needs to outlive it.
+  let notifyOutput: (() => void) | undefined;
   const copy = async (pipe: AsyncIterable<Uint8Array | string>, path: string) => {
-    for await (const bytes of pipe) appendFileSync(path, bytes);
+    for await (const bytes of pipe) {
+      appendFileSync(path, bytes);
+      if (path === files.stdout) notifyOutput?.();
+    }
   };
   // A failed sink must end the producer, but is not evidence that the other pipe
   // is empty or that the process exited. Publish the error only after all three.
@@ -224,6 +230,7 @@ export const spawnChild = (
     return exited;
   });
   const tail = masked ?? tailFile(files.stdout, done, files.onLine);
+  if ("poke" in tail) notifyOutput = tail.poke;
   const sink = command.stdin.kind === "pipe" ? child.stdin : undefined;
   return {
     pid: child.pid,
