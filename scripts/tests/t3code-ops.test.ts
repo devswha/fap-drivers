@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clientOf } from "../src/connect.ts";
@@ -7,8 +7,10 @@ import { resolveSettings } from "../src/core/env.ts";
 import { ThreadId } from "../src/core/ids.ts";
 import { readSession, threadPath } from "../src/core/store.ts";
 import type { Result } from "../src/core/result.ts";
+import { grantFile, readGrant } from "../src/drivers/t3code/auth.ts";
 import { latest } from "../src/drivers/t3code/client.ts";
-import { connect } from "../src/drivers/t3code/connect.ts";
+import { connect, findServer } from "../src/drivers/t3code/connect.ts";
+import { openSession, Unauthorized } from "../src/drivers/t3code/mcp.ts";
 import { systemSeams } from "../src/drivers/t3code/seams.ts";
 import { FAKE_T3_CLI, serveT3, type Served } from "./support/fake-t3-run.ts";
 
@@ -115,3 +117,51 @@ test("create, read, follow-up, set_model, set_reasoning, rename, fork and close 
   });
   expect(view).toMatchObject({ thread: { archived: true } });
 }, 120_000);
+
+for (const noApproval of [false, true]) {
+  test(`account_logout revokes ${noApproval ? "mcp-client session" : "OAuth token"}, drops the grant file, and re-signs in cleanly`, async () => {
+    served = await serveT3(base, noApproval ? { FAKE_T3_NO_APPROVAL: "1" } : {});
+    const stateDir = join(base, "state");
+    for (const dir of ["skills", "memory"]) mkdirSync(join(base, dir), { recursive: true });
+    const env = {
+      ...process.env,
+      ...served.env,
+      OMO_HARNESS_STATE: stateDir,
+      OMO_HARNESS_WORKSPACE: base,
+      OMO_HARNESS_SKILL_ROOTS: join(base, "skills"),
+      OMO_HARNESS_MEMORY_ROOT: join(base, "memory"),
+    };
+    const client = clientOf({
+      ...resolveSettings({ env, handed_env: {}, home: base, bins: { t3code: FAKE_T3_CLI } }),
+      env_given: false,
+    });
+
+    ok(await client.models({ harness: "t3code" }));
+    const origin = findServer({ env, home: base }, systemSeams.alive).origin;
+    const file = grantFile(stateDir, origin);
+    const firstGrant = readGrant(file);
+    expect(firstGrant).toBeDefined();
+    expect(firstGrant?.kind).toBe(noApproval ? "mcp-client" : "oauth");
+    if (noApproval) expect(typeof firstGrant?.sessionId).toBe("string");
+    const firstToken = firstGrant?.token ?? "";
+
+    const out = ok(await client.account_logout({ harness: "t3code" }));
+    expect(out).toMatchObject({ harness: "t3code", surface: "mcp", signed_out: true });
+    expect(existsSync(file)).toBe(false);
+    const rejected = await openSession(systemSeams, origin, firstToken).catch(
+      (error: unknown) => error,
+    );
+    expect(rejected).toBeInstanceOf(Unauthorized);
+
+    // Repeating logout without a grant is a clean no-op, and a later call signs in afresh.
+    expect(ok(await client.account_logout({ harness: "t3code" }))).toMatchObject({
+      harness: "t3code",
+      surface: "mcp",
+      signed_out: true,
+    });
+    ok(await client.models({ harness: "t3code" }));
+    const secondGrant = readGrant(file);
+    expect(typeof secondGrant?.token).toBe("string");
+    expect(secondGrant?.token).not.toBe(firstToken);
+  }, 60_000);
+}

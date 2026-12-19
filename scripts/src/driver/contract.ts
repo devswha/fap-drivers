@@ -85,7 +85,7 @@ export type ThreadContext = {
   readonly config?: ConfigValues;
   /** The client that created the thread, as thread_create({ client }) named it. */
   readonly client?: CreatingClient;
-  /** A name a caller gave the thread (thread_rename) that its agent has not been told yet. */
+  /** A name a caller gave the thread (thread_create, thread_rename) its agent has not been told yet. */
   readonly title?: string;
   /** The thread adopted the agent's own session and its history is not in the log yet. */
   readonly adopt?: true;
@@ -152,6 +152,8 @@ export type HarnessEvent =
        * turn it arrives in, so no line of today's vocabulary and nothing in the turn's failures.
        */
       readonly replayed?: true;
+      /** The harness's own id of the subagent that said it: the event is the child's, not the turn's. */
+      readonly subagent?: string;
     };
 
 export type FinalStatus = "success" | "error" | "canceled" | "interrupted";
@@ -198,8 +200,19 @@ export type SpawnCommand = {
   readonly encoded?: EncodedFrames;
 };
 
-/** Made with the values to hide; rewrites one whole stdout line of a child. */
-export type EncodedFrames = (hide: readonly string[]) => (line: string) => string;
+/** Made with the values to hide, once per child: the rewriting of that child's stdout. */
+export type EncodedFrames = (hide: readonly string[]) => EncodedStream;
+
+export type EncodedStream = {
+  /** One whole stdout line, rewritten; it may come back as several lines. */
+  readonly line: (line: string) => string;
+  /** A new turn's prompt is being sent: what the last turn still holds goes out before the next line. */
+  readonly turn: () => void;
+  /** The driver ended the turn: the lines for what is still held, or "". */
+  readonly flush: () => string;
+  /** The child's output ended: the lines for what is still held, or "". */
+  readonly end: () => string;
+};
 
 export type ChildExit = { readonly code: number | null; readonly signal: string | null };
 
@@ -217,6 +230,13 @@ export type ChildHandle = {
   readonly stdin: StdinWriter | undefined;
   readonly lines: AsyncIterable<string>;
   readonly stderr: () => Promise<string>;
+  /** Present when the child's stdout is rewritten (SpawnCommand.encoded): a new turn begins. */
+  readonly turn?: () => void;
+  /**
+   * Present with `turn`: the turn ended, so what the rewriting still holds is written now; resolves
+   * with how many lines `lines` will have yielded once those are among them.
+   */
+  readonly flush?: () => Promise<number>;
 };
 
 export type SteerOffer = {

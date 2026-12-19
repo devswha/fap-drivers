@@ -7,8 +7,8 @@ import { problems, type JsonSchema, type Schema } from "../vendor/surface/index.
 
 // One schema, two readers: the SDK's parser (ops/parse.ts), which words each refusal the way its
 // callers read it, and the vendored validator the generated faces run (vendor/surface `problems`).
-// Neither takes an input the other refuses. A null field is an absent one to the parser, so the
-// validator is shown each input without its null fields.
+// Neither takes an input the other refuses. A null field whose schema does not accept null is an
+// absent one to the parser, so the validator is shown each input without those null fields.
 
 const PROBES: readonly unknown[] = [
   null,
@@ -34,19 +34,49 @@ const SAMPLES: Readonly<Record<string, unknown>> = {
   object: {},
 };
 
-const withoutNulls = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(withoutNulls);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([key, field]) =>
-      field === null ? [] : [[key, withoutNulls(field)]],
-    ),
-  );
-};
-
 const branchesOf = (schema: JsonSchema): JsonSchema[] => {
   const branches = schema["anyOf"] ?? schema["oneOf"];
   return [schema, ...(Array.isArray(branches) ? branches.filter(isRecord) : [])];
+};
+
+const acceptsNull = (schema: JsonSchema): boolean =>
+  branchesOf(schema).some(
+    (branch) =>
+      branch["type"] === "null" ||
+      (Array.isArray(branch["type"]) && branch["type"].includes("null")),
+  );
+
+const objectBranch = (schema: JsonSchema): JsonSchema =>
+  branchesOf(schema).find(
+    (branch) => isRecord(branch["properties"]) || isRecord(branch["additionalProperties"]),
+  ) ?? schema;
+
+const withoutNulls = (schema: JsonSchema, value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    const itemSchema = isRecord(schema["items"]) ? schema["items"] : {};
+    return value.map((each) => withoutNulls(itemSchema, each));
+  }
+  if (!isRecord(value)) return value;
+  const props = propertiesOf(schema);
+  const extra = isRecord(schema["additionalProperties"])
+    ? schema["additionalProperties"]
+    : undefined;
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, field]) => {
+      const fieldSchema = props[key];
+      if (
+        field === null &&
+        (extra === undefined
+          ? fieldSchema === undefined || !acceptsNull(fieldSchema)
+          : fieldSchema !== undefined && !acceptsNull(fieldSchema))
+      ) {
+        return [];
+      }
+      const innerSchema = fieldSchema ?? extra;
+      if (innerSchema === undefined) return [[key, field]];
+      return [[key, withoutNulls(objectBranch(innerSchema), field)]];
+    }),
+  );
 };
 
 // A value the field takes: its first listed value, else one of its first type.
@@ -114,7 +144,7 @@ test.each(op_list().map((op) => [op.name, op.input] as const))(
   "%s: the parser takes an input exactly when the vendored validator finds nothing wrong in it",
   (_, input) => {
     const disagreements = inputsFor(input.json).flatMap((json) => {
-      const found = problems(input.json, withoutNulls(json));
+      const found = problems(input.json, withoutNulls(input.json, json));
       return takes(input, json) === (found.length === 0) ? [] : [{ json, found }];
     });
 

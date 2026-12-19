@@ -72,10 +72,9 @@ const prompted = (bench: AcpBench, said: string): number =>
   ).length;
 
 // The agent holds its idle state after its answer (`hold_reply`); the runner is cut once its record
-// holds that answer, so the turn is done at the agent and only its end is unseen. The next turn is
-// sent once the released agent has exited: a runner that finds the dead runner's agent still
-// running ends it and writes the cut turn `lost`, since that agent may still be finishing a turn
-// whose end no record will hold (core/recover.ts).
+// holds that answer, leaving the orphan agent alive. The next turn is sent immediately: recovery
+// ends the still-running orphan, waits boundedly for it to exit, and collects the cut turn
+// uniformly through `session/status` (core/recover.ts).
 const recovered = async (kit: Kit): Promise<Conditions> => {
   const caps = { session: { status: {} } };
   const bench = acpBench(kit, "recover", { caps }, ["hold_reply"]);
@@ -89,18 +88,17 @@ const recovered = async (kit: Kit): Promise<Conditions> => {
   }
   const agent = await cutRunner(bench, thread);
   if (agent === undefined) throw new ClauseFailed("the runner recorded no agent");
-  bench.release();
-  if (!(await until(() => gone(agent), [bench.dir(thread)], WAIT_MS))) {
-    throw new ClauseFailed("the released agent never exited");
-  }
   const next = probe("after recover");
   expectOk(
     await bench.client.thread_send({ thread, message: next, delivery: "follow_up" }),
     "send",
   );
   const cut = required(await bench.result(thread, "t0001"), "the cut turn");
+  bench.release();
   const after = required(await bench.result(thread, "t0002"), "the next turn");
+  const orphanGone = await until(() => gone(agent), [bench.dir(thread)], WAIT_MS);
   return [
+    [orphanGone, "the dead runner's orphan agent was not ended by recovery"],
     [
       cut.status === "success" && cut.harness_status === "end_turn",
       `the cut turn ended ${cut.status} ${String(cut.harness_status)}: ${cut.error ?? "no error"}`,

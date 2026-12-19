@@ -1,17 +1,18 @@
 import type { Driver } from "../driver/contract.ts";
-import { hiddenValues, MCP_PREFIX } from "./mcp-servers.ts";
 import {
   droppedNames,
   handedEnv,
   handedNames,
+  handedSecretNames,
   refuseEnv,
-  reservedNames,
   type Settings,
 } from "./env.ts";
 import { checkOf, storedCheck, unmatched } from "./env-check.ts";
+import { refuseEnvConstraints } from "./env-constraints.ts";
 import { isRecord } from "./files.ts";
 import { isLive, readLock } from "./lock.ts";
-import { collidesWithMarker, maskText, maskUntrusted, MIN_HANDED } from "./redact.ts";
+import { maskText, maskUntrusted } from "./redact.ts";
+import { hiddenValues } from "./secret-parts.ts";
 import { checkPublication, withPublication } from "./publication.ts";
 import { Refusal } from "./result.ts";
 import { threadPath, type ThreadRecord } from "./store.ts";
@@ -54,73 +55,7 @@ export const checkHanded = async (
   );
 };
 
-// Characters as a reader counts them (an emoji is one), not UTF-16 units.
-const characters = (value: string): number => [...new Intl.Segmenter().segment(value)].length;
-
-/**
- * Refuses, before anything is posted, what no child can be handed safely: values that are not
- * strings, names of omo's own namespaces (an omo child loses them), and values too short to keep
- * out of what is stored.
- */
-const refuseUnhandable = (settings: Settings): void => {
-  const names = settings.not_strings;
-  if (names.length > 0) {
-    throw new Refusal(
-      "invalid_arguments",
-      `connect({ env }) set ${names.join(", ")} to a value that is not a string, which no environment can hold.`,
-      {
-        next_action:
-          "Hand string values only (the one field of a vault entry that is the credential), or connect without them.",
-        details: { reason: "env_not_string", names: [...names] },
-      },
-    );
-  }
-  const reserved = reservedNames(settings);
-  if (reserved.length > 0) {
-    throw refuseEnv(
-      "env_reserved",
-      reserved,
-      "Names of omo's own namespaces (OMO_*, PI_*, SENPI_*) are not handed to a child",
-      "Name them outside those namespaces, or connect without them.",
-    );
-  }
-  // An MCP server's secret is held to the floor where its server and name are known
-  // (mcp-servers.ts refuseUnmaskable), so it is refused by those, never by its minted name.
-  const short = Object.entries(handedEnv(settings))
-    .filter(([name]) => !name.startsWith(MCP_PREFIX))
-    .filter(([, value]) => value !== "" && characters(value) < MIN_HANDED)
-    .map(([name]) => name)
-    .sort();
-  if (short.length > 0)
-    throw refuseEnv(
-      "env_value_too_short",
-      short,
-      `A handed value shorter than ${MIN_HANDED} characters cannot be kept out of a child's output and logs without rewriting unrelated text`,
-      `Hand values of at least ${MIN_HANDED} characters, or give the harness its credential another way.`,
-    );
-  const structural = Object.entries(handedEnv(settings))
-    .filter(([, value]) => value !== "" && /^[\s,:[\]{}]+$/.test(value))
-    .map(([name]) => name)
-    .sort();
-  if (structural.length > 0)
-    throw refuseEnv(
-      "env_value_structural",
-      structural,
-      "A handed value written only with whitespace and JSON's structural characters (, : [ ] { }) would stand between the tokens of a JSON line, where it cannot be hidden without rewriting the line",
-      "Hand a value with other characters, or give the harness its credential another way.",
-    );
-  const collision = Object.entries(handedEnv(settings))
-    .filter(([, value]) => value !== "" && collidesWithMarker(value))
-    .map(([name]) => name)
-    .sort();
-  if (collision.length > 0)
-    throw refuseEnv(
-      "env_in_marker",
-      collision,
-      "Masked output could spell a handed value through the display marker",
-      "Choose another value or connect without it.",
-    );
-};
+const refuseUnhandable = refuseEnvConstraints;
 
 /**
  * Refuses handed names a child of `driver` started here would not get: all of them for a relay
@@ -254,7 +189,7 @@ export const hookOutcome = async <T, R = T>(
   run: () => Promise<T>,
   read: (value: T) => R,
 ): Promise<HookOutcome<R>> => {
-  const values = hiddenValues(handedEnv(settings));
+  const values = hiddenValues(handedEnv(settings), handedSecretNames(settings));
   let value: T;
   try {
     value = await run();
@@ -299,20 +234,25 @@ const maskedError = (values: readonly string[], error: unknown): unknown => {
 export const admitCall = <T>(settings: Settings, input: unknown, run: () => T): T => {
   refuseUnhandable(settings);
   const handed = handedEnv(settings);
-  const values = hiddenValues(handed);
-  return withPublication(handed, () => {
-    checkPublication([input, settings.stateDir, settings.workspace, settings.bins]);
-    try {
-      return run();
-    } catch (error) {
-      throw maskedError(values, error);
-    }
-  });
+  const secrets = handedSecretNames(settings);
+  const values = hiddenValues(handed, secrets);
+  return withPublication(
+    handed,
+    () => {
+      checkPublication([input, settings.stateDir, settings.workspace, settings.bins]);
+      try {
+        return run();
+      } catch (error) {
+        throw maskedError(values, error);
+      }
+    },
+    secrets,
+  );
 };
 
 /** `admitCall` for a call that answers later: its rejection is masked as a throw is. */
 export const admitAsync = <T>(settings: Settings, input: unknown, run: () => Promise<T>) => {
-  const values = hiddenValues(handedEnv(settings));
+  const values = hiddenValues(handedEnv(settings), handedSecretNames(settings));
   return admitCall(settings, input, () =>
     run().catch((error: unknown) => {
       throw maskedError(values, error);

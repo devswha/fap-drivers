@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type DeviceClient, type HarnessRow } from "../sdk.ts";
 import { kit } from "../src/driver/kit.ts";
-import { ok } from "./support/client.ts";
+import { driver as agyAcpDriver } from "../src/drivers/agy-acp.ts";
+import { acpDriver } from "../src/driver/acp.ts";
+import { parseSpec } from "../src/driver/fap-spec.ts";
+import { driver as agyDriver } from "../src/drivers/agy.ts";
+import { driver as claudeDriver } from "../src/drivers/claude.ts";
+import { driver as codexDriver } from "../src/drivers/codex.ts";
+import { driver as omoDriver } from "../src/drivers/omo.ts";
+import { driver as omoCompatibleDriver } from "../src/drivers/omo-compatible.ts";
+import { driver as ompDriver } from "../src/drivers/omp.ts";
+import { driver as t3codeDriver } from "../src/drivers/t3code.ts";
+import { ok, testEnv } from "./support/client.ts";
 import { driver as echo } from "./support/echo-driver.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -28,6 +38,65 @@ const rowsOf = async (on: Pick<DeviceClient, "harnesses">) => {
   const { harnesses } = ok(await on.harnesses());
   return (id: string): HarnessRow | undefined => harnesses.find((row) => row.id === id);
 };
+
+test("harnesses lists exactly the built-in drivers with their capabilities", async () => {
+  const none = join(rig.base, "no-drivers");
+  mkdirSync(none, { recursive: true });
+  const local = connect({
+    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: none },
+    home: rig.base,
+  });
+
+  const { harnesses } = ok(await local.harnesses());
+
+  const builtins = [
+    agyDriver,
+    agyAcpDriver,
+    claudeDriver,
+    codexDriver,
+    omoDriver,
+    omoCompatibleDriver,
+    ompDriver,
+    t3codeDriver,
+    (made: typeof kit) => {
+      const spec = parseSpec(
+        readFileSync(join(import.meta.dir, "../src/drivers/claude-acp.json"), "utf8"),
+      );
+      if ("reason" in spec) throw new Error(spec.reason);
+      return acpDriver(spec, made);
+    },
+  ].map((factory) => factory(kit));
+  expect(harnesses.map((row) => row.id).sort()).toEqual(builtins.map((made) => made.id).sort());
+  for (const made of builtins) {
+    // A row shows the surface a create would run. For an ACP agent with no surface available that
+    // is its first, acp-v1, whose content is narrower than the v2 the driver's ceiling includes.
+    const shown = made.id === "claude-acp" ? made.surfaces?.[0]?.capabilities : made.capabilities;
+    expect(harnesses.find((row) => row.id === made.id)).toMatchObject({ capabilities: shown });
+  }
+});
+
+test("an external spec cannot shadow a built-in driver", async () => {
+  const folder = join(rig.base, ".config", "omo-harness", "drivers");
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, "codex.json");
+  writeFileSync(
+    path,
+    JSON.stringify({
+      fap: 1,
+      id: "codex",
+      wire: "fap",
+      label: "Legacy",
+      command: ["legacy-agent"],
+    }),
+  );
+
+  const listed = ok(await reach.client().harnesses());
+
+  expect(
+    listed.harnesses.filter((row) => row.id === "codex").map((row) => row.origin),
+  ).toEqual(["builtin"]);
+  expect(listed.rejected).toContainEqual({ path, reason: 'id "codex" is already taken' });
+});
 
 // The relay is answered by the fake omo, whose roster a file beside its record can mark offline.
 const relayed = () => connect({ env: reach.env, home: rig.base, bins: { omo: FAKE_OMO } });

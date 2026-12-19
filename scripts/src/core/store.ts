@@ -13,7 +13,6 @@ import {
   type Json,
 } from "./files.ts";
 import {
-  CONTRACT_VERSION,
   type ConfigValues,
   type CreatingClient,
   type RequestsSetting,
@@ -34,6 +33,8 @@ import { storedPrompt, type ThreadPrompt } from "./system-prompt.ts";
 import { isThreadId, ThreadId } from "./ids.ts";
 import { storedOrigin, type Origin } from "./origin.ts";
 import { requestsSetting } from "./request-setting.ts";
+import { parsePin } from "./driver-pin.ts";
+import { subagentLink, type SubagentLink } from "./subagent-link.ts";
 
 export type ThreadRecord = {
   readonly thread: ThreadId;
@@ -66,6 +67,8 @@ export type ThreadRecord = {
   readonly handed_skills: number;
   readonly memory_dirs: readonly string[];
   readonly parent_thread?: string;
+  /** Set on a child thread a harness started inside one of its parent's turns (fap#11). */
+  readonly subagent?: SubagentLink;
   /** Who created the thread, written once at create; absent on records written before. */
   readonly origin?: Origin;
   readonly json_schema_path?: string;
@@ -85,7 +88,7 @@ export type ThreadRecord = {
   readonly system_prompt?: ThreadPrompt;
   /** The thread adopted one of the agent's own sessions; its first runner replays that history. */
   readonly adopt?: true;
-  /** A caller renamed the thread, so its name is one an agent that keeps titles is told. */
+  /** A caller named the thread (create or rename), so an agent that keeps titles is told it. */
   readonly renamed?: true;
   readonly created_at: string;
   readonly updated_at: string;
@@ -111,26 +114,6 @@ export const threadPath = (stateDir: string, thread: ThreadId): string =>
   join(stateDir, "threads", thread);
 
 const recordFile = (threadDir: string): string => join(threadDir, "thread.json");
-
-const ORIGINS = ["builtin", "external"] as const;
-
-const parsePin = (value: unknown): DriverPin | undefined => {
-  if (!isRecord(value)) return undefined;
-  const id = asText(value["id"]);
-  const origin = ORIGINS.find((candidate) => candidate === value["origin"]);
-  if (id === undefined || origin === undefined || value["contract_version"] !== CONTRACT_VERSION) {
-    return undefined;
-  }
-  const realpath = asText(value["realpath"]);
-  const sha256 = asText(value["sha256"]);
-  return {
-    id,
-    origin,
-    contract_version: CONTRACT_VERSION,
-    ...(realpath === undefined ? {} : { realpath }),
-    ...(sha256 === undefined ? {} : { sha256 }),
-  };
-};
 
 const creatingClient = (json: Json): CreatingClient => {
   const name = asText(json["name"]);
@@ -177,6 +160,7 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
   const handover_dir = asText(json["handover_dir"]);
   const json_schema_path = asText(json["json_schema_path"]);
   const parent_thread = asText(json["parent_thread"]);
+  const subagent = subagentLink(json["subagent"]);
   const closing_at = asText(json["closing_at"]);
   const closed_at = asText(json["closed_at"]);
   const idempotency_key = asText(json["idempotency_key"]);
@@ -225,6 +209,7 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
       : { mcp_servers: storedServers(json["mcp_servers"], path) }),
     ...(system_prompt === undefined ? {} : { system_prompt }),
     ...(parent_thread === undefined ? {} : { parent_thread }),
+    ...(subagent === undefined ? {} : { subagent }),
     ...(origin === undefined ? {} : { origin }),
     ...(closing_at === undefined ? {} : { closing_at }),
     ...(closed_at === undefined ? {} : { closed_at }),

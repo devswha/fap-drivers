@@ -1,6 +1,7 @@
 import type { Conversation } from "../driver/contract.ts";
 import { signalGroup } from "./child.ts";
-import { endedTurns, type EventLog } from "./events.ts";
+import type { EventLog } from "./events.ts";
+import { endedTurns } from "./transcript.ts";
 import { now, readJson } from "./files.ts";
 import { turnFiles } from "./slots.ts";
 import type { TurnId } from "./ids.ts";
@@ -28,25 +29,36 @@ export const failQueued = async (threadDir: string, error: string): Promise<void
   }
 };
 
-// A runner that died leaves its harness running. Its group is ended before a new child starts,
-// but only when the recorded pid provably still is that child: a reused pid belongs to someone
-// else, and when the two cannot be told apart (no recorded start time, or one that cannot be
-// read now) the pid is left alone and counted as possibly running.
+/** How long recovery waits for a signalled orphan process group to exit before leaving the cut turn lost. */
+export const ORPHAN_EXIT_MS = 2_000;
+export const ORPHAN_POLL_MS = 25;
+
+const defaultSleep = (ms: number): Promise<void> => Bun.sleep(ms);
+
+// A runner that died leaves its harness running. Its group is ended and waited on up to ORPHAN_EXIT_MS
+// before a new child starts, so recovery runs uniformly whether the orphan exited before takeover or
+// was ended at takeover. An unidentifiable pid is left alone and counted as possibly running.
 const endChild = async (
   pid: number,
   startedAt: string | undefined,
   liveness: Liveness,
+  sleep: (ms: number) => Promise<void>,
 ): Promise<boolean> => {
-  // Looked at afresh: the answer decides a signal.
   const identity = await freshReading(() => identify(pid, startedAt, liveness));
   switch (identity) {
     case "gone":
       return false;
     case "unknown":
       return true;
-    case "same":
+    case "same": {
       signalGroup(pid, "SIGKILL");
-      return true;
+      const deadline = liveness.now() + ORPHAN_EXIT_MS;
+      while (liveness.now() < deadline) {
+        if ((await freshReading(() => identify(pid, startedAt, liveness))) === "gone") return false;
+        await sleep(ORPHAN_POLL_MS);
+      }
+      return (await freshReading(() => identify(pid, startedAt, liveness))) !== "gone";
+    }
     default:
       return assertNever(identity);
   }
@@ -54,16 +66,18 @@ const endChild = async (
 
 // Every earlier generation is looked at, not only the one before: a runner that died right
 // after taking the lock recorded no child, and the harness of the one before it still runs.
-// Answers whether any such child may still be running.
+// Answers whether any such child may still be running after ending and waiting up to ORPHAN_EXIT_MS.
 export const endOrphan = async (
   threadDir: string,
   generation: number,
   liveness: Liveness = systemLiveness,
+  sleep: (ms: number) => Promise<void> = defaultSleep,
 ): Promise<boolean> => {
   let running = false;
   for (const earlier of await earlierGenerations(threadDir, generation)) {
     if (earlier.child_pid === undefined) continue;
-    if (await endChild(earlier.child_pid, earlier.child_started_at, liveness)) running = true;
+    if (await endChild(earlier.child_pid, earlier.child_started_at, liveness, sleep))
+      running = true;
   }
   return running;
 };
@@ -73,7 +87,7 @@ export type Recovery = {
   readonly conversation: Conversation;
   readonly record: ThreadRecord;
   readonly json_schema: unknown;
-  /** The dead runner's harness was still running when this runner took over. */
+  /** An earlier runner's harness could not be ended or verified gone before takeover. */
   readonly orphan_alive: boolean;
   /** The thread's surface attaches to a shared server, so its child was only a bridge. */
   readonly shared_server: boolean;
@@ -118,7 +132,7 @@ export const loseClaimed = async (threadDir: string, log: EventLog): Promise<voi
 };
 
 // The driver may finish a cut turn from what its harness recorded; otherwise it ends `lost`. A
-// harness that was still running had not finished writing, so its record is never trusted. On a
+// harness that could not be verified gone may still be writing, so its record is never trusted. On a
 // shared-server surface the orphan was only a bridge (endOrphan has ended it) and the server
 // holds the turn's truth, so the surface recovers it whatever the bridge was doing.
 export const recoverClaimed = async (recovery: Recovery): Promise<void> => {

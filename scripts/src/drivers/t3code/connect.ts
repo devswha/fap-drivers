@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import type { Env, Usable } from "../../driver/contract.ts";
 import {
+  dropGrant,
   grantFile,
   readGrant,
+  revokeGrant,
   signIn,
   SignInRefused,
   writeGrant,
-  dropGrant,
   type Grant,
   type Run,
 } from "./auth.ts";
@@ -146,4 +147,16 @@ export const usableHere = async (seams: Seams, where: Where): Promise<Usable> =>
     }
     throw error;
   }
+};
+
+/** Revokes any stored sign-in on the running T3 Code server and deletes the grant file. */
+export const logoutHere = async (seams: Seams, where: Where): Promise<boolean> => {
+  const server = findServer(where, seams.alive);
+  const file = grantFile(where.stateDir, server.origin);
+  return revokeGrant(seams, seams.run, {
+    t3: where.t3,
+    env: where.env,
+    origin: server.origin,
+    file,
+  });
 };

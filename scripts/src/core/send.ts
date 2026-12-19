@@ -28,9 +28,11 @@ import type { TurnId } from "./ids.ts";
 import { ensureRunner } from "./launch.ts";
 import { oneReading } from "./process-identity.ts";
 import { cached, Refusal } from "./result.ts";
+import { requireSender, signed } from "./sender.ts";
 import { openSteer, readSteer } from "./steers.ts";
 import { threadPath, type ThreadRecord } from "./store.ts";
 import { locate, requireOpen } from "./target.ts";
+import { refuseSubagentSend } from "./subagent-link.ts";
 import { targeted, withOperation } from "./operation.ts";
 import { openTurn, readTurns, type NewTurn } from "./turns.ts";
 import { statusOf } from "./views.ts";
@@ -167,6 +169,7 @@ const sendOwned = async (
       scope,
     );
     const record = original ? owner : requireOpen(owner);
+    refuseSubagentSend(record);
     await requireSharedEnv(settings, record);
     if (original?.turn_id !== undefined && call !== undefined) {
       // Checked before an earlier receipt is answered: it stands for values its runner has.
@@ -213,8 +216,16 @@ const sendOwned = async (
       requireStrictSchema(driver, stored, true);
     }
     requireContent(driver, prompt);
+    requireSender(driver, params.sender, "send");
     if (delivery === "steer") requireCapability(driver, { kind: "feature", feature: "steer" });
-    return await place(settings, { params, prompt, delivery, record, driver, call });
+    return await place(settings, {
+      params,
+      prompt: signed(params.sender, prompt),
+      delivery,
+      record,
+      driver,
+      call,
+    });
   } catch (error) {
     // A refused call made nothing, so the key goes back for a retry to use.
     if (call !== undefined && claim?.kind === "mine") await releaseKey(settings.stateDir, call);

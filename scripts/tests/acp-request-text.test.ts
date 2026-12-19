@@ -3,7 +3,7 @@ import type { Json } from "../src/core/files.ts";
 import type { RequestAsk, Resolved } from "../src/core/requests.ts";
 import { askElicitation } from "../src/wire/acp/elicitation.ts";
 import { askPermission } from "../src/wire/acp/permission.ts";
-import { REQUEST_TEXT_MAX, TRUNCATED } from "../src/wire/acp/request-text.ts";
+import { REQUEST_META_MAX, REQUEST_TEXT_MAX, TRUNCATED } from "../src/wire/acp/request-text.ts";
 import { THREAD } from "./support/acp-engine.ts";
 
 // What an agent writes in a request reaches the editor and the thread's log as display text: the
@@ -85,4 +85,44 @@ test("a v1 permission request carries no description, since v1 defines none", as
   });
   expect(request.title).toBe("Edit");
   expect(Object.hasOwn(request, "description")).toBe(false);
+});
+
+test("an option's name and a v1 tool call's title are stripped, carriage return included", async () => {
+  const said = "a\r\u001b[2Kb\u202ec";
+  const v1 = await raised(askPermission, {
+    sessionId: "s",
+    toolCall: { toolCallId: "c", title: said, kind: "edit" },
+    options: [{ optionId: "r", name: said, kind: "reject_once" }],
+  });
+  expect(v1.title).toBe("abc");
+  expect(v1.options).toEqual([expect.objectContaining({ name: "abc" })]);
+  const v2 = await raised(askPermission, {
+    ...V2_PERMISSION,
+    title: said,
+    options: [{ optionId: "r", name: said, kind: "reject_once" }],
+  });
+  expect(v2.options).toEqual([expect.objectContaining({ name: "abc" })]);
+});
+
+test("the wire keeps a request's _meta only when its JSON fits, so the log holds no oversized one", async () => {
+  const big = { blob: "z".repeat(REQUEST_META_MAX) };
+  const request = await raised(askPermission, { ...V2_PERMISSION, title: "t", ["_meta"]: big });
+  expect(Object.hasOwn(request, "_meta")).toBe(false);
+  const question = await raised(askElicitation, {
+    sessionId: "s",
+    message: "m",
+    mode: "form",
+    ["_meta"]: big,
+  });
+  expect(Object.hasOwn(question, "_meta")).toBe(false);
+});
+
+test("an option's own _meta is kept only when its JSON fits", async () => {
+  const big = { blob: "z".repeat(REQUEST_META_MAX) };
+  const request = await raised(askPermission, {
+    ...V2_PERMISSION,
+    title: "t",
+    options: [{ optionId: "r", name: "Reject", kind: "reject_once", ["_meta"]: big }],
+  });
+  expect(request.options).toEqual([expect.not.objectContaining({ ["_meta"]: big })]);
 });

@@ -1,8 +1,6 @@
 import type { ContentBlock } from "../core/content.ts";
-import { readFileSync } from "node:fs";
 import type { DeviceSent, Result, Sent } from "../../sdk.ts";
-import { eventsFile, parseLine } from "../core/events.ts";
-import { asNumber, asText } from "../core/files.ts";
+import { readLogRecordsSync } from "../core/transcript.ts";
 import type { McpServerInput } from "../core/mcp-servers.ts";
 import type { Level, Preset } from "../driver/capabilities.ts";
 import type { Driver, RequestsSetting, Surface } from "../driver/contract.ts";
@@ -142,14 +140,8 @@ export type LoggedEvent = {
 
 /** Every line of the thread's events.ndjson; a line that is not an event has no seq. */
 export const loggedEvents = (threadDir: string): LoggedEvent[] =>
-  readFileSync(eventsFile(threadDir), "utf8")
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((line) => {
-      const event = parseLine(line);
-      return {
-        seq: asNumber(event?.["seq"]),
-        kind: asText(event?.["kind"]) ?? "",
-        turn_id: asText(event?.["turn_id"]) ?? "",
-      };
-    });
+  readLogRecordsSync(threadDir).map((event) => ({
+    seq: event?.seq,
+    kind: event?.kind ?? "",
+    turn_id: event?.turn_id ?? "",
+  }));

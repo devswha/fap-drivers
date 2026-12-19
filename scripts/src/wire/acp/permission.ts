@@ -3,7 +3,7 @@ import { requestPolicy, type Resolved } from "../../core/requests.ts";
 import { approvalNotice, decide, type ApprovalKind } from "../../driver/approvals.ts";
 import type { PeerIo } from "../../driver/specs.ts";
 import { fapObject } from "./names.ts";
-import { requestText } from "./request-text.ts";
+import { requestMetaFits, requestText } from "./request-text.ts";
 
 // session/request_permission as a request (core/requests.ts): a caller answers it with one of its
 // options, or a cancel, within the thread's window; else the preset answers through the approval
@@ -58,6 +58,9 @@ const anyReject = (options: readonly Json[]): string | undefined =>
 const chosenOption = (resolved: Resolved): string | undefined =>
   isRecord(resolved.answer) ? asText(resolved.answer["option_id"]) : undefined;
 
+const answerComment = (resolved: Resolved): string | undefined =>
+  isRecord(resolved.answer) ? asText(resolved.answer["comment"]) : undefined;
+
 export const askPermission = async (
   io: Pick<PeerIo, "thread" | "raise" | "tell">,
   params: Json,
@@ -81,13 +84,17 @@ export const askPermission = async (
     approval_kind: kind,
     title,
     ...(description === undefined ? {} : { description }),
-    ...(isRecord(params["_meta"]) ? { _meta: params["_meta"] } : {}),
+    ...(isRecord(params["_meta"]) && requestMetaFits(params["_meta"])
+      ? { _meta: params["_meta"] }
+      : {}),
     subject,
     options: options.map((option) => ({
       option_id: asText(option["optionId"]) ?? "",
       name: requestText(option["name"]) ?? "",
       option_kind: asText(option["kind"]) ?? "",
-      ...(isRecord(option["_meta"]) ? { _meta: option["_meta"] } : {}),
+      ...(isRecord(option["_meta"]) && requestMetaFits(option["_meta"])
+        ? { _meta: option["_meta"] }
+        : {}),
     })),
     ...requestPolicy(requests, fallback),
     withdrawn,
@@ -101,8 +108,13 @@ export const askPermission = async (
     });
   }
   const option = chosenOption(resolved);
+  const comment = answerComment(resolved);
+  const meta = comment === undefined ? {} : { _meta: { "omo-harness/reason": comment } };
   return {
     outcome:
-      option === undefined ? { outcome: "cancelled" } : { outcome: "selected", optionId: option },
+      option === undefined
+        ? { outcome: "cancelled" }
+        : { outcome: "selected", optionId: option, ...meta },
+    ...(option === undefined ? meta : {}),
   };
 };

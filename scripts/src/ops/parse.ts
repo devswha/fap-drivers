@@ -3,7 +3,7 @@ import { isRecord, type Json } from "../core/files.ts";
 import { Refusal } from "../core/result.ts";
 import { REFUSALS } from "./fields.ts";
 
-/** What `parseInput` hands back for an input of type `I`: a field left out or given null is no key. */
+/** What `parseInput` hands back for an input of type `I`: a field left out (or given null when its schema does not accept null) is no key. */
 export type Parsed<I> = { [K in keyof I]: Exclude<I[K], undefined> };
 
 type Problem = { readonly key: string; readonly phrase: string };
@@ -13,6 +13,11 @@ const isProblem = (decoded: Decoded): decoded is Problem => "phrase" in decoded;
 const schemaOf = (value: unknown): JsonSchema => (isRecord(value) ? value : {});
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 const branchesOf = (schema: JsonSchema) => listOf(schema["anyOf"] ?? schema["oneOf"]).map(schemaOf);
+
+const acceptsNull = (schema: JsonSchema): boolean =>
+  schema["type"] === "null" ||
+  (Array.isArray(schema["type"]) && schema["type"].includes("null")) ||
+  branchesOf(schema).some((branch) => acceptsNull(branch));
 
 const typeOf = (value: unknown): string =>
   value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
@@ -25,6 +30,7 @@ const NOUNS: Readonly<Record<string, string>> = {
   number: "a number",
   integer: "an integer",
   object: "an object",
+  null: "null",
 };
 
 // The bounds a number takes, as a refusal says them: " from 1 to 600000", " of at least 0".
@@ -88,7 +94,7 @@ const fields = (schema: JsonSchema, value: Json): Decoded => {
   for (const [name, declared] of Object.entries(schemaOf(schema["properties"]))) {
     const field = schemaOf(declared);
     const given = value[name];
-    if (given === undefined || given === null) {
+    if (given === undefined || (given === null && !acceptsNull(field))) {
       if ("default" in field) parsed[name] = structuredClone(field["default"]);
       else if (required.includes(name)) return { key: name, phrase: allowed(name, field) };
       continue;
@@ -142,7 +148,7 @@ const parsedBy = <I>(_input: Schema<I>, decoded: Decoded): decoded is { value: P
  *
  * The schema is read here, not through the vendored validator (`problems`, vendor/surface): that
  * one lists every wrong field at once, each as a path and a phrase of its own, knows no default and
- * takes null as a value, while a refusal here names the first wrong field in declared order in the
+ * takes null as a value everywhere, while a refusal here treats null as absent unless the field's schema accepts null and names the first wrong field in declared order in the
  * words its callers already read (tests/params-golden.test.ts). tests/parse-agreement.test.ts holds
  * the two to one verdict: an input is taken here exactly when `problems` finds nothing in it.
  */

@@ -69,6 +69,7 @@ const EVENTS: readonly HarnessEvent[] = [
     { kind: "compaction", compaction_id: "c1", status: "completed", tokens_before: 9 },
     { kind: "compaction_chunk", compaction_id: "c1", content: { type: "text", text: "sum" } },
     { kind: "subagent", thread: "child", title: "review" },
+    { kind: "subagent", thread: "child", state: "running", orphaned: true },
     { kind: "replay_complete" },
     {
       kind: "usage",

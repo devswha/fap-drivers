@@ -38,6 +38,19 @@ export const isSystemError = (error: unknown): error is Error =>
 
 export const now = (): string => new Date().toISOString();
 
+// A line can be half a JSON object while its writer is still writing it, so such a line is
+// skipped and read again once it is complete.
+export const parseJsonLine = (line: string): Json | undefined => {
+  if (line.trim() === "") return undefined;
+  try {
+    const parsed: unknown = JSON.parse(line);
+    return isRecord(parsed) ? parsed : undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+};
+
 export const readJson = async (path: string): Promise<Json | undefined> => {
   let raw: string;
   try {

@@ -2,7 +2,7 @@ import { PROTOCOL, outdatedSkill, versionedOp } from "../device/protocol.ts";
 import { subscribed } from "../device/subscription.ts";
 import type { Delivered, Link } from "./link.ts";
 import { gateOf, type ExecClock } from "./gate.ts";
-import { handedEnv, type Settings } from "../core/env.ts";
+import { handedPlainEnv, handedSecretEnv, type Settings } from "../core/env.ts";
 import { admitCall } from "../core/handed.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { ERROR_CODES, Refusal, type Result } from "../core/result.ts";
@@ -71,11 +71,33 @@ export const decode = (settings: Settings, device: string, stdout: string): Json
 // What the caller handed over in connect({ env }) travels in the call's stdin, beside the
 // parameters, never on a command line; the device hands it to the runner (core/launch.ts).
 // A call that carries env_given carries it inside the parameters.
+export const secretsUnsupported = (device: string, names: readonly string[]): Refusal =>
+  new Refusal(
+    "unsupported",
+    `The skill on ${device} predates connect({ secrets }) for its children, so they would start without ${names.join(", ")}.`,
+    {
+      next_action: `Update the skill there with device("${device}").install(), then call again.`,
+      details: { device, reason: "env_unsupported", names },
+    },
+  );
+
 const envelope = (settings: Settings, op: string, params: object) => {
   const asked = ENV_CARRIED.includes(op) ? { ...params, env_given: settings.env_given } : params;
-  const env = HANDED_OPS.includes(op) ? admitCall(settings, params, () => handedEnv(settings)) : {};
-  if (Object.keys(env).length === 0) return { flag: "", stdin: JSON.stringify(asked), env };
-  return { flag: " --envelope", stdin: JSON.stringify({ params: asked, env }), env };
+  const { env, secrets } = HANDED_OPS.includes(op)
+    ? admitCall(settings, params, () => ({
+        env: handedPlainEnv(settings),
+        secrets: handedSecretEnv(settings),
+      }))
+    : { env: {}, secrets: {} };
+  const hasSecrets = Object.keys(secrets).length > 0;
+  if (Object.keys(env).length === 0 && !hasSecrets)
+    return { flag: "", stdin: JSON.stringify(asked), handed: {} };
+  const body = {
+    params: asked,
+    ...(Object.keys(env).length === 0 ? {} : { env }),
+    ...(hasSecrets ? { secrets } : {}),
+  };
+  return { flag: " --envelope", stdin: JSON.stringify(body), handed: { ...env, ...secrets } };
 };
 
 // A device whose skill predates the envelope refuses it before starting anything: by the unknown
@@ -140,7 +162,7 @@ export const callOn = async (
   try {
     return decode(settings, device, output.stdout);
   } catch (error) {
-    throw refusedEnvelope(device, sent.env, error);
+    throw refusedEnvelope(device, sent.handed, error);
   }
 };
 

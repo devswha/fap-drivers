@@ -22,6 +22,7 @@ import { callerOrigin, machineId, nodeId, rooted } from "./origin.ts";
 import { listSlots } from "./slots.ts";
 import { cachedRefusal, persistenceWarning, Refusal } from "./result.ts";
 import { deliver } from "./send.ts";
+import { signed } from "./sender.ts";
 import {
   loadRecords,
   readSession,
@@ -66,10 +67,17 @@ const parentOf = (settings: Settings, parent: CreateInput["parent"]): Parent | u
 };
 
 /** A first prompt, headed by the skills the thread is asked to activate first. */
-export const firstPrompt = (prompt: Prompt, skills: readonly string[]): Prompt =>
-  skills.length === 0
-    ? prompt
-    : headed(`Activate these skills first and follow them: ${skills.join(", ")}.`, prompt);
+export const firstPrompt = (
+  prompt: Prompt,
+  skills: readonly string[],
+  sender: string | undefined,
+): Prompt =>
+  signed(
+    sender,
+    skills.length === 0
+      ? prompt
+      : headed(`Activate these skills first and follow them: ${skills.join(", ")}.`, prompt),
+  );
 
 type Made = LoadedDriver & Placed;
 
@@ -150,6 +158,8 @@ export const build = async (
         thread,
         name,
         ...alias,
+        // A name the caller chose is one an agent that keeps titles is told, as a rename's is.
+        ...(input.name === undefined ? {} : { renamed: true as const }),
         harness: driver.id,
         driver: pin,
         surface: surface.id,
@@ -216,7 +226,7 @@ export const build = async (
         planned.prompt === undefined
           ? undefined
           : await deliver(settings, record, driver, {
-              ...firstPrompt(planned.prompt, input.skills ?? []),
+              ...firstPrompt(planned.prompt, input.skills ?? [], input.sender),
               model: planned.model,
             });
       return finish({

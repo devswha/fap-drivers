@@ -107,6 +107,7 @@ export const helloBody = (ops: readonly string[] = op_list().map((op) => op.name
   ops: [...ops],
   access: "full",
   preset_ceiling: "full-access",
+  secrets: true,
   host_id: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
   skill_head: "abc1234",
 });

@@ -32,7 +32,12 @@ export type Kit = {
   readonly stalled: (method: string) => boolean;
 };
 
-type Turn = { readonly steers: string[]; readonly cancel: () => void; cancelled: boolean };
+type Turn = {
+  readonly sessionId: string;
+  readonly steers: string[];
+  readonly cancel: () => void;
+  cancelled: boolean;
+};
 
 const MODEL_OPTIONS = [
   {
@@ -122,7 +127,7 @@ export const v2Agent = (kit: Kit) => {
       content: kit.list(params["prompt"]),
     });
     const { promise, resolve } = Promise.withResolvers<void>();
-    const turn: Turn = { steers: [], cancel: resolve, cancelled: false };
+    const turn: Turn = { sessionId, steers: [], cancel: resolve, cancelled: false };
     active = turn;
     state(sessionId, { state: "running" });
     for (const extra of kit.list(options["updates"])) update(sessionId, extra);
@@ -260,6 +265,16 @@ export const v2Agent = (kit: Kit) => {
         return;
       // The pinned v2 schema types every value: `id` for a select value, `boolean` for a boolean.
       case "session/set_config_option": {
+        if (
+          Array.isArray(options["refuse_config"]) &&
+          options["refuse_config"].includes(params["configId"])
+        ) {
+          emit({
+            id,
+            error: { code: -32602, message: `config ${String(params["configId"])} refused` },
+          });
+          return;
+        }
         const value = params["value"];
         const typed =
           (params["type"] === "id" && typeof value === "string") ||
@@ -278,7 +293,20 @@ export const v2Agent = (kit: Kit) => {
         return;
       }
       case "session/cancel":
-        if (active !== undefined) {
+        if (
+          sessionId !== "" &&
+          Array.isArray(options["cancel_children"]) &&
+          options["cancel_children"].includes(sessionId) &&
+          active !== undefined &&
+          sessionId !== active.sessionId
+        ) {
+          update(active.sessionId, {
+            sessionUpdate: "subagent_update",
+            sessionId,
+            state: { state: "cancelled" },
+          });
+        }
+        if (active !== undefined && (sessionId === "" || sessionId === active.sessionId)) {
           active.cancelled = true;
           active.cancel();
         }

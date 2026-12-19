@@ -1,4 +1,15 @@
 import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { connect } from "../sdk.ts";
+import { KIT_ENV, parseFacts } from "../src/conformance/protocol.ts";
+import { signalProcess } from "../src/core/child.ts";
+import { isRecord, waitForFile } from "../src/core/files.ts";
+import { TurnId } from "../src/core/ids.ts";
+import { isAlive, readLock } from "../src/core/lock.ts";
+import { turnFiles } from "../src/core/turns.ts";
+import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { makeRig } from "./support/rig.ts";
 import type { Frame } from "../src/driver/specs.ts";
 import { acpDriver, grantedCapabilities } from "../src/driver/acp.ts";
 import { requireCapability, type Capabilities } from "../src/driver/capabilities.ts";
@@ -158,11 +169,15 @@ test("a turn whose end reached the dead runner's record ends so, without asking"
     said,
     idle(),
   ]);
-  expect(await recoverTurn(turn, record, agent.ask, session)).toMatchObject({
+  const notices: unknown[] = [];
+  expect(
+    await recoverTurn(turn, record, agent.ask, session, (event) => notices.push(event)),
+  ).toMatchObject({
     kind: "finished",
     outcome: { status: "success", response: "done" },
   });
   expect(agent.asked).toEqual([]);
+  expect(notices).toEqual([]);
 });
 
 test("a turn's key stays within ACP's 255 characters, whatever the agent's session id", () => {
@@ -195,6 +210,124 @@ test("a cut turn whose record stops short of its idle is asked of session/status
   });
   expect(agent.asked).toEqual(["session/status"]);
 });
+
+const FAKE_ACP = join(import.meta.dir, "support", "fake-acp.ts");
+
+test("ohs#199: v2 recovery ends a live orphan uniformly and logs a warning notice whether or not it exited first", async () => {
+  const runScenario = async (waitForExitFirst: boolean) => {
+    const localRig = makeRig();
+    const drivers = join(localRig.base, "drivers");
+    mkdirSync(drivers, { recursive: true });
+    writeFileSync(
+      join(drivers, "v2rec.json"),
+      JSON.stringify({
+        fap: 1,
+        id: "v2rec",
+        label: "ACP v2 recovery",
+        wire: "acp",
+        command: [FAKE_ACP],
+        acp: { versions: [2], presets: { auto: {}, "full-access": {} } },
+      }),
+    );
+    const hold = join(localRig.base, "reply.hold");
+    localRig.set(KIT_ENV.mode, "hold_reply");
+    localRig.set(KIT_ENV.hold, hold);
+    localRig.set(KIT_ENV.record, join(localRig.base, "facts.ndjson"));
+    localRig.set("FAKE_ACP", JSON.stringify({ versions: [2], caps: { session: { status: {} } } }));
+    const client = connect({
+      env: { ...testEnv(localRig), OMO_HARNESS_DRIVERS: drivers },
+      home: localRig.base,
+    });
+    try {
+      const created = ok(
+        await client.thread_create({ harness: "v2rec", prompt: "hello recovery" }),
+      );
+      const thread = created.thread.thread;
+      const threadDir = join(localRig.base, "state", "threads", thread);
+      const raw = turnFiles(threadDir, TurnId("t0001")).raw;
+      const deadline = Date.now() + WAIT_MS;
+      while (Date.now() < deadline) {
+        if (existsSync(raw) && readFileSync(raw, "utf8").includes("acp: hello recovery")) break;
+        await Bun.sleep(20);
+      }
+      expect(existsSync(raw) && readFileSync(raw, "utf8").includes("acp: hello recovery")).toBe(
+        true,
+      );
+      expect(await waitForFile(`${hold}.reply-held`, WAIT_MS)).toBe(true);
+
+      const lock = await readLock(threadDir);
+      expect(lock?.pid).toBeNumber();
+      expect(lock?.child_pid).toBeNumber();
+      const runnerPid = lock?.pid ?? 0;
+      const agentPid = lock?.child_pid ?? 0;
+      signalProcess(runnerPid, "SIGKILL");
+      const killDeadline = Date.now() + WAIT_MS;
+      while (Date.now() < killDeadline && isAlive(runnerPid)) await Bun.sleep(20);
+      expect(isAlive(runnerPid)).toBe(false);
+
+      const result1Path = turnFiles(threadDir, TurnId("t0001")).result;
+      if (waitForExitFirst) {
+        writeFileSync(hold, "");
+        const exitDeadline = Date.now() + WAIT_MS;
+        while (Date.now() < exitDeadline && isAlive(agentPid)) await Bun.sleep(20);
+        expect(isAlive(agentPid)).toBe(false);
+      } else {
+        // Keep the first orphan alive through thread_send takeover; release hold only after t0001 recovers.
+        expect(isAlive(agentPid)).toBe(true);
+      }
+
+      ok(await client.thread_send({ thread, message: "second turn", delivery: "follow_up" }));
+      if (!waitForExitFirst) {
+        expect(await waitForFile(result1Path, WAIT_MS)).toBe(true);
+        writeFileSync(hold, "");
+      }
+      const after = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+      expect(after.turn?.status).toBe("success");
+      const deadlineGone = Date.now() + WAIT_MS;
+      while (Date.now() < deadlineGone && isAlive(agentPid)) await Bun.sleep(20);
+      expect(isAlive(agentPid)).toBe(false);
+
+      const result = await Bun.file(result1Path).json();
+      const events: Record<string, unknown>[] = [];
+      for await (const ev of client.events({
+        thread,
+        replay: true,
+        until_idle: true,
+        vocabulary: 2,
+      })) {
+        if (isRecord(ev) && ev["kind"] === "notice" && ev["turn_id"] === "t0001") {
+          events.push({ ...ev });
+        }
+      }
+      const statusCalls = parseFacts(
+        await Bun.file(join(localRig.base, "facts.ndjson")).text(),
+      ).filter((fact) => fact.kind === "stdin" && fact.text.includes('"session/status"'));
+      return {
+        status: result.status,
+        harness_status: result.harness_status,
+        hasAnswer: String(result.response).includes("acp: hello recovery"),
+        hasWarningNotice: events.some(
+          (ev) => ev["severity"] === "warning" && String(ev["title"]).includes("session/status"),
+        ),
+        askedStatus: statusCalls.length >= 1,
+      };
+    } finally {
+      await quietAll(client);
+      localRig.dispose();
+    }
+  };
+
+  const exitedFirst = await runScenario(true);
+  const aliveAtTakeover = await runScenario(false);
+  expect(exitedFirst).toEqual({
+    status: "success",
+    harness_status: "end_turn",
+    hasAnswer: true,
+    hasWarningNotice: true,
+    askedStatus: true,
+  });
+  expect(aliveAtTakeover).toEqual(exitedFirst);
+}, 60_000);
 
 test("an idle state's error reaches its event as the agent sent it", () => {
   const error = { code: -32000, message: "no", data: { someKey: 1 } };
@@ -282,10 +415,18 @@ test("a line before the dead runner's own initialize reply does not hide its acc
     initialized,
     idle(),
   ]);
+  const notices: unknown[] = [];
   const agent = statusOf(idleSnapshot);
-  expect(await recoverTurn(turn, record, agent.ask, session)).toMatchObject({
+  expect(
+    await recoverTurn(turn, record, agent.ask, session, (event) => notices.push(event)),
+  ).toMatchObject({
     kind: "finished",
     outcome: { status: "success", harness_status: "end_turn", response: "done" },
   });
   expect(agent.asked).toEqual(["session/status"]);
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toMatchObject({
+    type: "vocabulary",
+    event: { kind: "notice", severity: "warning" },
+  });
 });

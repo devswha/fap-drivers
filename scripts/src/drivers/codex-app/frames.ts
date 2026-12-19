@@ -1,6 +1,7 @@
 import type { HarnessEvent, Usage } from "../../driver/contract.ts";
 import type { Frame, Step } from "../../driver/specs.ts";
 import { asNumber, asText, isRecord } from "../../core/files.ts";
+import { childFrame, collabRows, rowEvents } from "./subagents.ts";
 
 // The app server's notifications folded into one turn. A shared server sends every thread's
 // notifications to every client that loaded it, so frames for another thread or turn are skipped.
@@ -22,6 +23,8 @@ export type CodexTurn = {
   readonly completed_items: readonly string[];
   /** This thread's turn frames that came before the reply naming our turn. */
   readonly held: readonly Frame[];
+  /** The child threads the parent's collab tool calls named: their frames are the children's. */
+  readonly children: readonly string[];
   readonly usage?: Usage;
   readonly end?: TurnEnd;
   readonly failure?: string;
@@ -36,6 +39,7 @@ export const turnState = (request: string, thread_id: string, turn_id?: string):
   open_tools: [],
   completed_items: [],
   held: [],
+  children: [],
 });
 
 const field = (frame: Frame, key: string): Frame => {
@@ -113,6 +117,11 @@ const toolStep = (state: CodexTurn, item: Frame, name: string, done: boolean): S
 
 /** One item as `item/started` (done false) or `item/completed` (done true) reports it. */
 export const itemStep = (state: CodexTurn, item: Frame, done: boolean): Step<CodexTurn> => {
+  const rows = collabRows(item);
+  if (rows.length > 0) {
+    const named = rows.map((row) => row.thread).filter((child) => !state.children.includes(child));
+    return [{ ...state, children: [...state.children, ...named] }, rowEvents(rows)];
+  }
   const id = asText(item["id"]);
   if (done && id !== undefined) {
     // Seen complete already, from a listed turn or a terminal frame: a message keeps its newest
@@ -262,6 +271,9 @@ export function reduce(state: CodexTurn, frame: Frame): Step<CodexTurn> {
     return String(frame["id"]) === state.request ? reply(state, frame) : [state, []];
   }
   const params = field(frame, "params");
+  const child = asText(params["threadId"]);
+  if (frame["id"] === undefined && child !== undefined && state.children.includes(child))
+    return [state, childFrame(frame["method"], params, child)];
   if (frame["id"] !== undefined || params["threadId"] !== state.thread_id) return [state, []];
   const turn = turnOf(params);
   if (turn === undefined) return [state, []];

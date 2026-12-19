@@ -81,7 +81,7 @@ classify("capability mcp", "v1:AgentCapabilities", `mcpCapabilities`);
 classify("capability mcp.http", "v1:AgentCapabilities", `mcpCapabilities.http`);
 classify("capability mcp.sse", "v1:AgentCapabilities", `mcpCapabilities.sse`);
 classify("capability models", "v1:AgentCapabilities", `sessionCapabilities.options`);
-classify("capability recover", "v1:AgentCapabilities", `sessionCapabilities.status`);
+classify("planned U5", "v1:AgentCapabilities", `sessionCapabilities.status`);
 classify("capability rename", "v1:AgentCapabilities", `sessionCapabilities.title`);
 classify("capability resume", "v1:AgentCapabilities", `loadSession sessionCapabilities.resume`);
 classify("capability sessions", "v1:AgentCapabilities", `sessionCapabilities`);

@@ -1,10 +1,10 @@
-import { handedEnv, type Settings } from "../core/env.ts";
+import { handedPlainEnv, handedSecretEnv, type Settings } from "../core/env.ts";
 import type { Json } from "../core/files.ts";
 import { admitCall } from "../core/handed.ts";
 import { Refusal, type Result } from "../core/result.ts";
 import { versionedOp } from "../device/protocol.ts";
 import { ENV_CARRIED, HANDED_OPS, opOf } from "../ops/index.ts";
-import { decode, unavailable, type CallLimits } from "./exec.ts";
+import { decode, secretsUnsupported, unavailable, type CallLimits } from "./exec.ts";
 import type { CallParams, Reply } from "./frames.ts";
 import { lineTo, type Line } from "./line.ts";
 import type { Link } from "./link.ts";
@@ -41,12 +41,18 @@ export const envNotPrivate = (device: string, provider: string): Refusal =>
 // field: whether the caller was given env, and what it handed over, each only for the ops the
 // registry marks; the selection of a thread call where the per-call route names one.
 const callFrame = (settings: Settings, op: string, params: Json, byId: boolean): CallParams => {
-  const env = HANDED_OPS.includes(op) ? admitCall(settings, params, () => handedEnv(settings)) : {};
+  const { env, secrets } = HANDED_OPS.includes(op)
+    ? admitCall(settings, params, () => ({
+        env: handedPlainEnv(settings),
+        secrets: handedSecretEnv(settings),
+      }))
+    : { env: {}, secrets: {} };
   return {
     op,
     params,
     ...(ENV_CARRIED.includes(op) ? { env_given: settings.env_given } : {}),
     ...(Object.keys(env).length === 0 ? {} : { env }),
+    ...(Object.keys(secrets).length === 0 ? {} : { secrets }),
     ...(versionedOp(op) ? { selector: byId ? "exact" : "bare" } : {}),
   };
 };
@@ -97,6 +103,8 @@ export const lineLink = (settings: Settings, line: Line, closed = line.closing):
     const beyond = beyondCeiling(device, op, params, opened.hello);
     if (beyond !== undefined) throw beyond;
     const frame = callFrame(settings, op, params, limits.byId === true);
+    if (frame.secrets !== undefined && opened.hello.secrets !== true)
+      throw secretsUnsupported(device, Object.keys(frame.secrets).sort());
     const sent = await opened.session.request(
       { method: "call", params: frame },
       deadlineOf(params, limits),

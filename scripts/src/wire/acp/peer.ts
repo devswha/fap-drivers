@@ -7,9 +7,11 @@ import { AUTH_STATUS_UPDATE, authUpdate } from "./auth.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import type { Frame, Peer, PeerIo } from "../../driver/specs.ts";
 import { askElicitation, completedByAgent, ELICIT, ELICIT_DONE } from "./elicitation.ts";
+import type { StepHook } from "./open-within.ts";
 import { READ, readTextFile, WRITE, writeTextFile } from "./fs.ts";
 import { ACP_ERRORS, errorReply, isAgentRequest, reply } from "./jsonrpc.ts";
 import { askPermission, PERMISSION } from "./permission.ts";
+import { childOf, type Children } from "./children.ts";
 import { rootSetOf } from "./roots.ts";
 import type { Served } from "./served.ts";
 import { openTerminals, TERMINAL, type Terminals } from "./terminal.ts";
@@ -56,8 +58,15 @@ const byAgent = (cancelled: AbortSignal): Promise<Resolved> =>
   });
 
 export const acpPeer =
-  (block: AcpBlock, version: AcpVersion) =>
+  (block: AcpBlock, version: AcpVersion, children: Children = new Map(), beforeOpen?: StepHook) =>
   (io: PeerIo): Peer => {
+    // A request on an announced child's session is the child's: never moved to the parent (ACP).
+    const asking = (params: Json): PeerIo => {
+      const subagent = childOf(children, params);
+      return subagent === undefined
+        ? io
+        : { ...io, raise: (ask) => io.raise({ ...ask, subagent }) };
+    };
     const served = servedClient(block, io.thread.preset, version);
     const fs = isRecord(served["fs"]) ? served["fs"] : {};
     const roots = rootSetOf(io.thread.cwd, io.thread.add_dirs);
@@ -74,6 +83,7 @@ export const acpPeer =
           ),
           hide: io.thread.hide,
           tell: (event) => io.tell({ type: "vocabulary", event }),
+          ...(beforeOpen === undefined ? {} : { beforeOpen }),
         }),
       );
       return terminals;
@@ -86,7 +96,11 @@ export const acpPeer =
       });
       try {
         return answered(
-          await askElicitation(io, params, Promise.race([byAgent(cancelled), completed])),
+          await askElicitation(
+            asking(params),
+            params,
+            Promise.race([byAgent(cancelled), completed]),
+          ),
         );
       } finally {
         if (id !== undefined) completions.delete(id);
@@ -94,14 +108,27 @@ export const acpPeer =
     };
     const handlers: Readonly<Record<string, Handler>> = {
       [PERMISSION]: async (params, cancelled) =>
-        answered(await askPermission(io, params, byAgent(cancelled))),
+        answered(await askPermission(asking(params), params, byAgent(cancelled))),
       [ELICIT]: elicit,
       ...(fs["readTextFile"] === true
-        ? { [READ]: async (params) => readTextFile(await roots, params) }
+        ? {
+            [READ]: async (params) =>
+              readTextFile(
+                await roots,
+                params,
+                beforeOpen === undefined ? undefined : { beforeOpen },
+              ),
+          }
         : {}),
       ...(fs["writeTextFile"] === true
         ? {
-            [WRITE]: async (params) => writeTextFile(await roots, params, io.thread.preset),
+            [WRITE]: async (params) =>
+              writeTextFile(
+                await roots,
+                params,
+                io.thread.preset,
+                beforeOpen === undefined ? undefined : { beforeOpen },
+              ),
           }
         : {}),
       ...(served["terminal"] === true

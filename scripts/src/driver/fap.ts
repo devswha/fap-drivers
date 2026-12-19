@@ -6,6 +6,7 @@ import {
   CONTRACT_VERSION,
   type Driver,
   type DriverKit,
+  type Env,
   type Host,
   type ThreadContext,
 } from "./contract.ts";
@@ -44,7 +45,7 @@ export const agentAt = (command: readonly string[]): number => {
     : 0;
 };
 
-type Launch = { readonly program?: string; readonly argv: string[] };
+export type Launch = { readonly program?: string; readonly argv: string[] };
 
 /** How a spec's command runs as the thread's binary: the agent itself, or its interpreter. */
 export const launchOf = (
@@ -100,53 +101,8 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     const [first = "", ...rest] = spec.command.with(at, thread.binary);
     return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
   };
-  const rpc: RpcSpec<Fap> = {
-    ...identity,
-    command: (thread, ref) => ({
-      ...launch(thread),
-      env: {
-        ...spec.env,
-        FAP_VERSION: String(FAP_VERSION),
-        FAP_THREAD: thread.thread,
-        FAP_MODEL: thread.model,
-        FAP_PRESET: thread.preset,
-        ...(thread.reasoning === undefined ? {} : { FAP_REASONING: thread.reasoning }),
-        ...(ref === undefined ? {} : { FAP_SESSION: ref.id }),
-        ...(ref?.file === undefined ? {} : { FAP_SESSION_FILE: ref.file }),
-      },
-    }),
-    ready: (id) => ({
-      probe: { type: "hello", id, fap: FAP_VERSION },
-      read: (frame) => frame["type"] === "ready" && frame["id"] === id,
-    }),
-    init: (turn, id) => ({ id, turn_id: turn.turn_id, acked: false, text: "" }),
-    reduce,
-    session: (state) => state.session,
-    prompt: (turn, id) => ({
-      send: { type: "prompt", id, turn_id: turn.turn_id, message: turn.message },
-      ack: (frame) => {
-        const ack = ackOf(frame, id);
-        return ack === undefined ? undefined : promptAck(ack);
-      },
-    }),
-    ...(identity.capabilities.steer
-      ? {
-          steer: (message: { readonly id: string; readonly text: string }) => ({
-            send: { type: "steer", id: message.id, message: message.text },
-            ack: (frame: Frame) => {
-              const ack = ackOf(frame, message.id);
-              return ack === undefined ? undefined : steerAck(ack);
-            },
-          }),
-        }
-      : {}),
-    abort: () => ({ type: "abort" }),
-    // The turn's own turn_ended, as reduce took it: a dropped late frame settles nothing.
-    settled: (state) => state.ended !== undefined,
-    finish: (state) => Promise.resolve(outcomeOf(state)),
-  };
   // The thread's context goes in front of the first message, as for every native handover.
-  const driver = kit.rpcDriver(rpc);
+  const driver = kit.rpcDriver(fapWire(identity, launch, spec.env ?? {}));
   const open = contextFirst(driver.open);
   return {
     ...identity,
@@ -159,3 +115,57 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     open,
   };
 };
+
+/**
+ * One FAP child per runner, launched as `launch` says, with the thread's settings in the FAP
+ * environment beside `env`: the wire of every spec file, and of a built-in bridge that speaks it.
+ */
+export const fapWire = (
+  identity: Omit<Driver, "open">,
+  launch: (thread: ThreadContext) => Launch,
+  env: Env,
+): RpcSpec<Fap> => ({
+  ...identity,
+  command: (thread, ref) => ({
+    ...launch(thread),
+    env: {
+      ...env,
+      FAP_VERSION: String(FAP_VERSION),
+      FAP_THREAD: thread.thread,
+      FAP_MODEL: thread.model,
+      FAP_PRESET: thread.preset,
+      ...(thread.reasoning === undefined ? {} : { FAP_REASONING: thread.reasoning }),
+      ...(ref === undefined ? {} : { FAP_SESSION: ref.id }),
+      ...(ref?.file === undefined ? {} : { FAP_SESSION_FILE: ref.file }),
+    },
+  }),
+  ready: (id) => ({
+    probe: { type: "hello", id, fap: FAP_VERSION },
+    read: (frame) => frame["type"] === "ready" && frame["id"] === id,
+  }),
+  init: (turn, id) => ({ id, turn_id: turn.turn_id, acked: false, text: "" }),
+  reduce,
+  session: (state) => state.session,
+  prompt: (turn, id) => ({
+    send: { type: "prompt", id, turn_id: turn.turn_id, message: turn.message },
+    ack: (frame) => {
+      const ack = ackOf(frame, id);
+      return ack === undefined ? undefined : promptAck(ack);
+    },
+  }),
+  ...(identity.capabilities.steer
+    ? {
+        steer: (message: { readonly id: string; readonly text: string }) => ({
+          send: { type: "steer", id: message.id, message: message.text },
+          ack: (frame: Frame) => {
+            const ack = ackOf(frame, message.id);
+            return ack === undefined ? undefined : steerAck(ack);
+          },
+        }),
+      }
+    : {}),
+  abort: () => ({ type: "abort" }),
+  // The turn's own turn_ended, as reduce took it: a dropped late frame settles nothing.
+  settled: (state) => state.ended !== undefined,
+  finish: (state) => Promise.resolve(outcomeOf(state)),
+});

@@ -185,3 +185,84 @@ test("a value the agent took stays held, so every new agent process is handed it
     back: { effort: "low" },
   });
 });
+
+for (const version of [1, 2] as const) {
+  test(`v${version}: thread_config_set({ value: null }) releases a refused or created held option and stops retries`, async () => {
+    start(
+      {
+        ...(version === 2 ? {} : { caps: { resume: {} } }),
+        versions: [version],
+        config_options: OPTIONS,
+        refuse_config: ["web"],
+      },
+      { versions: [version], presets: { auto: {}, "full-access": {} } },
+    );
+    const created = ok(
+      await client.thread_create({
+        harness: "configured",
+        prompt: "one",
+        config: { effort: "high" },
+      }),
+    );
+    const thread = created.thread.thread;
+    ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+
+    // Hold a refused option: the next runner attempts it and writes a notice.
+    const setRefused = ok(
+      await client.thread_config_set({ thread, config_id: "web", value: true }),
+    );
+    expect(setRefused.held).toEqual({ effort: "high", web: true });
+    ok(await client.thread_send({ thread, message: "two" }));
+    ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+
+    const noticesBefore: string[] = [];
+    for await (const ev of client.events({
+      thread,
+      replay: true,
+      until_idle: true,
+      vocabulary: 2,
+    })) {
+      if (ev.kind === "notice") noticesBefore.push(JSON.stringify(ev));
+    }
+    expect(noticesBefore.filter((n) => n.includes("web")).length).toBe(1);
+
+    // Release both the set refused option and the created option.
+    const relWeb = ok(await client.thread_config_set({ thread, config_id: "web", value: null }));
+    expect(relWeb.held).toEqual({ effort: "high" });
+    const relEffort = ok(
+      await client.thread_config_set({ thread, config_id: "effort", value: null }),
+    );
+    expect(relEffort.held).toEqual({});
+
+    // Releasing a known unheld option is a no-op; releasing an unknown option is invalid_arguments.
+    const noop = ok(await client.thread_config_set({ thread, config_id: "web", value: null }));
+    expect(noop.held).toEqual({});
+    const bad = await client.thread_config_set({ thread, config_id: "nope", value: null });
+    expect(refusal(bad).code).toBe("invalid_arguments");
+    const badType = await client.call("thread_config_set", {
+      thread,
+      config_id: "effort",
+      value: 123,
+    });
+    expect(badType.kind).toBe("error");
+    expect(badType.kind === "error" ? badType.error.message : "").toContain("null");
+
+    // Next runner sends no session/set_config_option for released keys and emits no notice.
+    const sentBefore = (await setOptions()).length;
+    ok(await client.thread_send({ thread, message: "three" }));
+    ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+    expect((await setOptions()).slice(sentBefore)).toEqual([]);
+
+    const noticesAfter: string[] = [];
+    for await (const ev of client.events({
+      thread,
+      replay: true,
+      until_idle: true,
+      vocabulary: 2,
+    })) {
+      if (ev.kind === "notice") noticesAfter.push(JSON.stringify(ev));
+    }
+    expect(noticesAfter.filter((n) => n.includes("web")).length).toBe(1);
+    expect(ok(await client.thread_config_get({ thread })).held).toEqual({});
+  });
+}

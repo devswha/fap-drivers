@@ -15,6 +15,7 @@ export type CallParams = {
   readonly params: Json;
   readonly env_given?: boolean;
   readonly env?: Readonly<Record<string, string>>;
+  readonly secrets?: Readonly<Record<string, string>>;
   readonly selector?: Selector;
 };
 
@@ -111,16 +112,18 @@ const textMap = (value: unknown): Readonly<Record<string, string>> | undefined =
 };
 
 const callParams = (json: Json): CallParams | undefined => {
-  const { op, params, env_given, env, selector } = json;
+  const { op, params, env_given, env, secrets, selector } = json;
   const handed = env === undefined ? undefined : textMap(env);
+  const handedSecrets = secrets === undefined ? undefined : textMap(secrets);
   const chosen = selector === undefined ? undefined : selectorOf(selector);
   if (
-    !only(json, ["op", "params", "env_given", "env", "selector"]) ||
+    !only(json, ["op", "params", "env_given", "env", "secrets", "selector"]) ||
     typeof op !== "string" ||
     op === "" ||
     !isRecord(params) ||
     !flag(env_given) ||
     (env !== undefined && handed === undefined) ||
+    (secrets !== undefined && handedSecrets === undefined) ||
     (selector !== undefined && chosen === undefined)
   )
     return undefined;
@@ -129,6 +132,7 @@ const callParams = (json: Json): CallParams | undefined => {
     params,
     ...(typeof env_given === "boolean" ? { env_given } : {}),
     ...(handed === undefined ? {} : { env: handed }),
+    ...(handedSecrets === undefined ? {} : { secrets: handedSecrets }),
     ...(chosen === undefined ? {} : { selector: chosen }),
   };
 };

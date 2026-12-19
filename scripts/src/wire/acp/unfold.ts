@@ -4,6 +4,7 @@ import type { ContentBlock } from "../../core/content.ts";
 import type { Role, VocabularyBody } from "../../core/vocabulary.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { blockToAcp, toAcp } from "./names.ts";
+import { unfoldSubagent } from "./subagent.ts";
 import { PLAN_ID } from "./updates.ts";
 
 // The entity vocabulary back to `session/update`, the inverse of `foldUpdate`, as the agent face
@@ -156,10 +157,8 @@ export const unfoldEvent = (event: VocabularyBody, turn: string, state: Unfoldin
       return update("compaction_update", event, acp(fieldsOf(event)));
     case "compaction_chunk":
       return update("compaction_summary_chunk", event, acp(fieldsOf(event)));
-    case "subagent": {
-      const { thread, ...rest } = fieldsOf(event);
-      return update("subagent_update", event, { sessionId: thread, ...acp(rest) });
-    }
+    case "subagent":
+      return update("subagent_update", event, unfoldSubagent(event));
     case "replay_complete":
       return v1 ? [] : update("replay_complete", event, {});
     case "other":

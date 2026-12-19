@@ -45,6 +45,11 @@ export type Capabilities = {
    */
   readonly message_on_argv?: true;
   /**
+   * Every create and send names its `sender`, and the harness receives each message as
+   * `[sender] message`; a create or send without it is refused.
+   */
+  readonly requires_sender?: true;
+  /**
    * The harness enforces json_schema as strict structured output: the root is an object without
    * anyOf, every object sets additionalProperties to false and lists every property in required,
    * and no unsupported composition keyword appears (core/strict-schema.ts). Absent for every other.
@@ -95,7 +100,7 @@ export const defaultPreset = (
 
 const FEATURES = ["steer", "resume", "fork"] as const;
 const OPTIONAL_FLAGS = ["account", "live_reconfigure"] as const;
-const TRUE_FLAGS = ["strict_schema", "tool_calls_unreported"] as const;
+const TRUE_FLAGS = ["strict_schema", "tool_calls_unreported", "requires_sender"] as const;
 type Feature = (typeof FEATURES)[number];
 
 export type Need =

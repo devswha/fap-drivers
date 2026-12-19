@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Harness } from "../sdk.ts";
+import { acp, type Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
 import { APPROVAL_KINDS, decide, type ApprovalKind } from "../src/driver/approvals.ts";
 import { setCeilings } from "./support/ceilings.ts";
@@ -222,4 +222,42 @@ test("a load asks the editor only for the requests still pending, never for answ
   const [only] = editor.asked;
   expect(Reflect.get(Reflect.get(only?.params ?? {}, "toolCall") ?? {}, "toolCallId")).toBe(first);
   ok(await client.thread_interrupt({ thread: waiting.thread.thread }));
+});
+
+// What a v1 editor shows of a command approval: v1 asks only about a tool call, so the command and
+// its folder go on as that tool call's raw input, escaped, the way the person must read them.
+test("v1: a command approval shows the command as the execute call's title, its folder and the request as content, escaped", async () => {
+  const command = "rm -rf /tmp/x\u202e; echo done";
+  // Set before a client and a face start, so the harness they start is handed them.
+  await editor.disconnect();
+  await quietAll(client);
+  rig.set("FAKE_ECHO_COMMAND", command);
+  rig.set("FAKE_ECHO_CWD", "/work/\u200bsite");
+  client = clientFor(rig);
+  editor = openEditor(client, { harness: "echo-rpc-asks" });
+  editor.answer = () => select("decline");
+  const session = await start(V1);
+  await editor.connection.request("session/prompt", {
+    sessionId: session,
+    prompt: [{ type: "text", text: "ask" }],
+  });
+  // What the person sees: the command as the execute call's title (an editor draws it as the
+  // command), the folder and then the request's own title as content, and the raw input.
+  const shown = editor.asked.find((asked) => {
+    const call = asked.params["toolCall"];
+    return typeof call === "object" && call !== null && "kind" in call && call.kind === "execute";
+  });
+  expect(shown?.params["toolCall"]).toMatchObject({
+    kind: "execute",
+    title: acp.escapedText(command),
+    content: [
+      {
+        type: "content",
+        content: { type: "text", text: `Folder: \`${acp.escapedText("/work/\u200bsite")}\`` },
+      },
+      { type: "content", content: { type: "text", text: "Agent's title: `command approval`" } },
+    ],
+    locations: [{ path: acp.escapedText("/work/\u200bsite") }],
+    rawInput: { command: acp.escapedText(command), cwd: acp.escapedText("/work/\u200bsite") },
+  });
 });

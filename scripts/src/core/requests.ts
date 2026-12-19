@@ -4,6 +4,9 @@ import type { HarnessEvent, RequestsSetting } from "../driver/contract.ts";
 import type { Clock } from "../driver/rpc-answers.ts";
 import type { AnswerControl, Control, Settlement } from "./controls.ts";
 import { isRecord, type Json } from "./files.ts";
+import { maskJson } from "./redact.ts";
+import { requestDigest } from "./request-digest.ts";
+import { boundRequest, sanitizeRequest } from "./shown.ts";
 import type { VocabularyBody } from "./vocabulary.ts";
 
 // A request is what a harness asks its client and waits on: a permission, a question, an
@@ -32,6 +35,8 @@ export type RequestAsk = {
   readonly check?: (answer: unknown) => string | undefined;
   /** Settles when the harness itself ends the request: it withdrew it, or finished it another way. */
   readonly withdrawn?: Promise<Resolved>;
+  /** The harness's own id of the subagent that asks: the request is the child's, not the turn's. */
+  readonly subagent?: string;
 };
 
 export type Outcome = "answered" | "declined" | "cancelled" | "timed_out" | "auto";
@@ -62,6 +67,7 @@ export const requestPolicy = (
 
 type Open = {
   readonly ask: RequestAsk;
+  readonly digest: string;
   readonly resolve: (resolved: Resolved) => void;
   readonly window: AbortController;
   /** An answer is being settled with its caller; the window and the turn's end wait for it. */
@@ -104,14 +110,16 @@ export type RequestsOptions = {
   readonly ended: AbortSignal;
   /** The turn's interrupt as it is now: an interrupt cancels the requests open when it comes. */
   readonly interrupted?: () => AbortSignal;
+  /** Handed values and secrets to mask before bounds and digest run at write time. */
+  readonly hide?: readonly string[] | (() => readonly string[]);
 };
 
 export const openRequests = (options: RequestsOptions): Requests => {
   const { emit, clock, ended } = options;
   const open = new Map<string, Open>();
   const done = new Set<string>();
-  const tell = (event: VocabularyBody): void => {
-    emit({ type: "vocabulary", event });
+  const tell = (event: VocabularyBody, subagent: string | undefined): void => {
+    emit({ type: "vocabulary", event, ...(subagent === undefined ? {} : { subagent }) });
   };
   const finish = (request_id: string, resolved: Resolved): void => {
     const request = open.get(request_id);
@@ -119,7 +127,7 @@ export const openRequests = (options: RequestsOptions): Requests => {
     open.delete(request_id);
     done.add(request_id);
     request.window.abort();
-    tell({ kind: "request_resolved", request_id, ...resolved });
+    tell({ kind: "request_resolved", request_id, ...resolved }, request.ask.subagent);
     request.resolve(resolved);
   };
   const byPreset = (fallback: Fallback): Json => ({ actor: "preset", preset: fallback.preset });
@@ -133,19 +141,27 @@ export const openRequests = (options: RequestsOptions): Requests => {
 
   const raise = (ask: RequestAsk): Promise<Resolved> => {
     const request_id = Bun.randomUUIDv7();
-    const { answer_ms, fallback, check: _check, withdrawn, ...shown } = ask;
+    const { answer_ms, fallback, check: _check, withdrawn, subagent, ...shown } = ask;
+    const hide = typeof options.hide === "function" ? options.hide() : (options.hide ?? []);
+    const masked: unknown = hide.length === 0 ? shown : maskJson(hide, shown);
+    const bounded = boundRequest(masked);
+    const digest = requestDigest(sanitizeRequest(bounded));
     const windowed = fallback !== undefined && answer_ms > 0 && Number.isFinite(answer_ms);
-    tell({
-      kind: "request",
-      request_id,
-      ...shown,
-      blocking: true,
-      ...(windowed ? { deadline: new Date(Date.now() + answer_ms).toISOString() } : {}),
-      ...(fallback === undefined ? {} : { fallback: { actor: "preset", ...fallback } }),
-    });
+    tell(
+      {
+        kind: "request",
+        request_id,
+        ...bounded,
+        digest,
+        blocking: true,
+        ...(windowed ? { deadline: new Date(Date.now() + answer_ms).toISOString() } : {}),
+        ...(fallback === undefined ? {} : { fallback: { actor: "preset", ...fallback } }),
+      },
+      subagent,
+    );
     const { promise, resolve } = Promise.withResolvers<Resolved>();
     const window = new AbortController();
-    open.set(request_id, { ask, resolve, window, claimed: false, due: false });
+    open.set(request_id, { ask, digest, resolve, window, claimed: false, due: false });
     void withdrawn?.then((resolved) => {
       if (open.get(request_id)?.claimed === false) finish(request_id, resolved);
     });
@@ -186,6 +202,15 @@ export const openRequests = (options: RequestsOptions): Requests => {
           ? refused("already_answered", "The request was already resolved.")
           : refused("not_found", "This turn raised no such request."),
       );
+      return;
+    }
+    if (control.digest !== undefined && control.digest !== request.digest) {
+      await control.settle({
+        ok: false,
+        code: "invalid_arguments",
+        reason: "request_digest_mismatch",
+        message: "Request digest does not match the pending request.",
+      });
       return;
     }
     const given = answerOf(request.ask, control);

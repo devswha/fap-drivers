@@ -24,6 +24,7 @@
           "delivery",
           "expected_turn_id",
           "summary",
+          "sender",
           "idempotency_key",
           "mcp_values"
         ]

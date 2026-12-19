@@ -1,5 +1,7 @@
 import { isRecord, type Json } from "./files.ts";
 import { MIN_HANDED } from "./redact.ts";
+import { MCP_PREFIX, secretParts } from "./secret-parts.ts";
+export { hiddenValues, MCP_PREFIX } from "./secret-parts.ts";
 import { Refusal } from "./result.ts";
 
 // MCP servers a thread's agent connects to (plan 5.4, "MCP servers"). A caller gives each entry
@@ -64,9 +66,6 @@ export type McpValueInput = {
   readonly value: string;
 };
 
-/** The prefix of every minted name; a caller handing a name of omo's namespace is refused. */
-export const MCP_PREFIX = "OMO_HARNESS_MCP_";
-
 // One name per server and pair, whatever their order: the hex of both names, so a re-hand at a
 // later send reaches the same name without the record.
 const hex = (text: string): string => Buffer.from(text, "utf8").toString("hex");
@@ -75,22 +74,6 @@ export const mintedName = (server: string, pair: string): string =>
 
 const pairsOf = (server: HeldServer): readonly HeldPair[] =>
   server.type === "stdio" ? server.env : server.headers;
-
-// An MCP server's header value often names its scheme before the credential ("Bearer <token>"):
-// the credential alone is what a log or an agent repeats, so it is hidden as a value of its own,
-// and so is each whitespace-separated part of any MCP secret that is long enough to be one
-// (MIN_HANDED characters, the bound every handed value is held to).
-const PART = /\S+/g;
-
-/** The values nothing stored may hold, for what a runner or call was handed. */
-export const hiddenValues = (handed: Readonly<Record<string, string>>): string[] => {
-  const values = Object.values(handed);
-  const parts = Object.entries(handed)
-    .filter(([name]) => name.startsWith(MCP_PREFIX))
-    .flatMap(([, value]) => [...value.matchAll(PART)].map((match) => match[0]))
-    .filter((part) => part.length >= MIN_HANDED);
-  return [...new Set([...values, ...parts])];
-};
 
 /** The transports `servers` use, each once. */
 export const transportsOf = (servers: readonly HeldServer[] | undefined): McpTransport[] =>
@@ -130,46 +113,13 @@ const malformed = (field: string, what: string): Refusal =>
 const SERVER_SHAPE =
   '{ type: "stdio", name, command, args?, env? } or { type: "http" | "sse", name, url, headers? }, every env and header a { name, value } of strings';
 
-// A caller's pairs, each value replaced by its minted name and kept in `handed`.
-// A secret is hidden whole and by each whitespace-separated piece of MIN_HANDED characters or more
-// (hiddenValues), so a value or a piece shorter than that would be stored where it stands. Such a
-// value is refused, by the same floor, rather than accepted and left in the clear. A header's
-// leading scheme ("Bearer", "Basic") names the kind of credential, not the credential, and is
-// exempt when a credential follows it.
-// Authentication schemes a header value may lead with (IANA's HTTP Authentication Scheme Registry
-// and the common token words), matched without regard to case.
-const SCHEMES = new Set([
-  "basic",
-  "bearer",
-  "digest",
-  "dpop",
-  "hoba",
-  "mutual",
-  "negotiate",
-  "ntlm",
-  "privatetoken",
-  "scram-sha-1",
-  "scram-sha-256",
-  "vapid",
-  "aws4-hmac-sha256",
-  "token",
-  "bot",
-  "apikey",
-  "key",
-]);
-
 export const refuseUnmaskable = (
   server: string,
   name: string,
   value: string,
   header: boolean,
 ): void => {
-  if (value === "") return;
-  const pieces = [...value.matchAll(PART)].map((match) => match[0]);
-  const [first = "", ...rest] = pieces;
-  const credentials = header && rest.length > 0 && SCHEMES.has(first.toLowerCase()) ? rest : pieces;
-  if (value.length >= MIN_HANDED && credentials.every((piece) => piece.length >= MIN_HANDED))
-    return;
+  if (secretParts(value, header).ok) return;
   throw new Refusal(
     "invalid_arguments",
     `The value of ${server}/${name} has a part shorter than ${MIN_HANDED} characters, which cannot be hidden on its own wherever it is repeated.`,

@@ -24,6 +24,7 @@ import { archive, capabilities, fork } from "./client.ts";
 import { t3Capabilities } from "./capabilities.ts";
 import {
   connect,
+  logoutHere,
   stateDirOf,
   Unavailable,
   usableHere,
@@ -51,24 +52,28 @@ const whereOf = (host: Host, binary: string): Where => ({
   stateDir: stateDir(host),
 });
 
+const mapUnavailable = (error: unknown): never => {
+  if (error instanceof Unavailable) {
+    throw new Refusal("harness_unavailable", error.message, {
+      next_action: error.next_action,
+      details: { harness: "t3code", reason: error.reason },
+    });
+  }
+  if (error instanceof Unreachable) {
+    throw new Refusal("harness_unavailable", error.message, {
+      next_action: "Check that T3 Code runs on this machine, then call again.",
+      details: { harness: "t3code", reason: "no_running_server" },
+    });
+  }
+  throw error;
+};
+
 /** A session for a hook that must have one: anything that stops it is the harness being unavailable. */
 const reach = async (seams: Seams, host: Host, binary: string): Promise<Connected> => {
   try {
     return await connect(seams, whereOf(host, binary));
   } catch (error) {
-    if (error instanceof Unavailable) {
-      throw new Refusal("harness_unavailable", error.message, {
-        next_action: error.next_action,
-        details: { harness: "t3code", reason: error.reason },
-      });
-    }
-    if (error instanceof Unreachable) {
-      throw new Refusal("harness_unavailable", error.message, {
-        next_action: "Check that T3 Code runs on this machine, then call again.",
-        details: { harness: "t3code", reason: "no_running_server" },
-      });
-    }
-    throw error;
+    return mapUnavailable(error);
   }
 };
 
@@ -121,6 +126,16 @@ const prepare =
     }
     requireAccess(params.preset, grant.access);
     return { cwd_local: true };
+  };
+
+const logout =
+  (seams: Seams) =>
+  async (host: Host, binary: string): Promise<void> => {
+    try {
+      await logoutHere(seams, whereOf(host, binary));
+    } catch (error) {
+      mapUnavailable(error);
+    }
   };
 
 const account =
@@ -178,6 +193,7 @@ export const t3Surface = (kit: DriverKit, seams: Seams = systemSeams): Surface =
     usable: usable(seams),
     models: models(seams),
     account: account(seams),
+    logout: logout(seams),
     fork: forked(seams),
     prepare: prepare(seams),
     close_thread: closeThread(seams),

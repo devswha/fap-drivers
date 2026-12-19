@@ -21,13 +21,14 @@ export type AnswerControl = {
   readonly option_id?: string;
   readonly answer?: unknown;
   readonly comment?: string;
+  readonly digest?: string;
   /** Who answered, as the `by` of the `request_resolved` event says it. */
   readonly by: Json;
 };
 
 export type CancelControl = {
   readonly kind: "cancel_entity";
-  readonly entity: "tool_call" | "terminal";
+  readonly entity: "tool_call" | "terminal" | "subagent";
   readonly entity_id: string;
 };
 
@@ -115,7 +116,7 @@ export const postControl = async (
   return (await readSettlement(dir, id)) ?? gaveUp;
 };
 
-const ENTITIES = ["tool_call", "terminal"] as const;
+const ENTITIES = ["tool_call", "terminal", "subagent"] as const;
 
 // The runner reads what a caller's process wrote: anything but a control is settled refused.
 const bodyOf = (json: Json): ControlBody | undefined => {
@@ -123,12 +124,14 @@ const bodyOf = (json: Json): ControlBody | undefined => {
   if (json["kind"] === "answer" && request_id !== undefined) {
     const option_id = asText(json["option_id"]);
     const comment = asText(json["comment"]);
+    const digest = asText(json["digest"]);
     return {
       kind: "answer",
       request_id,
       ...(option_id === undefined ? {} : { option_id }),
       ...(json["answer"] === undefined ? {} : { answer: json["answer"] }),
       ...(comment === undefined ? {} : { comment }),
+      ...(digest === undefined ? {} : { digest }),
       by: isRecord(json["by"]) ? json["by"] : { actor: "user" },
     };
   }

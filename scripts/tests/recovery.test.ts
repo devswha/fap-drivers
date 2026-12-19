@@ -5,7 +5,7 @@ import { eventsFile } from "../src/core/events.ts";
 import { now, writeJson } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
 import { isAlive, lockPath, processStart, systemLiveness } from "../src/core/lock.ts";
-import { endOrphan } from "../src/core/recover.ts";
+import { endOrphan, ORPHAN_EXIT_MS } from "../src/core/recover.ts";
 import { runThread } from "../src/core/runner.ts";
 import { claimTurn, finishTurn, readResult, turnFiles } from "../src/core/turns.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -40,30 +40,90 @@ const FINISHED = [
 const CUT = ['{"type":"session","id":"s1"}', '{"type":"text","text":"echo: a"}'];
 
 test.each([
-  ["the raw file holds the last frame", FINISHED, false, "success", "echo: a"],
-  ["the raw file has no last frame", CUT, false, "lost", ""],
-  ["the harness was still running", FINISHED, true, "lost", ""],
-] as const)(
-  "a print turn whose runner died: %s",
-  async (_case, frames, harnessAlive, status, answer) => {
-    const dir = await rig.thread({ mode: "print" });
-    await rig.queue(dir, "a");
-    await claimTurn(dir, T1);
-    writeFileSync(turnFiles(dir, T1).raw, `${frames.join("\n")}\n`);
-    const harness = harnessAlive ? orphan() : undefined;
-    const child =
-      harness === undefined
-        ? {}
-        : { child_pid: harness.pid, child_started_at: await processStart(harness.pid) };
-    await writeJson(lockPath(dir, 1), { at: now(), released_at: now(), turn_id: T1, ...child });
+  ["the raw file holds the last frame", FINISHED, "gone", "success", "echo: a"],
+  ["the raw file has no last frame", CUT, "gone", "lost", ""],
+  [
+    "the orphan was still running and ended on takeover",
+    FINISHED,
+    "killable",
+    "success",
+    "echo: a",
+  ],
+  ["the orphan start time is unknown so it stays untouched", FINISHED, "unknown", "lost", ""],
+] as const)("a print turn whose runner died: %s", async (_case, frames, state, status, answer) => {
+  const dir = await rig.thread({ mode: "print" });
+  await rig.queue(dir, "a");
+  await claimTurn(dir, T1);
+  writeFileSync(turnFiles(dir, T1).raw, `${frames.join("\n")}\n`);
+  const harness = state === "gone" ? undefined : orphan();
+  const child =
+    harness === undefined
+      ? {}
+      : state === "killable"
+        ? { child_pid: harness.pid, child_started_at: await processStart(harness.pid) }
+        : { child_pid: harness.pid };
+  await writeJson(lockPath(dir, 1), { at: now(), released_at: now(), turn_id: T1, ...child });
 
+  try {
     await runThread(dir);
-    await harness?.exited;
-
+    if (state === "killable" && harness !== undefined) {
+      await harness.exited;
+      expect(harness.signalCode).toBe("SIGKILL");
+    }
     expect(await readResult(dir, T1)).toMatchObject({ status, response: answer });
     expect(rig.fake().filter((line) => line.kind === "launch")).toHaveLength(0);
-  },
-);
+  } finally {
+    harness?.kill("SIGKILL");
+    await harness?.exited;
+  }
+});
+
+test("endOrphan waits boundedly with virtual time until an orphan exits or exceeds ORPHAN_EXIT_MS", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const harness = orphan();
+  const child_started_at = await processStart(harness.pid);
+  await writeJson(lockPath(dir, 1), {
+    at: now(),
+    released_at: now(),
+    child_pid: harness.pid,
+    child_started_at,
+  });
+
+  try {
+    let time = 1_000;
+    let checks = 0;
+    const exitsSoon: typeof systemLiveness = {
+      alive: () => {
+        checks += 1;
+        return checks <= 3;
+      },
+      startedAt: () => Promise.resolve(child_started_at),
+      now: () => time,
+    };
+    const fakeSleep = (ms: number) => {
+      time += ms;
+      return Promise.resolve();
+    };
+    expect(await endOrphan(dir, 2, exitsSoon, fakeSleep)).toBe(false);
+    expect(time).toBeGreaterThan(1_000);
+    expect(time - 1_000).toBeLessThan(ORPHAN_EXIT_MS);
+
+    let stuckTime = 5_000;
+    const neverExits: typeof systemLiveness = {
+      alive: () => true,
+      startedAt: () => Promise.resolve(child_started_at),
+      now: () => stuckTime,
+    };
+    const stuckSleep = (ms: number) => {
+      stuckTime += ms;
+      return Promise.resolve();
+    };
+    expect(await endOrphan(dir, 2, neverExits, stuckSleep)).toBe(true);
+    expect(stuckTime).toBeGreaterThanOrEqual(5_000 + ORPHAN_EXIT_MS);
+  } finally {
+    await harness.exited;
+  }
+});
 
 test("a runner that refuses the thread still ends its dead predecessor's harness and writes the cut turn lost", async () => {
   const dir = await rig.thread({ mode: "rpc" });
@@ -112,7 +172,7 @@ test("a harness left two runners back is ended by the runner that starts now", a
   harness.kill("SIGTERM");
   await harness.exited;
 
-  expect([running, harness.signalCode]).toEqual([true, "SIGKILL"]);
+  expect([running, harness.signalCode]).toEqual([false, "SIGKILL"]);
 });
 
 test("a result written without its ending event gets that event once, however often a runner starts", async () => {

@@ -44,7 +44,6 @@ const V1_AGENT: Readonly<Record<string, string>> = {
   "auth.status": "account.status",
   "sessionCapabilities.fork": "fork",
   "sessionCapabilities.options": "models",
-  "sessionCapabilities.status": "recover",
   "sessionCapabilities.title": "rename",
 };
 

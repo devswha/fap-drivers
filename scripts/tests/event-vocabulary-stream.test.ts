@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cp } from "node:fs/promises";
 import { basename } from "node:path";
-import { eventsFile, openEventLog, parseLine } from "../src/core/events.ts";
+import { eventsFile, openEventLog } from "../src/core/events.ts";
+import { parseJsonLine } from "../src/core/files.ts";
 import { ThreadId, TurnId } from "../src/core/ids.ts";
 import { eventLine, shown } from "../src/core/progress.ts";
 import { threadPath } from "../src/core/store.ts";
@@ -49,7 +50,7 @@ test("the log keeps a line of the new family whole, marked v: 2, and today's lin
   const lines = (await Bun.file(eventsFile(dir)).text())
     .trim()
     .split("\n")
-    .map((line) => parseLine(line) ?? {});
+    .map((line) => parseJsonLine(line) ?? {});
   expect(lines.map(({ at: _at, ...line }) => line)).toEqual([
     { seq: 1, turn_id: "t0001", kind: "assistant", text: "hi" },
     {

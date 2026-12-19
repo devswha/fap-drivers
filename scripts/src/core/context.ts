@@ -2,7 +2,7 @@ import { resolveServers } from "./mcp-servers.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Env, ThreadContext } from "../driver/contract.ts";
-import { eventsFile, parseLine } from "./events.ts";
+import { readEntries, type StoredEntry } from "./transcript.ts";
 import { hasCode } from "./files.ts";
 import { readSession, type ThreadRecord } from "./store.ts";
 import { checkPublication, checkSession } from "./publication.ts";
@@ -32,18 +32,18 @@ export const threadSchema = async (record: ThreadRecord): Promise<unknown> => {
 // An adopted session's history is in the log once its `replay_complete` is: no later runner
 // replays it again.
 const replayed = async (threadDir: string): Promise<boolean> =>
-  ((await readOptional(eventsFile(threadDir))) ?? "").includes('"kind":"replay_complete"');
+  (await readEntries(threadDir)).some((entry) => "v" in entry && entry.kind === "replay_complete");
 
 // The agent has been told `name` once an `info` event of the thread carries it as its title.
 // Whether the newest title the agent was told is `name`: a rename back to an earlier name is
 // told again.
-const titled = async (threadDir: string, name: string): Promise<boolean> =>
-  ((await readOptional(eventsFile(threadDir))) ?? "")
-    .split("\n")
-    .map(parseLine)
-    .findLast((event) => event?.["kind"] === "info" && typeof event["title"] === "string")?.[
-    "title"
-  ] === name;
+const titled = async (threadDir: string, name: string): Promise<boolean> => {
+  const info = (await readEntries(threadDir)).findLast(
+    (entry): entry is Extract<StoredEntry, { readonly v: 2; readonly kind: "info" }> =>
+      "v" in entry && entry.kind === "info" && typeof entry["title"] === "string",
+  );
+  return info?.["title"] === name;
+};
 
 /** What a thread's every session open carries beside its cwd, from `handed` for the secrets. */
 export const openingOf = (

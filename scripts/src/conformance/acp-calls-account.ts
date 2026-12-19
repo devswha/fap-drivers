@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { eventsFile } from "../core/events.ts";
-import { parseEvent } from "../core/transcript.ts";
+import { readEntriesSync } from "../core/transcript.ts";
 import { acpBench, calls, onV2, paramsOf, resumable, surfaceOf, surfaceRow } from "./acp-kit.ts";
 import { expectOk, judge, probe, required, startThread, type Check } from "./clause.ts";
 
@@ -99,12 +97,9 @@ export const status: Check = async (kit) => {
   const offered = (await surfaceRow(bench, kit.driver.id, surfaceOf(kit)))?.capabilities.account;
   const thread = await startThread(kit, bench, { prompt: probe("auth-status") });
   required(await bench.result(thread, "t0001"), "the turn");
-  const notices = readFileSync(eventsFile(bench.dir(thread)), "utf8")
-    .split("\n")
-    .flatMap((line) => {
-      const event = parseEvent(line);
-      return event?.kind === "notice" ? [event.text] : [];
-    });
+  const notices = readEntriesSync(bench.dir(thread)).flatMap((event) =>
+    !("v" in event) && event.kind === "notice" ? [event.text] : [],
+  );
   const bare = acpBench(kit, "no-auth-status", { caps: onV2(kit) ? {} : resumable(kit) });
   await bare.serving;
   const plain = expectOk(

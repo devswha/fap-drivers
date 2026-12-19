@@ -68,6 +68,9 @@ export const checks = s.json<readonly CheckSpec[]>({
   },
   description: "Commands the runner runs after every turn; receipts in turn.checks.",
 });
+export const sender = s.string({
+  description: "Who sends: the message reaches the harness as [sender] message.",
+});
 export const session = s.string({
   description:
     "One of the agent's own sessions, continued as this thread; its history is replayed.",

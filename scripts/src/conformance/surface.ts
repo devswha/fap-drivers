@@ -1,9 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { eventsFile } from "../core/events.ts";
 import { waitForFile } from "../core/files.ts";
 import { readRecord, readSession } from "../core/store.ts";
-import { parseEvent } from "../core/transcript.ts";
+import { readEntriesSync } from "../core/transcript.ts";
 import { APPROVAL_KINDS, approvalNotice, decide } from "../driver/approvals.ts";
 import { LEVELS, PRESETS, type Level, type Preset } from "../driver/capabilities.ts";
 import { hostOf } from "../core/env.ts";
@@ -129,12 +128,9 @@ export const pin: Check = async (kit) => {
 };
 
 const notices = (bench: Bench, thread: string): string[] =>
-  readFileSync(eventsFile(bench.dir(thread)), "utf8")
-    .split("\n")
-    .flatMap((line) => {
-      const event = parseEvent(line);
-      return event?.kind === "notice" ? [event.text] : [];
-    });
+  readEntriesSync(bench.dir(thread)).flatMap((event) =>
+    !("v" in event) && event.kind === "notice" ? [event.text] : [],
+  );
 
 type Approved = {
   readonly raised: boolean;

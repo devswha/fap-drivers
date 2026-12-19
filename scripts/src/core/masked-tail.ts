@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 import { appendText } from "./publication.ts";
+import type { EncodedStream } from "../driver/contract.ts";
 import { lineRedactor, type Redactor } from "./redact.ts";
 import type { Tail } from "./tail.ts";
 
@@ -31,8 +32,9 @@ export const maskedTail = (
   path: string,
   onLine: (line: string) => void,
   values: readonly string[],
-  rewrite: (line: string) => string = (line) => line,
-): Tail => {
+  encoded?: EncodedStream,
+): Tail & { readonly flush: () => Promise<number> } => {
+  const rewrite = (line: string): string => encoded?.line(line) ?? line;
   const masked = lineRedactor(values);
   const queue: string[] = [];
   let ended = false;
@@ -45,12 +47,22 @@ export const maskedTail = (
     const split = (raw + text).split("\n");
     raw = split.pop() ?? "";
     const whole = split.map((line) => `${rewrite(line)}\n`).join("");
-    if (!last || raw === "") return whole;
-    const tail = rewrite(raw);
-    raw = "";
-    return whole + tail;
+    const tail = !last || raw === "" ? "" : rewrite(raw);
+    if (last) raw = "";
+    // At the end, what the encoder still holds goes out as lines of their own after the rest.
+    const rest = last ? (encoded?.end() ?? "") : "";
+    if (rest === "") return whole + tail;
+    return `${whole}${tail}${tail === "" ? "" : "\n"}${rest}\n`;
   };
   let kept = "";
+  let pushed = 0;
+  // The child's output and a flush the driver asks for are kept one after the other, never mixed.
+  let serial: Promise<unknown> = Promise.resolve();
+  const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = serial.then(work);
+    serial = next.catch(() => undefined);
+    return next;
+  };
   const keep = async (text: string): Promise<void> => {
     if (text === "") return;
     await appendText(path, text);
@@ -58,6 +70,7 @@ export const maskedTail = (
     kept = whole.pop() ?? "";
     for (const line of whole) onLine(line);
     queue.push(...whole);
+    pushed += whole.length;
     if (whole.length > 0) wake?.();
   };
   const pump = async (): Promise<void> => {
@@ -65,9 +78,9 @@ export const maskedTail = (
       await appendText(path, "");
       for await (const chunk of reader) {
         const text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-        await keep(masked.push(rewritten(text, false)));
+        await inOrder(() => keep(masked.push(rewritten(text, false))));
       }
-      await keep(masked.push(rewritten(decoder.decode(), true)) + masked.end());
+      await inOrder(() => keep(masked.push(rewritten(decoder.decode(), true)) + masked.end()));
       if (kept !== "") {
         onLine(kept);
         queue.push(kept);
@@ -92,5 +105,11 @@ export const maskedTail = (
       wake = undefined;
     }
   }
-  return { lines: lines(), drained };
+  const flush = (): Promise<number> =>
+    inOrder(async () => {
+      const held = ended ? "" : (encoded?.flush() ?? "");
+      if (held !== "") await keep(masked.push(`${held}\n`));
+      return pushed;
+    });
+  return { lines: lines(), drained, flush };
 };

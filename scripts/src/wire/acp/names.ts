@@ -55,6 +55,91 @@ const blockTypes = (schema: unknown): Set<string> => {
 };
 const BLOCK_TYPES = new Set(SCHEMAS.flatMap((schema) => [...blockTypes(schema)]));
 
+// Whether a schema node (through its refs and unions) only ever holds a fixed string: a const, an
+// enum, or a union of those.
+const isFixedString = (node: unknown, defs: Json, seen: Set<string>): boolean => {
+  if (!isRecord(node)) return false;
+  const ref = node["$ref"];
+  if (typeof ref === "string") {
+    const name = ref.slice(ref.lastIndexOf("/") + 1);
+    if (seen.has(name)) return false;
+    return isFixedString(defs[name], defs, new Set([...seen, name]));
+  }
+  if (typeof node["const"] === "string") return true;
+  if (Array.isArray(node["enum"])) return node["enum"].every((each) => typeof each === "string");
+  for (const key of ["oneOf", "anyOf", "allOf"] as const) {
+    const branches = node[key];
+    if (Array.isArray(branches) && branches.length > 0)
+      return branches.every((branch) => isFixedString(branch, defs, seen));
+  }
+  return false;
+};
+
+// Every property name that, somewhere in a pinned schema, holds a fixed string (a type, a kind, a
+// status, a mode): the values a reader dispatches on.
+const fixedIn = (schema: unknown): Set<string> => {
+  const defs = definitions(schema);
+  const found = new Set<string>();
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) for (const each of node) visit(each);
+    if (!isRecord(node)) return;
+    const properties = node["properties"];
+    if (isRecord(properties))
+      for (const [name, property] of Object.entries(properties))
+        if (isFixedString(property, defs, new Set())) found.add(name);
+    for (const value of Object.values(node)) visit(value);
+  };
+  visit(Object.values(defs));
+  return found;
+};
+
+// Whether a schema node places no constraint on what it holds: no type, no ref, no union, no enum.
+// Such a value is the agent's own data (a tool's raw input or output, `_meta`), never a field of
+// the protocol that anything decides by.
+// An object that declares no properties and allows any (as `_meta` is) is open too.
+const isOpen = (node: unknown): boolean => {
+  if (!isRecord(node)) return false;
+  const constrained = ["$ref", "oneOf", "anyOf", "allOf", "enum", "const", "properties"].some(
+    (key) => Object.hasOwn(node, key),
+  );
+  if (constrained) return false;
+  const type = node["type"];
+  if (type === undefined) return true;
+  const types = Array.isArray(type) ? type : [type];
+  return types.includes("object") && node["additionalProperties"] !== false;
+};
+
+// Each property name a schema declares, split by whether that declaration leaves its value open.
+const declaredIn = (schema: unknown, open: Set<string>, closed: Set<string>): void => {
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) for (const each of node) visit(each);
+    if (!isRecord(node)) return;
+    const properties = node["properties"];
+    if (isRecord(properties))
+      for (const [name, property] of Object.entries(properties))
+        (isOpen(property) ? open : closed).add(name);
+    for (const value of Object.values(node)) visit(value);
+  };
+  visit(Object.values(definitions(schema)));
+};
+
+const OPEN_SEEN = new Set<string>();
+const CLOSED_SEEN = new Set<string>();
+for (const schema of SCHEMAS) declaredIn(schema, OPEN_SEEN, CLOSED_SEEN);
+
+/**
+ * The property names whose value every pinned v1 and v2 declaration leaves open: the agent's own
+ * data. A name declared open in one place and constrained in another (`content`) is not one.
+ */
+export const OPEN_FIELDS: ReadonlySet<string> = new Set(
+  [...OPEN_SEEN].filter((name) => !CLOSED_SEEN.has(name)),
+);
+
+/** The property names whose values are discriminators somewhere in v1 or v2. */
+export const DISCRIMINATORS: ReadonlySet<string> = new Set(
+  SCHEMAS.flatMap((schema) => [...fixedIn(schema)]),
+);
+
 const renamed =
   (names: ReadonlyMap<string, string>) =>
   (value: unknown): unknown => {

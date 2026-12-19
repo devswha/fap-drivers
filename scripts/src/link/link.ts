@@ -31,6 +31,7 @@ export type Hello = {
   readonly host_id?: string;
   /** The event vocabularies its `events` serves; absent from a host that serves only today's (1). */
   readonly vocabularies?: readonly Vocabulary[];
+  readonly secrets?: boolean;
 };
 export type Link = {
   readonly hello: () => Promise<Hello | { readonly legacy: true }>;

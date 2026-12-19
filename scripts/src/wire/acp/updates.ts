@@ -2,6 +2,7 @@ import { asText, isRecord, type Json } from "../../core/files.ts";
 import type { ContentBlock } from "../../core/content.ts";
 import type { Role, ToolCallStatus, VocabularyBody } from "../../core/vocabulary.ts";
 import { blockToFap, fapObject } from "./names.ts";
+import { foldSubagent } from "./subagent.ts";
 
 // `session/update` to the entity vocabulary: every variant the pinned schema defines folds to one
 // event, with FAP's names and its `_meta` kept, and a variant the host does not know is kept whole
@@ -178,10 +179,7 @@ const folds: Readonly<Record<string, (update: Json, fold: Fold) => VocabularyBod
     compaction_id: asText(update["compactionId"]) ?? "compaction",
     content: block(update["content"]),
   }),
-  subagent_update: (update) => {
-    const { session_id, ...fields } = rest(update);
-    return { ...fields, kind: "subagent", thread: asText(session_id) ?? "" };
-  },
+  subagent_update: foldSubagent,
   session_message: (update) => {
     const { message_id, sender_session_id, recipient_session_id, content, ...fields } =
       rest(update);

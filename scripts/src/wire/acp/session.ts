@@ -187,7 +187,7 @@ const configure = async (
       );
     await set(option ?? "thought_level", thread.reasoning);
   }
-  return applyConfig(ask, sessionId, answer, thread.config);
+  return applyConfig(ask, sessionId, answer, thread.config, version);
 };
 
 export const openSession = async (

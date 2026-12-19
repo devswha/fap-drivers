@@ -20,6 +20,7 @@ export type ChildFiles = {
   readonly onLine: (line: string) => void;
   /** Values that must reach none of the child's logs: hidden on the way (redact.ts). */
   readonly handed?: Readonly<Record<string, string>>;
+  readonly secretNames?: ReadonlySet<string>;
 };
 
 export type Spawned = ChildHandle & { readonly drained: Promise<void> };
@@ -162,12 +163,12 @@ export const spawnChild = (
   // PATH may be a shim (mise, asdf, a test gate) that cannot run in the empty environment this
   // process gets.
   const launch = [process.execPath, EXEC_HARNESS, command.cwd, file, binary, ...args];
-  const names = contentNames(files.handed ?? {}, launch);
+  const names = contentNames(files.handed ?? {}, launch, false, files.secretNames);
   if (names.length > 0 || launch.some((arg) => arg.includes(HIDDEN)))
     throw new Error(`argv_handed: unsafe command line (${names.join(", ")})`);
   appendTextSync(files.stdout, "");
   appendTextSync(files.stderr, "");
-  const hide = hiddenValues(files.handed ?? {});
+  const hide = hiddenValues(files.handed ?? {}, files.secretNames);
   const hiding = hide.some((value) => value !== "");
   // With values to hide, stdout comes over a private pipe and its frames are masked before they
   // are stored, so the turn reads, keeps and answers only masked frames (private-pipe.ts says
@@ -253,10 +254,11 @@ export const spawnChild = (
     });
   // With handed values the driver consumes only masked lines, and only masked text is kept;
   // otherwise the runner copies what the child wrote and tails its copy.
+  const encoded = out === undefined ? undefined : command.encoded?.(hide);
   const masked =
     out === undefined
       ? undefined
-      : maskedTail(out.reader, files.stdout, files.onLine, hide, command.encoded?.(hide));
+      : maskedTail(out.reader, files.stdout, files.onLine, hide, encoded);
   const output = child.stdout;
   const copied =
     masked?.drained ??
@@ -291,6 +293,9 @@ export const spawnChild = (
             },
           },
     lines: tail.lines,
+    ...(encoded === undefined || masked === undefined
+      ? {}
+      : { turn: encoded.turn, flush: masked.flush }),
     drained: Promise.all([tail.drained, logged]).then(() => undefined),
     // A spent conversation child's empty stderr log is removed (lifetime.ts); gone means empty.
     stderr: async () => {

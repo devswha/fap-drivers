@@ -8,15 +8,23 @@ import { ops } from "../ops/index.ts";
 
 // With --envelope, stdin is `{ params, env }`: the parameters, and what the calling machine's
 // caller handed over in connect({ env }), which the runner this call may start is handed.
+const readMap = (raw: unknown): Record<string, string> | undefined => {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, string> = Object.create(null);
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") out[key] = value;
+  }
+  return out;
+};
+
 export const unwrap = (input: unknown, args: readonly string[]) => {
   const json = isRecord(input) ? input : {};
-  if (!args.includes("--envelope")) return { json, env: undefined };
-  const env: Record<string, string> = Object.create(null);
-  const handed = isRecord(json["env"]) ? json["env"] : {};
-  for (const [key, value] of Object.entries(handed)) {
-    if (typeof value === "string") env[key] = value;
-  }
-  return { json: isRecord(json["params"]) ? json["params"] : {}, env };
+  if (!args.includes("--envelope")) return { json, env: undefined, secrets: undefined };
+  return {
+    json: isRecord(json["params"]) ? json["params"] : {},
+    env: readMap(json["env"]),
+    secrets: readMap(json["secrets"]),
+  };
 };
 
 // A create another machine forwarded here says what its key kept when it fails: the thread it

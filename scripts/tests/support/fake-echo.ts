@@ -171,7 +171,14 @@ if (mode === "print") {
     for (const kind of APPROVAL_KINDS) {
       const reply = Promise.withResolvers<string>();
       approvals.set(`${id}-${kind}`, reply.resolve);
-      emit({ type: "approval", id: `${id}-${kind}`, kind });
+      // With FAKE_ECHO_COMMAND set, a command approval names the command and folder it would run.
+      const command = kind === "command" ? env["FAKE_ECHO_COMMAND"] : undefined;
+      emit({
+        type: "approval",
+        id: `${id}-${kind}`,
+        kind,
+        ...(command === undefined ? {} : { command, cwd: env["FAKE_ECHO_CWD"] ?? "/work" }),
+      });
       recordFact(env, { kind: "approval", request: kind, decision: await reply.promise });
     }
   };

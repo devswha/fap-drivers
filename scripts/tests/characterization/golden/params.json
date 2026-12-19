@@ -36,7 +36,8 @@
         "session",
         "client",
         "mcp_servers",
-        "system_prompt"
+        "system_prompt",
+        "sender"
       ]
     }
   },
@@ -104,6 +105,7 @@
         "delivery",
         "expected_turn_id",
         "summary",
+        "sender",
         "idempotency_key",
         "mcp_values"
       ]

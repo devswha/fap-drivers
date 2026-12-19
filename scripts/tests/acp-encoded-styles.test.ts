@@ -92,12 +92,17 @@ const FIELDS: readonly [string, (data: string) => object, RegExp][] = [
     (data) => ({ sessionUpdate: "terminal_output_chunk", terminalId: "t", data }),
     /"data":"((?:[^"\\]|\\.)*)"/,
   ],
+  [
+    "v2 terminal output snapshot",
+    (data) => ({ sessionUpdate: "terminal_update", terminalId: "t", output: { data } }),
+    /"data":"((?:[^"\\]|\\.)*)"/,
+  ],
 ];
 
 // The runner's two passes over one stdout line: the encoded rewrite, then the text pass.
 const stored = (line: string): string => {
   const text = lineRedactor([SECRET]);
-  return text.push(`${acpEncoded([SECRET])(line)}\n`) + text.end();
+  return text.push(`${acpEncoded([SECRET]).line(line)}\n`) + text.end();
 };
 
 test("no style of base64 in any decoded field keeps a recoverable value", () => {
@@ -115,13 +120,51 @@ test("no style of base64 in any decoded field keeps a recoverable value", () => 
   expect([...new Set(leaks)]).toEqual([]);
 });
 
+test("a field that decodes but holds no value is stored exactly as written", () => {
+  for (const data of ["test data", "QUJD REVG", "abcdefgh\nijklmnop"]) {
+    const line = update({
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "image", mimeType: "image/png", data },
+    });
+    expect(acpEncoded([SECRET]).line(line)).toBe(line);
+  }
+});
+
+test("ordinary prose and a hex string survive byte for byte in every decoded field", () => {
+  const texts = ["test data", "hello world this is fine", "deadbeef00112233aabbccdd", "QUJD REVG"];
+  const changed: string[] = [];
+  for (const [field, body] of FIELDS)
+    for (const text of texts) {
+      const line = update(body(text));
+      if (stored(line) !== `${line}\n`) changed.push(`${field}: ${text}`);
+    }
+  expect(changed).toEqual([]);
+});
+
+test("base64 broken by any white space a writer may use is decoded and masked", () => {
+  const bytes = Buffer.from(`k=${SECRET};`);
+  const text = bytes.toString("base64");
+  for (const space of ["\f", "\v", "\u00a0", "\u2028", "\u3000", "\u200b"]) {
+    const data = groups(text, 8, space);
+    const line = update({
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "resource", resource: { uri: "file:///x", blob: data } },
+    });
+    const out = stored(line);
+    const raw = /"blob":"((?:[^"\\]|\\.)*)"/.exec(out)?.[1] ?? "";
+    const value: unknown = JSON.parse(`"${raw}"`);
+    const kept = typeof value === "string" ? value : "";
+    expect(recovered(kept).some((each) => each.includes(SECRET))).toBe(false);
+  }
+});
+
 test("a field that is not base64 and holds no value is stored exactly as sent", () => {
   for (const data of ["not base64 at all, just words!", "C:\\temp\\out.txt", "a=b&c=d"]) {
     const line = update({
       sessionUpdate: "agent_message_chunk",
       content: { type: "image", mimeType: "image/png", data },
     });
-    expect(acpEncoded([SECRET])(line)).toBe(line);
+    expect(acpEncoded([SECRET]).line(line)).toBe(line);
   }
 });
 
@@ -132,7 +175,7 @@ test("a base64 field naming a handed value as text is the text pass's whole, nev
   const hide = ["ghp_7Qk2Vb9XrT4mLw8sZp3nYc6d", named];
   const line = update({ sessionUpdate: "terminal_output_chunk", terminalId: "t", data: named });
   const text = lineRedactor(hide);
-  const out = text.push(`${acpEncoded(hide)(line)}\n`) + text.end();
+  const out = text.push(`${acpEncoded(hide).line(line)}\n`) + text.end();
   expect({
     named: out.includes(named.slice(0, 8)),
     marked: out.includes("<handed value>"),
@@ -193,9 +236,9 @@ for (const version of [1, 2] as const)
       command: [join(import.meta.dir, "support", "fake-acp.ts")],
     };
     writeFileSync(join(drivers, "styles.json"), JSON.stringify(spec));
-    const updates = FIELDS.filter(
-      ([field]) => version === 2 || field !== "v2 terminal chunk",
-    ).flatMap(([, body]) => STYLES.map((style) => body(style.encode(holding()))));
+    const updates = FIELDS.filter(([field]) => version === 2 || !field.startsWith("v2 ")).flatMap(
+      ([, body]) => STYLES.map((style) => body(style.encode(holding()))),
+    );
     rig.set("FAKE_ACP", JSON.stringify({ versions: [version], updates }));
     const made = connect({
       env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers, TOKEN: SECRET },

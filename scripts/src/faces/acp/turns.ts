@@ -66,7 +66,11 @@ const configured = async (face: Face, params: Json, config_id: string, value: un
 
 export const setConfigOption = async (face: Face, params: Json): Promise<Json> => {
   offered("session/set_config_option", "thread_config_set");
-  const set = await configured(face, params, textParam(params, "configId"), params["value"]);
+  const value = params["value"];
+  if (value === null) {
+    throw new acp.RpcRefusal(acp.ERRORS.invalid_params, "value must be a string or boolean.");
+  }
+  const set = await configured(face, params, textParam(params, "configId"), value);
   const options = Array.isArray(set["options"]) ? set["options"] : [];
   return { configOptions: options.map(acp.toAcp) };
 };

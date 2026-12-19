@@ -93,7 +93,10 @@ const stopTurn = async (face: Face, thread: string, turn_id: string): Promise<vo
 };
 
 const goodbye = async (face: Face): Promise<void> => {
-  for (const withdraw of face.asks.values()) withdraw.abort();
+  for (const entry of face.asks.values()) {
+    entry.release();
+    entry.withdraw.abort();
+  }
   await Promise.all(
     [...face.sessions.values()].map(async (session) => {
       session.close();

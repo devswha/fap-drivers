@@ -1,6 +1,7 @@
 import { asText, isRecord, type Json } from "../../core/files.ts";
 import type { ConfigValues } from "../../driver/contract.ts";
 import type { Ask } from "../../driver/specs.ts";
+import type { AcpVersion } from "./capabilities.ts";
 import { AcpError, call } from "./jsonrpc.ts";
 import { fapObject } from "./names.ts";
 
@@ -59,6 +60,7 @@ export const applyConfig = async (
   sessionId: string,
   answer: Json,
   values: ConfigValues | undefined,
+  version: AcpVersion = "v1",
 ): Promise<Applied> => {
   const own = Array.isArray(answer["configOptions"])
     ? answer["configOptions"].filter(isRecord)
@@ -74,7 +76,16 @@ export const applyConfig = async (
       )
         await call(ask, "session/set_mode", { sessionId, modeId: String(value) });
       else {
-        const reply = await call(ask, "session/set_config_option", { sessionId, configId, value });
+        const reply = await call(ask, "session/set_config_option", {
+          sessionId,
+          configId,
+          value,
+          ...(typeof value === "boolean"
+            ? { type: "boolean" }
+            : version === "v2"
+              ? { type: "id" }
+              : {}),
+        });
         if (Array.isArray(reply["configOptions"]))
           options = reply["configOptions"].filter(isRecord).map(fapObject);
       }

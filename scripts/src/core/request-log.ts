@@ -1,10 +1,10 @@
-import { readFile } from "node:fs/promises";
-import { eventsFile, parseLine, type EventLog } from "./events.ts";
-import { hasCode, readJson } from "./files.ts";
+import type { EventLog } from "./events.ts";
+import { readJson } from "./files.ts";
 import { turnFiles } from "./slots.ts";
 import type { TurnId } from "./ids.ts";
+import { readEntries } from "./transcript.ts";
 import type { Turns } from "./turns.ts";
-import { parseVocabulary, type VocabularyBody } from "./vocabulary.ts";
+import type { VocabularyBody } from "./vocabulary.ts";
 
 // What the event log says of a thread's requests: which are still waiting for an answer, and how
 // each other one was resolved. The log is the record, so a caller on any process reads the same.
@@ -23,26 +23,15 @@ export type RequestLog = {
   readonly resolved: ReadonlyMap<string, string>;
 };
 
-const readText = async (path: string): Promise<string> => {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if (hasCode(error, "ENOENT")) return "";
-    throw error;
-  }
-};
-
 export const readRequests = async (threadDir: string): Promise<RequestLog> => {
   const pending = new Map<string, PendingRequest>();
   const resolved = new Map<string, string>();
-  for (const line of (await readText(eventsFile(threadDir))).split("\n")) {
-    if (!line.includes('"request')) continue;
-    const json = parseLine(line);
-    const event = json === undefined ? undefined : parseVocabulary(json);
-    if (event?.kind === "request") {
+  for (const event of await readEntries(threadDir)) {
+    if (!("v" in event)) continue;
+    if (event.kind === "request") {
       const { kind: _kind, seq: _seq, v: _v, ...request } = event;
       pending.set(event.request_id, request);
-    } else if (event?.kind === "request_resolved") {
+    } else if (event.kind === "request_resolved") {
       pending.delete(event.request_id);
       resolved.set(event.request_id, event.outcome);
     }

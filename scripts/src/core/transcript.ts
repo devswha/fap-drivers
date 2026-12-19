@@ -1,4 +1,8 @@
-import { eventsFile, parseLine, type EventBody, type StoredEvent } from "./events.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { eventsFile, type EventBody, type StoredEvent } from "./events.ts";
+import { hasCode, parseJsonLine } from "./files.ts";
+import { sanitizeRequest } from "./shown.ts";
 import { asNumber, asText, isRecord, type Json } from "./files.ts";
 import { isTurnId, type TurnId } from "./ids.ts";
 import { clip } from "./progress.ts";
@@ -75,14 +79,73 @@ const eventOf = (json: Json | undefined): StoredEvent | undefined => {
   return { seq, turn_id, at: asText(json["at"]) ?? "", ...body };
 };
 
-export const parseEvent = (line: string): StoredEvent | undefined => eventOf(parseLine(line));
+export const parseEvent = (line: string): StoredEvent | undefined => eventOf(parseJsonLine(line));
 
 /** A line of either vocabulary: today's events, and the entity vocabulary's, marked `v: 2`. */
 export type StoredEntry = StoredEvent | VocabularyEvent;
 
 export const parseEntry = (line: string): StoredEntry | undefined => {
-  const json = parseLine(line);
-  return json?.["v"] === undefined ? eventOf(json) : parseVocabulary(json);
+  const json = parseJsonLine(line);
+  if (json?.["v"] === undefined) return eventOf(json);
+  const event = parseVocabulary(json);
+  if (event?.kind !== "request") return event;
+  const clean = sanitizeRequest(event);
+  return (
+    parseVocabulary({
+      ...clean,
+      seq: event.seq,
+      turn_id: event.turn_id,
+      at: event.at,
+      v: event.v,
+      kind: "request",
+    }) ?? event
+  );
+};
+
+export const readEntries = async (threadDir: string): Promise<StoredEntry[]> => {
+  let raw: string;
+  try {
+    raw = await readFile(eventsFile(threadDir), "utf8");
+  } catch (error) {
+    if (hasCode(error, "ENOENT")) return [];
+    throw error;
+  }
+  const entries: StoredEntry[] = [];
+  for (const line of raw.split("\n")) {
+    const entry = parseEntry(line);
+    if (entry !== undefined) entries.push(entry);
+  }
+  return entries;
+};
+
+export const readEntriesSync = (threadDir: string): StoredEntry[] => {
+  const path = eventsFile(threadDir);
+  if (!existsSync(path)) return [];
+  const entries: StoredEntry[] = [];
+  for (const line of readFileSync(path, "utf8").split("\n")) {
+    const entry = parseEntry(line);
+    if (entry !== undefined) entries.push(entry);
+  }
+  return entries;
+};
+
+/** Every non-empty line of the thread's events.ndjson, keeping undefined for unparsed lines. */
+export const readLogRecordsSync = (threadDir: string): readonly (StoredEntry | undefined)[] => {
+  const path = eventsFile(threadDir);
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map(parseEntry);
+};
+
+/** The turns whose `turn_ended` event is in the log. */
+export const endedTurns = async (threadDir: string): Promise<Set<string>> => {
+  const ended = new Set<string>();
+  for (const entry of await readEntries(threadDir)) {
+    if (!("v" in entry) && entry.kind === "turn_ended") ended.add(entry.turn_id);
+  }
+  return ended;
 };
 
 const readerOf =

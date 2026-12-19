@@ -22,6 +22,7 @@ import {
 } from "./tools-port.ts";
 
 import { relayCall, type ToolsRoute } from "./relay-call.ts";
+import { signed } from "../core/sender.ts";
 export type { ToolsRoute } from "./relay-call.ts";
 
 export const monitorFor = (target: string): ToolsMonitor => ({ type: "rpc", target });
@@ -75,7 +76,7 @@ export const toolWarning = (answer: Json) =>
 export const toolsMessage = (params: SendParams): string => {
   const prompt = requiredPrompt(params.message, params.content);
   requireContent(omoDriver(), prompt);
-  return prompt.message;
+  return signed(params.sender, prompt).message;
 };
 
 export const sendWithTools = async (

@@ -8,7 +8,7 @@ import type { FapSpec } from "../driver/fap-spec.ts";
 import type { Frame } from "../driver/specs.ts";
 import { openConnection, type Connection, type Served } from "../wire/acp/connection.ts";
 import { readFrames } from "../wire/acp/jsonrpc.ts";
-import { kitClient } from "./bench.ts";
+import { kitClient } from "./kit-client.ts";
 import { heldFile, KIT_ENV, parseFacts } from "./protocol.ts";
 import type { Transcript } from "./roundtrip-transcript.ts";
 import { gone, WAIT_MS } from "./waits.ts";

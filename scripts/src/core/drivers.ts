@@ -5,7 +5,14 @@ import { loadDrivers, loadPinned, type LoadedDriver, type Registry } from "../dr
 import { findSurface, legacySurface, onSurface, surfacesOf } from "../driver/surfaces.ts";
 import { threadContext } from "./context.ts";
 import { checkPublication } from "./publication.ts";
-import { handedEnv, handedHost, harnessBinary, hostOf, type Settings } from "./env.ts";
+import {
+  handedEnv,
+  handedHost,
+  handedSecretNames,
+  harnessBinary,
+  hostOf,
+  type Settings,
+} from "./env.ts";
 import { Refusal } from "./result.ts";
 import { threadPath, type ThreadRecord } from "./store.ts";
 
@@ -199,7 +206,7 @@ export const hookContext = async (
   threadContext(threadPath(settings.stateDir, record.thread), record, {
     binary: harnessBinary(settings, driver, record.binary),
     env: handedHost(settings).env,
-    hide: hiddenValues(handedEnv(settings)),
+    hide: hiddenValues(handedEnv(settings), handedSecretNames(settings)),
     handed: handedEnv(settings),
   });
 

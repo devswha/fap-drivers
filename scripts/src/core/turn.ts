@@ -28,6 +28,7 @@ import { withSchema } from "./structured.ts";
 import { rescanOf, watchPaths } from "./tail.ts";
 import { finishTurn, turnFiles, type TurnResult } from "./turns.ts";
 import type { TurnId } from "./ids.ts";
+import { openSubagents, routed } from "./subagents.ts";
 import { prompted, resultOf, type Ended, type TurnJob } from "./turn-result.ts";
 
 export type { TurnJob } from "./turn-result.ts";
@@ -200,7 +201,11 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   };
   lifetime.turn = turn_id;
   const io: TurnIo = {
-    emit: narrator.emit,
+    emit: routed(
+      (lifetime.subagents ??= openSubagents(job.record, lifetime.threadDir)),
+      narrator.emit,
+      turn_id,
+    ),
     recorded: () => readRecorded(lifetime.threadDir, turn_id),
     record: (entry) => appendStep(turnFiles(lifetime.threadDir, turn_id).steps, entry),
     session: saveRef,
@@ -215,6 +220,8 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
     interruptAnswered: async (answer) => {
       // A confirmed stop is terminal even if the local collector is still draining its step.
       if (answer.interrupted) {
+        lifetime.subagents?.onParentInterrupt(narrator.emit);
+        narrator.flush();
         const outcome = { status: "interrupted", response: "" } as const;
         const files = turnFiles(lifetime.threadDir, turn_id);
         const result = resultOf(job, outcome, narrator);
@@ -257,6 +264,9 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
       await inbox?.close();
       await controls?.close();
     }
+  }
+  if (!stopPublished && outcome.status === "interrupted") {
+    lifetime.subagents?.onParentInterrupt(narrator.emit);
   }
   narrator.flush();
   if (outcome.session_ref !== undefined) saveRef(outcome.session_ref);

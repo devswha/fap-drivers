@@ -19,7 +19,31 @@ import {
   readFrames,
   RpcRefusal,
 } from "./src/wire/acp/jsonrpc.ts";
-import { blockToAcp, blockToFap, toAcp, toFap } from "./src/wire/acp/names.ts";
+import {
+  blockToAcp,
+  DISCRIMINATORS,
+  OPEN_FIELDS,
+  blockToFap,
+  toAcp,
+  toFap,
+} from "./src/wire/acp/names.ts";
+import {
+  escapedText,
+  isShowable,
+  REQUEST_TEXT_MAX,
+  requestText,
+  strippedText,
+} from "./src/wire/acp/request-text.ts";
+import { tryRequestDigest } from "./src/core/request-digest.ts";
+import {
+  DEPTH_MAX,
+  ID_MAX,
+  META_MAX,
+  REQUEST_MAX,
+  RUN_MAX,
+  URL_MAX,
+  httpUrl,
+} from "./src/core/shown.ts";
 import { newUnfolding, unfoldEvent } from "./src/wire/acp/unfold.ts";
 
 export {
@@ -145,8 +169,23 @@ export const acp = {
   toFap,
   blockToAcp,
   blockToFap,
+  DISCRIMINATORS,
+  OPEN_FIELDS,
   newUnfolding,
   unfoldEvent,
+  requestText,
+  REQUEST_TEXT_MAX,
+  escapedText,
+  strippedText,
+  isShowable,
+  tryRequestDigest,
+  META_MAX,
+  ID_MAX,
+  URL_MAX,
+  RUN_MAX,
+  DEPTH_MAX,
+  REQUEST_MAX,
+  httpUrl,
 } as const;
 export { option } from "./src/core/args.ts";
 

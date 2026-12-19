@@ -165,6 +165,8 @@ const open =
             throw error;
           }
           const acked = prompt.ack === undefined ? undefined : got.expect(prompt.ack);
+          // The last turn is over: its terminals' held bytes go out before this turn's frames.
+          got.child.turn?.();
           got.send(prompt.send);
           const answer = acked === undefined ? undefined : await Promise.race([acked, settled]);
           return typeof answer === "object"

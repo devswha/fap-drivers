@@ -47,7 +47,7 @@ Field names are ACP's in snake_case. Nested values the host only passes on (cont
 | `commands` | | `commands`: the commands the agent offers |
 | `compaction` | `compaction_id` | `status?`, `summary?`, `error?`, `tokens_before?`, `tokens_after?`, `trigger?`, `reason?` |
 | `compaction_chunk` | `compaction_id` | `content` |
-| `subagent` | `thread` | what the harness reports about the child thread |
+| `subagent` | `thread` | a child thread the harness started (fap#11): `parent_turn_id?`, `tool_call_id?`, `native_id?`, `title?`, `description?`, `agent_type?`, `cwd?`, `additional_directories?`, `state?` (`running`, `requires_action`, `idle`, `completed`, `failed`, `cancelled`, `unknown`), `state_snapshot?`, `request_id?` (the child's open request while `requires_action`), `capabilities?` (`cancel?`, `message?`). The child's own events are on the child thread's stream, never the parent's |
 | `request` | `request_id` | `request_kind`, `approval_kind?`, `title`, `description?`, `subject?`, `options?`, `schema?`, `url?`, `blocking`, `deadline?`, `fallback?` (section 6) |
 | `request_resolved` | `request_id` | `outcome`, `answer?`, `by?` (section 6) |
 | `replay_complete` | | the end of an adopted session's history (section 9) |

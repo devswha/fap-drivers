@@ -2,6 +2,7 @@ import { asNumber, asText, isRecord, type Json } from "./files.ts";
 import type { ApprovalKind } from "../driver/approvals.ts";
 import type { ContentBlock } from "./content.ts";
 import { isTurnId, type TurnId } from "./ids.ts";
+import type { SubagentBody } from "./subagent.ts";
 
 // Event vocabulary 2: the entity vocabulary of the FAP event spec (an ACP v2 superset), with
 // snake_case names for ACP's camelCase fields and `_meta` kept unchanged. A message, tool call,
@@ -156,7 +157,7 @@ export type SessionBody =
       readonly compaction_id: string;
       readonly content: ContentBlock;
     }
-  | ({ readonly kind: "subagent"; readonly thread: string } & Readonly<Record<string, unknown>>);
+  | SubagentBody;
 
 export type RequestBody =
   | {
@@ -171,6 +172,8 @@ export type RequestBody =
       readonly options?: readonly Json[];
       readonly schema?: Json;
       readonly url?: string;
+      readonly digest?: string;
+      readonly unshowable?: { readonly path: string; readonly reason: string };
       readonly blocking: boolean;
       readonly deadline?: string;
       readonly fallback?: Json;

@@ -172,7 +172,7 @@ export const rows: Row[] = [
     "stopTask, stopSubagent",
     "Stop one task or subagent without stopping the turn.",
     partial(
-      "entity_cancel stops one tool call or terminal the agent marked cancellable, on an agent attached through the ACP wire; no built-in harness marks one, and a subagent is no entity yet",
+      "entity_cancel stops one tool call or terminal the agent marked cancellable, on an agent attached through the ACP wire, and one subagent while it offers `capabilities.cancel`; no built-in harness marks one",
     ),
   ),
   row(
@@ -186,7 +186,7 @@ export const rows: Row[] = [
     "acpSessionManagement",
     "List or delete provider sessions and sign out.",
     partial(
-      "sessions, session_delete and account_logout answer for an agent on the ACP wire that advertises them; no built-in harness is on that wire until agy-acp moves",
+      "sessions and session_delete answer for an agent on the ACP wire that advertises them; account_logout signs out t3code/mcp (tests/t3code-ops.test.ts) as well as advertising ACP agents",
     ),
   ),
   row(

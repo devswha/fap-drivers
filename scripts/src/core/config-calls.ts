@@ -69,10 +69,34 @@ export const getConfig = (settings: Settings, params: ConfigGetParams): Promise<
     return configured(record, await reported(record, settings.stateDir));
   });
 
+const unknownOption = (config_id: string): Refusal =>
+  new Refusal("invalid_arguments", `no option "${config_id}".`, {
+    next_action: "Call thread_config_get for the options and the values each takes.",
+    details: { config_id },
+  });
+
 export const setConfig = (settings: Settings, params: ConfigSetParams): Promise<Configured> =>
   withOperation(settings, scope(params), async (located) => {
     const record = requireOpen(targeted(located).record);
     const options = await reported(record, settings.stateDir);
+    if (params.value === null) {
+      const held = record.config ?? {};
+      if (!Object.hasOwn(held, params.config_id)) {
+        if (!options.some((each) => each["id"] === params.config_id)) {
+          throw unknownOption(params.config_id);
+        }
+        return configured(record, options);
+      }
+      const { [params.config_id]: _removed, ...remaining } = held;
+      const { config: _old, ...rest } = record;
+      const next: ThreadRecord = {
+        ...rest,
+        ...(Object.keys(remaining).length > 0 ? { config: remaining } : {}),
+        updated_at: now(),
+      };
+      await saveRecord(settings.stateDir, next);
+      return configured(next, options);
+    }
     const problem = configProblem(options, params.config_id, params.value);
     if (problem !== undefined) {
       throw new Refusal("invalid_arguments", `${problem}.`, {

@@ -1,4 +1,5 @@
 import type { StoredEvent } from "./events.ts";
+import { strippedText } from "./request-text.ts";
 import { assertNever } from "./result.ts";
 import type { StoredEntry } from "./transcript.ts";
 import type { Vocabulary, VocabularyEvent } from "./vocabulary.ts";
@@ -60,7 +61,8 @@ export const shown = (event: StoredEntry, vocabulary: Vocabulary = 1): ThreadEve
   }
 };
 
-const oneLine = (text: string): string => clip(text.replace(/\s+/g, " ").trim(), LINE_LIMIT);
+const oneLine = (text: string): string =>
+  clip(strippedText(text).replace(/\s+/g, " ").trim(), LINE_LIMIT);
 
 const textOf = (value: unknown): string | undefined => {
   if (typeof value !== "object" || value === null) return undefined;
@@ -135,13 +137,13 @@ export const eventLine = (event: ThreadEvent): string => {
   }
   switch (event.kind) {
     case "turn_started":
-      return `turn_started ${event.turn_id} ${event.model}`;
+      return `turn_started ${event.turn_id} ${oneLine(event.model)}`;
     case "tool":
-      return `tool ${event.turn_id} ${event.name}`;
+      return `tool ${event.turn_id} ${oneLine(event.name)}`;
     case "assistant":
       return `assistant ${event.turn_id} ${oneLine(event.text)}`;
     case "steered":
-      return `steered ${event.turn_id} ${event.steer_id}`;
+      return `steered ${event.turn_id} ${oneLine(event.steer_id)}`;
     case "turn_ended":
       return `turn_ended ${event.turn_id} ${event.status} ${oneLine(event.error ?? event.response)}`;
     case "idle":

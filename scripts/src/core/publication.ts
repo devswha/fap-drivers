@@ -3,17 +3,29 @@ import { appendFileSync } from "node:fs";
 import { appendFile, writeFile } from "node:fs/promises";
 import type { SessionRef } from "../driver/contract.ts";
 import { HIDDEN, handedIn } from "./redact.ts";
+import { handedValuesFor } from "./secret-parts.ts";
 import { Refusal } from "./result.ts";
 
 type Handed = Readonly<Record<string, string>>;
-const scope = new AsyncLocalStorage<Handed>();
-export const withPublication = <T>(handed: Handed, run: () => T): T => scope.run(handed, run);
+type Scope = { readonly handed: Handed; readonly secrets: ReadonlySet<string> };
+const scope = new AsyncLocalStorage<Scope>();
+export const withPublication = <T>(
+  handed: Handed,
+  run: () => T,
+  secrets: ReadonlySet<string> = new Set(),
+): T => scope.run({ handed, secrets }, run);
 
 // Inspect individual fields: serializing first both invents matches between fields and misses
 // escaped data. SDK record keys describe the format, whereas caller-provided schema keys are data.
-export const contentNames = (handed: Handed, value: unknown, keys = false): string[] => {
+export const contentNames = (
+  handed: Handed,
+  value: unknown,
+  keys = false,
+  secrets: ReadonlySet<string> = new Set(),
+): string[] => {
   const names = new Set<string>();
   if (Object.keys(handed).length === 0) return [];
+  const expand = handedValuesFor(secrets);
   const visit = (v: unknown, userKeys: boolean): void => {
     if (typeof v === "object" && v !== null) {
       for (const [k, field] of Object.entries(v)) {
@@ -21,7 +33,7 @@ export const contentNames = (handed: Handed, value: unknown, keys = false): stri
         visit(field, userKeys || k === "json_schema" || k === "structured_output");
       }
     } else if (typeof v === "string" || typeof v === "number") {
-      for (const name of handedIn(handed, String(v))) names.add(name);
+      for (const name of handedIn(handed, String(v), expand)) names.add(name);
     }
   };
   visit(value, keys);
@@ -29,9 +41,9 @@ export const contentNames = (handed: Handed, value: unknown, keys = false): stri
 };
 
 export const checkPublication = (value: unknown, keys = false): void => {
-  const handed = scope.getStore();
-  if (handed === undefined) return;
-  const names = contentNames(handed, value, keys);
+  const active = scope.getStore();
+  if (active === undefined) return;
+  const names = contentNames(active.handed, value, keys, active.secrets);
   if (names.length > 0)
     throw new Refusal(
       "unsupported",
@@ -83,9 +95,10 @@ export const appendTextSync = (path: string, text: string): void => {
 // A display marker is never an identity, even when a replacement runner has no old values.
 export const unsafeSession = (
   ref: SessionRef,
-  handed = scope.getStore() ?? {},
+  handed = scope.getStore()?.handed ?? {},
+  secrets = scope.getStore()?.secrets ?? new Set<string>(),
 ): readonly string[] | undefined => {
-  const names = contentNames(handed, ref);
+  const names = contentNames(handed, ref, false, secrets);
   if (names.length > 0) return names;
   return ref.id.includes(HIDDEN) || ref.file?.includes(HIDDEN)
     ? Object.keys(handed).sort()

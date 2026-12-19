@@ -29,6 +29,8 @@ export type RpcChild = {
    */
   readonly expect: <T>(pick: (frame: Frame) => T | undefined) => Promise<T | undefined>;
   readonly stop: () => Promise<void>;
+  /** The turn ended: what the child's rewriting still holds reaches the listeners before this resolves. */
+  readonly flush: () => Promise<void>;
 };
 
 export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild => {
@@ -37,11 +39,19 @@ export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild 
   const gone = child.exited.then(() => {
     alive = false;
   });
+  let read = 0;
+  const reached = new Set<{ readonly count: number; readonly done: () => void }>();
   const delivered = (async () => {
     for await (const line of child.lines) {
+      read += 1;
       const frame = parseFrame(line);
       if (frame === undefined) continue;
       for (const listener of [...listeners]) listener(frame);
+      for (const wait of [...reached])
+        if (read >= wait.count) {
+          reached.delete(wait);
+          wait.done();
+        }
     }
   })();
   // Delivery that failed (a listener threw, the tail could not read) is over too: ended still
@@ -90,5 +100,12 @@ export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild 
     await child.exited;
     clearTimeout(timer);
   };
-  return { child, launched, alive: () => alive, listen, send, expect, stop };
+  const flush = async (): Promise<void> => {
+    const count = await child.flush?.();
+    if (count === undefined || read >= count) return;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    reached.add({ count, done: resolve });
+    await Promise.race([promise, ended]);
+  };
+  return { child, launched, alive: () => alive, listen, send, expect, stop, flush };
 };

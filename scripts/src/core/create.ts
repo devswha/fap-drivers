@@ -16,6 +16,7 @@ import { build, firstPrompt } from "./create-build.ts";
 import type { CreateInput } from "./create-params.ts";
 import { routeDevice } from "./create-plan.ts";
 import { refuseFork } from "./create-fork.ts";
+import { requireSender } from "./sender.ts";
 import { findDriver, knownDriver } from "./drivers.ts";
 import { handedNames, type Settings } from "./env.ts";
 import { checkDriver, isHookRejection, relayRefusal } from "./handed.ts";
@@ -100,6 +101,7 @@ export const createThread = async (
   }
   const loaded = known ?? (await findDriver(settings, input.harness));
   if (input.fork_from !== undefined) refuseFork(loaded.driver);
+  requireSender(loaded.driver, input.sender, "create");
   const machine = settings.createPlace?.machine;
   const route = routeDevice(
     loaded.driver,
@@ -119,7 +121,8 @@ export const createThread = async (
   checkDriver(settings, loaded.driver);
   const call = createCall(input, route.device);
   const asked = promptOf("prompt", input.prompt, input.content);
-  const first = asked === undefined ? undefined : firstPrompt(asked, input.skills ?? []);
+  const first =
+    asked === undefined ? undefined : firstPrompt(asked, input.skills ?? [], input.sender);
   await mkdir(settings.stateDir, { recursive: true });
   // One operation (operation.ts) covers the key's claim, the build and the index entry or the
   // withdrawal; the thread joins it once it is known (a new one, or the one the key built).

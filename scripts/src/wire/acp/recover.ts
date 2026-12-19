@@ -1,5 +1,5 @@
 import { asText, isRecord, type Json } from "../../core/files.ts";
-import type { Recorded, TurnInput } from "../../driver/contract.ts";
+import type { HarnessEvent, Recorded, TurnInput } from "../../driver/contract.ts";
 import type { Ask, Recovered } from "../../driver/specs.ts";
 import { call } from "./jsonrpc.ts";
 import { outcomeOf } from "./prompt.ts";
@@ -60,6 +60,7 @@ export const recoverTurn = async (
   recorded: Recorded,
   ask: Ask,
   session: Session | undefined,
+  tell?: (event: HarnessEvent) => void,
 ): Promise<Recovered<AcpTurn>> => {
   if (session === undefined) return undefined;
   const logged = deadRunners(recorded);
@@ -84,5 +85,13 @@ export const recoverTurn = async (
   const answer = await call(ask, "session/status", { sessionId: session.id });
   const snapshot = isRecord(answer["state"]) ? answer["state"] : {};
   if (snapshot["state"] !== "idle" || typeof snapshot["stopReason"] !== "string") return undefined;
+  tell?.({
+    type: "vocabulary",
+    event: {
+      kind: "notice",
+      severity: "warning",
+      title: "Recovered turn from session/status; frames sent after the runner died may be missing",
+    },
+  });
   return finished(snapshot);
 };

@@ -496,3 +496,38 @@ test("the floor holds for every scheme word, every piece, env values and a re-ha
     named: false,
   });
 });
+
+// #214's review (comment 7318899461): the two mutants no test killed.
+test("an env value re-handed at send gets no scheme-word exemption, and a short one is refused by its server and name", async () => {
+  start({ caps: V1_ALL });
+  const thread = ok(
+    await client.thread_create({ harness: "mcp", prompt: "one", mcp_servers: [servers[0]] }),
+  ).thread.thread;
+  ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+  await quiet(client, thread);
+  const rehand = (value: string) =>
+    client.thread_send({
+      thread,
+      message: "two",
+      mcp_values: [{ server: "files", name: "GITHUB_TOKEN", value }],
+    });
+  const detail = (answer: Awaited<ReturnType<typeof rehand>>) =>
+    answer.kind === "error"
+      ? [
+          answer.error.details?.["reason"],
+          answer.error.details?.["server"],
+          answer.error.details?.["name"],
+        ]
+      : [answer.kind];
+  const scheme = await rehand("Bearer longcredential1234");
+  const short = await rehand("abc1234");
+  expect({
+    scheme: detail(scheme),
+    short: detail(short),
+    named: JSON.stringify(short).includes(MCP_PREFIX),
+  }).toEqual({
+    scheme: ["secret_too_short_to_mask", "files", "GITHUB_TOKEN"],
+    short: ["secret_too_short_to_mask", "files", "GITHUB_TOKEN"],
+    named: false,
+  });
+});

@@ -41,10 +41,17 @@ type Feed = { readonly grant: (n: number) => void; readonly stop: () => void };
 
 // The command the per-call route runs for `op` (link/exec.ts), as answer.ts reads it.
 const answerFrame = (answer: Answer, frame: CallParams): Promise<object> => {
-  const { op, params, env_given, env, selector } = frame;
+  const { op, params, env_given, env, secrets, selector } = frame;
   const asked = env_given === undefined ? params : { ...params, env_given };
-  const input = env === undefined ? asked : { params: asked, env };
-  const envelope = env === undefined ? [] : ["--envelope"];
+  const hasHanded = env !== undefined || secrets !== undefined;
+  const input = hasHanded
+    ? {
+        params: asked,
+        ...(env === undefined ? {} : { env }),
+        ...(secrets === undefined ? {} : { secrets }),
+      }
+    : asked;
+  const envelope = hasHanded ? ["--envelope"] : [];
   if (versionedOp(op)) {
     const chosen = selector === undefined ? [] : ["--selector", selector];
     return answer(op, input, ["--protocol", PROTOCOL, ...chosen, ...envelope], "forward");

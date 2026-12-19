@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // A stand-in for the `t3` command, as much of it as the headless sign-in uses:
@@ -18,7 +18,13 @@ if (area !== "auth" || noun !== "session") {
   process.exit(64);
 }
 if (verb === "revoke") {
-  rmSync(join(home, "fake-owner", args[3] ?? "none"), { force: true });
+  const id = args[3] ?? "none";
+  rmSync(join(home, "fake-owner", id), { force: true });
+  const mcpIdFile = join(home, "fake-mcp-ids", id);
+  if (existsSync(mcpIdFile)) {
+    rmSync(join(home, "fake-mcp", readFileSync(mcpIdFile, "utf8").trim()), { force: true });
+    rmSync(mcpIdFile, { force: true });
+  }
   process.stdout.write(`Revoked session ${args[3] ?? ""}.\n`);
   process.exit(0);
 }
@@ -32,7 +38,13 @@ const token = crypto.randomUUID();
 const client = args.includes("--subject") && subject === "mcp-client";
 const dir = join(home, client ? "fake-mcp" : "fake-owner");
 mkdirSync(dir, { recursive: true });
-writeFileSync(join(dir, client ? Bun.hash(token).toString() : sessionId), token);
+const tokenHash = Bun.hash(token).toString();
+writeFileSync(join(dir, client ? tokenHash : sessionId), token);
+if (client) {
+  const idsDir = join(home, "fake-mcp-ids");
+  mkdirSync(idsDir, { recursive: true });
+  writeFileSync(join(idsDir, sessionId), tokenHash);
+}
 process.stdout.write(
   `${JSON.stringify({ sessionId, token, subject: client ? "mcp-client" : "owner" })}\n`,
 );

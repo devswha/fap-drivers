@@ -1,0 +1,244 @@
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { HarnessEvent } from "../driver/contract.ts";
+import { openEventLog, type EventLog } from "./events.ts";
+import { asText, now } from "./files.ts";
+import { ThreadId, TurnId } from "./ids.ts";
+import { lockPath } from "./lock.ts";
+import { narrate, type Narrator } from "./narrate.ts";
+import { machineId, nodeId } from "./origin.ts";
+import { storedJson } from "./publication.ts";
+import { turnFiles } from "./slots.ts";
+import type { ThreadRecord } from "./store.ts";
+import type { SubagentBody, SubagentState } from "./subagent.ts";
+import type { FinalStatus } from "./turns.ts";
+import type { VocabularyBody } from "./vocabulary.ts";
+
+// The children one runner's harness started (fap#11). A child is announced by a `subagent` row
+// and becomes a thread of its own: a record linked to its parent, a lock held by the parent's
+// runner, and a turn for each stretch of work, from `running` to its next `idle` or end. Its
+// events go to its own log, never the parent's; the parent's stream keeps one row per child, which
+// a request of the child's moves to `requires_action`.
+
+type Open = { readonly turn: TurnId; readonly narrator: Narrator; said: string };
+type Child = {
+  readonly thread: ThreadId;
+  readonly dir: string;
+  readonly log: EventLog;
+  readonly parent_turn_id: string;
+  turns: number;
+  open: Open | undefined;
+  cancellable: boolean;
+  state: SubagentState | undefined;
+  orphaned: boolean;
+};
+
+const ENDS: Readonly<Partial<Record<SubagentState, FinalStatus>>> = {
+  idle: "success",
+  completed: "success",
+  failed: "error",
+  cancelled: "canceled",
+};
+
+const writeSync = (path: string, value: unknown, format?: "result"): void => {
+  const draft = `${path}.${process.pid}.tmp`;
+  writeFileSync(draft, storedJson(path, value, format));
+  renameSync(draft, path);
+};
+
+const said = (event: VocabularyBody): string => {
+  if ((event.kind !== "message_chunk" && event.kind !== "message") || event.role !== "assistant")
+    return "";
+  const blocks = event.kind === "message" ? (event.content ?? []) : [event.content];
+  return blocks
+    .map((block) => asText(Object.entries(block).find(([name]) => name === "text")?.[1]) ?? "")
+    .join("");
+};
+
+export type Subagents = {
+  /** The parent's row for `event`, the child made first when the row announces it. */
+  readonly row: (event: SubagentBody, parent_turn_id: TurnId) => SubagentBody;
+  /** Writes a child's event to its own thread; answers the parent's row when the event changes it. */
+  readonly tell: (native: string, event: VocabularyBody) => SubagentBody | undefined;
+  /** Ends cancellable open children as canceled and marks non-cancellable ones orphaned on parent interrupt. */
+  readonly onParentInterrupt: (emit: (event: HarnessEvent) => void) => void;
+  readonly knows: (native: string) => boolean;
+};
+
+export const openSubagents = (parent: ThreadRecord, parentDir: string): Subagents => {
+  const children = new Map<string, Child>();
+  const stateDir = dirname(dirname(parentDir));
+  const parentNode = nodeId(machineId(process.env), parent.thread);
+
+  const make = (native: string, row: SubagentBody, parent_turn_id: string): Child => {
+    const thread = ThreadId(Bun.randomUUIDv7());
+    const dir = join(stateDir, "threads", thread);
+    mkdirSync(join(dir, "turns"), { recursive: true });
+    const at = now();
+    const { idempotency_key: _k, idempotency_fingerprint: _f, alias: _a, ...inherited } = parent;
+    const origin = parent.origin;
+    writeSync(join(dir, "thread.json"), {
+      ...inherited,
+      thread,
+      name: `${parent.name}/${row.title ?? native}`,
+      subagent: {
+        parent_thread: parent.thread,
+        parent_turn_id,
+        native_id: native,
+        ...(row.tool_call_id === undefined ? {} : { tool_call_id: row.tool_call_id }),
+      },
+      origin: {
+        by: { kind: "harness_thread", id: parentNode, machine: machineId(process.env) },
+        parent: parentNode,
+        root: origin?.root ?? parentNode,
+        ancestors: [...(origin?.ancestors ?? []), parentNode].slice(-32),
+        truncated: origin?.truncated ?? false,
+        via: "local",
+        recorded_at: at,
+      },
+      created_at: at,
+      updated_at: at,
+    });
+    // The parent's runner holds the child: it is live exactly while that runner is.
+    writeSync(lockPath(dir, 1), { at, pid: process.pid });
+    return {
+      thread,
+      dir,
+      log: openEventLog(dir),
+      parent_turn_id,
+      turns: 0,
+      open: undefined,
+      cancellable: row.capabilities?.cancel !== undefined,
+      state: row.state,
+      orphaned: false,
+    };
+  };
+
+  const begin = (child: Child, row: SubagentBody): void => {
+    child.turns += 1;
+    const turn = TurnId(`t${String(child.turns).padStart(4, "0")}`);
+    const files = turnFiles(child.dir, turn);
+    mkdirSync(files.dir, { recursive: true });
+    const message = row.description ?? row.title ?? "";
+    writeSync(files.request, { turn_id: turn, message, model: parent.model, created_at: now() });
+    writeSync(files.claim, { pid: process.pid, at: now(), intent: "run" });
+    child.log.append(turn, { kind: "turn_started", model: parent.model });
+    child.open = { turn, narrator: narrate(child.log, turn), said: "" };
+  };
+
+  const end = (child: Child, status: FinalStatus): void => {
+    const open = child.open;
+    if (open === undefined) return;
+    child.open = undefined;
+    open.narrator.flush();
+    const files = turnFiles(child.dir, open.turn);
+    const result = { turn_id: open.turn, status, response: open.said, ended_at: now() };
+    writeSync(files.result, result, "result");
+    child.log.append(open.turn, { kind: "turn_ended", status, response: open.said });
+  };
+
+  const linked = (
+    row: SubagentBody,
+    native: string,
+    child: Child,
+    clearedOrphan: boolean,
+  ): SubagentBody => ({
+    ...row,
+    thread: child.thread,
+    native_id: native,
+    parent_turn_id: child.parent_turn_id,
+    ...(clearedOrphan && row.orphaned === undefined ? { orphaned: false } : {}),
+  });
+
+  return {
+    knows: (native) => children.has(native),
+    row: (event, parent_turn_id) => {
+      const native = event.native_id ?? event.thread;
+      const known = children.get(native);
+      const child = known ?? make(native, event, parent_turn_id);
+      children.set(native, child);
+      if (event.capabilities !== undefined)
+        child.cancellable = event.capabilities.cancel !== undefined;
+      if (event.state !== undefined) child.state = event.state;
+      const clearedOrphan = child.orphaned;
+      child.orphaned = false;
+      const ending = event.state === undefined ? undefined : ENDS[event.state];
+      if (ending !== undefined) end(child, ending);
+      else if (child.open === undefined && (known === undefined || event.state !== undefined))
+        begin(child, event);
+      return linked(event, native, child, clearedOrphan);
+    },
+    tell: (native, event) => {
+      const child = children.get(native);
+      if (child === undefined) return undefined;
+      if (child.open === undefined) begin(child, { kind: "subagent", thread: native });
+      const open = child.open;
+      if (open === undefined) return undefined;
+      open.said += said(event);
+      open.narrator.emit({ type: "vocabulary", event });
+      const row = { kind: "subagent", thread: child.thread, native_id: native } as const;
+      if (event.kind === "request") {
+        child.state = "requires_action";
+        return { ...row, state: "requires_action", request_id: event.request_id };
+      }
+      if (event.kind === "request_resolved") {
+        child.state = "running";
+        return { ...row, state: "running" };
+      }
+      return undefined;
+    },
+    onParentInterrupt: (emit) => {
+      for (const [native, child] of children) {
+        if (child.open === undefined) continue;
+        if (child.cancellable) {
+          end(child, "canceled");
+          child.state = "cancelled";
+          child.orphaned = false;
+          emit({
+            type: "vocabulary",
+            event: {
+              kind: "subagent",
+              thread: child.thread,
+              native_id: native,
+              parent_turn_id: child.parent_turn_id,
+              state: "cancelled",
+            },
+          });
+          continue;
+        }
+        if (child.orphaned) continue;
+        child.orphaned = true;
+        emit({
+          type: "vocabulary",
+          event: {
+            kind: "subagent",
+            thread: child.thread,
+            native_id: native,
+            parent_turn_id: child.parent_turn_id,
+            state: child.state ?? "running",
+            orphaned: true,
+          },
+        });
+      }
+    },
+  };
+};
+
+/**
+ * The turn's emit with the children routed out: an event a child said goes to the child's own
+ * thread, and a `subagent` row is linked to the child before it reaches the parent's stream.
+ */
+export const routed =
+  (subagents: Subagents, emit: (event: HarnessEvent) => void, turn: TurnId) =>
+  (event: HarnessEvent): void => {
+    if (event.type !== "vocabulary") return emit(event);
+    const { subagent: native, ...rest } = event;
+    if (native !== undefined && subagents.knows(native)) {
+      const row = subagents.tell(native, event.event);
+      if (row !== undefined) emit({ type: "vocabulary", event: row });
+      return;
+    }
+    if (event.event.kind === "subagent")
+      return emit({ ...rest, event: subagents.row(event.event, turn) });
+    emit(rest);
+  };

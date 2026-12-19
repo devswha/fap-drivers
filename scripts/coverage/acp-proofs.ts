@@ -71,7 +71,6 @@ prove(
   "v1:AgentCapabilities",
   `sessionCapabilities.options sessionCapabilities.title`,
 );
-prove(["A03", "A15"], "v1:AgentCapabilities", `sessionCapabilities.status`);
 prove(
   ["R01"],
   "v1:ClientCapabilities",

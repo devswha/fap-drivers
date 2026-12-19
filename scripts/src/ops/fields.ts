@@ -1,5 +1,4 @@
 import { s } from "../../vendor/surface/index.ts";
-import type { ContentBlock } from "../core/content.ts";
 import {
   checks,
   client,
@@ -10,21 +9,23 @@ import {
   memory,
   origin,
   parent,
+  sender,
   session,
   system_prompt,
   writes,
 } from "./create-fields.ts";
 import { entityFields } from "./entity-fields.ts";
+import { message, content, delivery, expected_turn_id, summary } from "./send-fields.ts";
+import { cursor, max_bytes, wait_ms, limit, view } from "./read-fields.ts";
 import { answerFields, requests } from "./request-fields.ts";
 import {
   config_id,
-  config_value,
+  config_set_value,
   create_config,
   method_id,
   page_cursor,
   session_id,
 } from "./agent-fields.ts";
-import { MAX_BYTES } from "../core/transcript.ts";
 import type { Vocabulary } from "../core/vocabulary.ts";
 import { LEVELS, PRESETS } from "../driver/capabilities.ts";
 
@@ -46,35 +47,6 @@ export const thread = s.string({ description: "Id, name, alias, or <device>/<who
 export const all_scope = s.boolean({ description: "Reach every workspace's threads." });
 export const idempotency_key = s.string({
   description: "A repeat with this key answers the first.",
-});
-
-export const message = s.string({ description: "The prompt of a turn; or pass content." });
-export const content = s.json<readonly ContentBlock[]>({
-  type: "array",
-  items: { type: "object" },
-  description:
-    "Content blocks instead of text: text, image, audio, resource_link, resource. A block is at most 5 MiB decoded, the message 20 MiB.",
-});
-export const delivery = s.enum(["auto", "steer", "follow_up"], { description: "Default: auto." });
-export const expected_turn_id = s.string({ description: "The running turn the message is for." });
-export const summary = s.string({ description: "A short label the turn is shown with." });
-
-export const cursor = s.string({ description: "An earlier read's next_cursor: older items." });
-/** The longest a read or a graceful close waits for a thread's turns, in ms. */
-const MAX_WAIT_MS = 600_000;
-export const max_bytes = s.integer({
-  minimum: 1,
-  maximum: MAX_BYTES,
-  description: `Default 131072, at most ${MAX_BYTES}.`,
-});
-export const wait_ms = s.integer({
-  minimum: 1,
-  maximum: MAX_WAIT_MS,
-  description: `Wait for the running turn first; at most ${MAX_WAIT_MS}.`,
-});
-export const limit = s.number({ description: "How many newest items, 1 to 200. Default 60." });
-export const view = s.enum(["messages", "full"], {
-  description: "Default: messages, a tool item as one line naming it; full keeps it whole.",
 });
 
 export const turn_id = s.string({ description: "Stop only this turn, if it is running." });
@@ -177,6 +149,7 @@ export const inputs = {
     client: s.optional(client),
     mcp_servers: s.optional(mcp_servers),
     system_prompt: s.optional(system_prompt),
+    sender: s.optional(sender),
   }),
   thread_list: s.object({ all_scope: s.optional(all_scope), state: s.optional(state) }),
   thread_read: s.object({
@@ -194,13 +167,14 @@ export const inputs = {
     delivery: s.optional(delivery),
     expected_turn_id: s.optional(expected_turn_id),
     summary: s.optional(summary),
+    sender: s.optional(sender),
     idempotency_key: s.optional(idempotency_key),
     mcp_values: s.optional(mcp_values),
   }),
   thread_interrupt: s.object({ ...address, turn_id: s.optional(turn_id) }),
   request_answer: s.object({ ...address, ...answerFields }),
   thread_config_get: s.object({ ...address }),
-  thread_config_set: s.object({ ...address, config_id, value: config_value }),
+  thread_config_set: s.object({ ...address, config_id, value: config_set_value }),
   sessions: s.object({
     harness,
     cwd: s.optional(cwd),

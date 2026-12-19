@@ -5,6 +5,7 @@ import { eventsFile } from "./events.ts";
 import type { Failures } from "./failures.ts";
 import type { ThreadId, TurnId } from "./ids.ts";
 import type { Origin } from "./origin.ts";
+import type { SubagentLink } from "./subagent-link.ts";
 import { readSession, threadPath, type ThreadRecord } from "./store.ts";
 import {
   readTurns,
@@ -55,6 +56,8 @@ export type ThreadView = {
   /** Who answers the harness's requests, when not the preset at once. */
   readonly requests?: RequestsSetting;
   readonly parent_thread?: string;
+  /** A subagent's link to the parent thread and turn that started it (fap#11). */
+  readonly subagent?: SubagentLink;
   /** Who created the thread; absent on threads created before origins were recorded. */
   readonly origin?: Origin;
   readonly handed_skills: number;
@@ -130,6 +133,7 @@ export const threadView = async (stateDir: string, record: ThreadRecord): Promis
     ...(record.reasoning === undefined ? {} : { reasoning: record.reasoning }),
     ...(record.requests === undefined ? {} : { requests: record.requests }),
     ...(record.parent_thread === undefined ? {} : { parent_thread: record.parent_thread }),
+    ...(record.subagent === undefined ? {} : { subagent: record.subagent }),
     ...(record.origin === undefined ? {} : { origin: record.origin }),
     ...(session === undefined ? {} : { session_id: session.id }),
     ...(last === undefined ? {} : { last_turn: turnView(dir, last) }),

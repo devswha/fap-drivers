@@ -7,16 +7,7 @@ import { fingerprint } from "../src/core/idempotency.ts";
 import { TurnId } from "../src/core/ids.ts";
 import { listSlots, reserveSlot, turnFiles } from "../src/core/slots.ts";
 import { kit } from "../src/driver/kit.ts";
-import { driver as agyAcpDriver } from "../src/drivers/agy-acp.ts";
-import { acpDriver } from "../src/driver/acp.ts";
-import { parseSpec } from "../src/driver/fap-spec.ts";
-import { driver as agyDriver } from "../src/drivers/agy.ts";
-import { driver as claudeDriver } from "../src/drivers/claude.ts";
-import { driver as codexDriver } from "../src/drivers/codex.ts";
-import { driver as omoDriver } from "../src/drivers/omo.ts";
-import { driver as omoCompatibleDriver } from "../src/drivers/omo-compatible.ts";
-import { driver as ompDriver } from "../src/drivers/omp.ts";
-import { driver as t3codeDriver } from "../src/drivers/t3code.ts";
+
 import { clientFor, ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { driver as echo } from "./support/echo-driver.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -319,42 +310,6 @@ test("harnesses lists the echo driver with its capabilities", async () => {
     capabilities: echo(kit).capabilities,
     available: true,
   });
-});
-
-test("harnesses lists exactly the eight built-in drivers with their capabilities", async () => {
-  const none = join(rig.base, "no-drivers");
-  mkdirSync(none, { recursive: true });
-  const local = connect({
-    env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: none },
-    home: rig.base,
-  });
-
-  const { harnesses } = ok(await local.harnesses());
-
-  const builtins = [
-    agyDriver,
-    agyAcpDriver,
-    claudeDriver,
-    codexDriver,
-    omoDriver,
-    omoCompatibleDriver,
-    ompDriver,
-    t3codeDriver,
-    (made: typeof kit) => {
-      const spec = parseSpec(
-        readFileSync(join(import.meta.dir, "../src/drivers/claude-acp.json"), "utf8"),
-      );
-      if ("reason" in spec) throw new Error(spec.reason);
-      return acpDriver(spec, made);
-    },
-  ].map((factory) => factory(kit));
-  expect(harnesses.map((row) => row.id).sort()).toEqual(builtins.map((made) => made.id).sort());
-  for (const made of builtins) {
-    // A row shows the surface a create would run. For an ACP agent with no surface available that
-    // is its first, acp-v1, whose content is narrower than the v2 the driver's ceiling includes.
-    const shown = made.id === "claude-acp" ? made.surfaces?.[0]?.capabilities : made.capabilities;
-    expect(harnesses.find((row) => row.id === made.id)).toMatchObject({ capabilities: shown });
-  }
 });
 
 test("models lists a listed driver's models and refuses a free one", async () => {

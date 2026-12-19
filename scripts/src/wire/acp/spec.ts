@@ -4,11 +4,12 @@ import type { HarnessEvent, Recorded, ThreadContext, TurnInput } from "../../dri
 import type { AcpBlock } from "../../driver/fap-spec.ts";
 import { StartRefused, type Ask, type RpcCommand, type RpcSpec } from "../../driver/specs.ts";
 import { replayer, type Replayer } from "./adopt.ts";
-import { entityCanceller } from "./entity.ts";
+import { entityCanceller, type EntityCanceller } from "./entity.ts";
 import { call, errorOf, isReplyTo, request } from "./jsonrpc.ts";
 import { initializeParams, readInitialize, versionProblem } from "./negotiate.ts";
 import type { AcpVersion } from "./capabilities.ts";
 import { acpPeer, servedClient } from "./peer.ts";
+import { childEvent, type Children } from "./children.ts";
 import { promptBlocks, ungranted } from "./prompt.ts";
 import { cancelSession, closeSession, openSession, type Session } from "./session.ts";
 import { recoverTurn } from "./recover.ts";
@@ -59,8 +60,9 @@ export const acpWire = (version: AcpVersion, block: AcpBlock, launch: AcpLaunch)
   // gone: the turn, the steer and the answers to the agent's requests read it by its id.
   const sessions = new Map<string, Session>();
   const pending = new Set<string>();
-  // The replayer of the child being opened: its peer is made before `opened` runs.
+  // The replayer and entity canceller of the child being opened: its peer is made before `opened` runs.
   let replaying: Replayer | undefined;
+  let entities: EntityCanceller | undefined;
   // How the child being opened says an event: its peer's, made before `opened` runs.
   let telling: ((event: HarnessEvent) => void) | undefined;
   const tracked =
@@ -184,30 +186,38 @@ export const acpWire = (version: AcpVersion, block: AcpBlock, launch: AcpLaunch)
               },
             }
           : undefined,
-    abort: (_id, ref) => cancelSession(ref?.id),
+    abort: (_id, ref) => {
+      const frame = cancelSession(ref?.id);
+      if (frame !== undefined) entities?.cancelActiveChildren();
+      return frame;
+    },
     // A recorded turn is asked of the session the new child opened, on v2 only: v1's
     // session/status says whether the agent holds the session, not whether its turn ended.
     ...(version === "v2"
       ? {
           recover: (turn: TurnInput, recorded: Recorded, ask: Ask) =>
-            recoverTurn(turn, recorded, ask, [...sessions.values()].at(-1)),
+            recoverTurn(turn, recorded, ask, [...sessions.values()].at(-1), telling),
         }
       : {}),
     // The client side the host serves for the child's life: the agent's requests (peer.ts), one
     // entity's cancel, and an adopted session's replay, each reading the child's frames.
     peer: (io) => {
-      const answers = acpPeer(block, version)(io);
-      const entities = entityCanceller(io, version);
+      const children: Children = new Map();
+      const answers = acpPeer(block, version, children)(io);
+      const canceller = entityCanceller(io, version);
       const replay = replayer(io.tell, version);
+      entities = canceller;
       replaying = replay;
       telling = io.tell;
-      void entities.serve(io.controls).catch((error: unknown) => {
+      void canceller.serve(io.controls).catch((error: unknown) => {
         io.tell({ type: "notice", text: `an entity cancel was not answered: ${String(error)}` });
       });
       return {
         serve: (frame) => {
-          entities.observe(frame);
+          canceller.observe(frame);
           replay.observe(frame);
+          const said = childEvent(children, frame, version);
+          if (said !== undefined) io.tell(said);
           return answers.serve(frame);
         },
         close: () => answers.close(),

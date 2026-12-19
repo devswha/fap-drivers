@@ -72,6 +72,7 @@ export const peering = (
 ): Peering => {
   let current: Requests | undefined;
   let link: Link | undefined;
+  let hide: readonly string[] = [];
   const closing: Promise<void>[] = [];
   // Between turns nobody can answer, so a request raised then is cancelled at once.
   const over = new AbortController();
@@ -81,9 +82,11 @@ export const peering = (
     controls: (async function* (): AsyncGenerator<Control> {})(),
     clock,
     ended: over.signal,
+    hide: () => hide,
   });
   const attach = (child: RpcChild, thread: ThreadContext): Peer | undefined => {
     if (make === undefined) return undefined;
+    hide = thread.hide;
     const ended = new AbortController();
     const controls = channel<Control>();
     const peer = make({
@@ -136,6 +139,7 @@ export const peering = (
       clock,
       ended: ended.signal,
       interrupted: () => io.interrupted,
+      hide: () => hide,
     });
     current = requests;
     void (async () => {

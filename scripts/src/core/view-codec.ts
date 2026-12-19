@@ -140,6 +140,14 @@ export const THREAD = {
     permission_preset: PRESETS,
     requests: opt("json"),
     parent_thread: opt("text"),
+    subagent: opt({
+      fields: {
+        parent_thread: "text",
+        parent_turn_id: "text",
+        native_id: "text",
+        tool_call_id: opt("text"),
+      },
+    }),
     handed_skills: "number",
     memory_dirs: { list: "text" },
     session_id: opt("text"),

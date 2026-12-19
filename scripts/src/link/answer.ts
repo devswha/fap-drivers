@@ -29,13 +29,20 @@ const callsOf = (
   args: readonly string[],
   env_given?: boolean,
   handed?: Record<string, string>,
+  handedSecrets?: Record<string, string>,
   received?: "exact" | "bare",
 ): Calls => {
   const client =
-    env_given === undefined && handed === undefined && received === undefined
+    env_given === undefined &&
+    handed === undefined &&
+    handedSecrets === undefined &&
+    received === undefined
       ? clientOf(resolveSettings())
       : clientOf({
-          ...resolveSettings(handed === undefined ? {} : { handed_env: handed }),
+          ...resolveSettings({
+            ...(handed === undefined ? {} : { handed_env: handed }),
+            ...(handedSecrets === undefined ? {} : { handed_secrets: handedSecrets }),
+          }),
           ...(received === undefined ? {} : { received }),
           ...(env_given === undefined ? {} : { env_given }),
         });
@@ -59,7 +66,7 @@ export const answerCall = async (
   const forwarded = through !== "call";
   const versioned = through === "forward";
   const args = forwarded ? ["--device", LOCAL, ...flags] : flags;
-  const { json: received, env } = unwrap(input, args);
+  const { json: received, env, secrets } = unwrap(input, args);
   // Taken out only where it is carried and well formed; anywhere else it stays, and the call's
   // parser refuses it as unknown.
   const carried = ENV_CARRIED.includes(op) && typeof received["env_given"] === "boolean";
@@ -111,6 +118,7 @@ export const answerCall = async (
       args,
       carried ? env_given === true : undefined,
       op === "thread_receipt" ? undefined : env,
+      op === "thread_receipt" ? undefined : secrets,
       receiving || op === "thread_receipt" ? mode : undefined,
     );
     const answer = await client.call(op, argsHere);

@@ -15,6 +15,21 @@ export { HIDDEN, RECORD };
 // raw would store it. Every value that is accepted is hidden everywhere.
 export const MIN_HANDED = 8;
 
+// How much of a handed value text's last held bytes must match to be taken for its start, when no
+// later byte can decide them: a shorter match is the text's own end (`printf v1.2.3`).
+export const VALUE_START = 8;
+
+/** The bytes that would complete a value held bytes begin, as their length and sha256 only. */
+export type Rest = { readonly length: number; readonly digest: Buffer };
+const sha256 = (bytes: Buffer): Buffer => new Bun.CryptoHasher("sha256").update(bytes).digest();
+
+/** Whether `bytes` begin with one of the `rests`. */
+export const completes = (rests: readonly Rest[], bytes: Buffer): boolean =>
+  rests.some(
+    (rest) =>
+      rest.length <= bytes.length && sha256(bytes.subarray(0, rest.length)).equals(rest.digest),
+  );
+
 // Each form a value takes in text a child writes: as written, inside a JSON string, and with
 // every non-ASCII character \u-escaped as some JSON writers do (other escapes are read by
 // decoding: value-cuts.ts). Longest first, so the first is the longest a stream holds
@@ -93,9 +108,13 @@ export const maskText = (values: readonly string[], text: string): string =>
   hideText(formsOf(values), text);
 
 /** The names in `handed` whose value `text` holds in any form, a JSON-escaped one included. */
-export const handedIn = (handed: Readonly<Record<string, string>>, text: string): string[] =>
+export const handedIn = (
+  handed: Readonly<Record<string, string>>,
+  text: string,
+  valuesFor: (name: string, value: string) => readonly string[] = (_, value) => [value],
+): string[] =>
   Object.entries(handed)
-    .filter(([, value]) => maskText([value], text) !== text)
+    .filter(([name, value]) => maskText(valuesFor(name, value), text) !== text)
     .map(([name]) => name)
     .sort();
 
@@ -211,6 +230,8 @@ const formsRedactor = (forms: readonly string[]) => {
       held = "";
       return rest;
     },
+    /** What is held back, as it came: nothing in it was masked yet. */
+    held: (): string => held,
   };
 };
 
@@ -228,6 +249,39 @@ export const bytesRedactor = (values: readonly string[]) => {
     push: (bytes: Uint8Array): Buffer =>
       Buffer.from(text.push(Buffer.from(bytes).toString("latin1")), "latin1"),
     end: (): Buffer => Buffer.from(text.end(), "latin1"),
+    /** The bytes held back as they came: a possible start of a value, a whole one inside it maybe. */
+    held: (): Buffer => Buffer.from(text.held(), "latin1"),
+    /**
+     * For each value the held bytes begin (none when nothing is held), the rest that would complete
+     * it, longest first. Each is shorter than the longest form, and none keeps a byte of the value.
+     */
+    rests: (): Rest[] => {
+      const held = text.held();
+      return forms
+        .filter((form) => held !== "" && form.startsWith(held))
+        .map((form) => ({
+          length: form.length - held.length,
+          digest: sha256(Buffer.from(form.slice(held.length), "latin1")),
+        }));
+    },
+    /**
+     * Ends the stream when no later byte can decide what is held: held bytes begin a value (or a
+     * value that holds another), so they are written as the mark, never in clear and never in part.
+     * With a `floor`, a held tail that matches fewer than `floor` characters of every value it
+     * could begin (or that value's whole length, when shorter) is taken as ordinary output and goes
+     * out as written, any whole value inside it still masked.
+     */
+    close: (floor = 0): Buffer => {
+      const held = text.held();
+      const rest = text.end();
+      if (held === "") return Buffer.alloc(0);
+      const begun = forms.some((form) => {
+        let same = 0;
+        while (same < held.length && same < form.length && held[same] === form[same]) same += 1;
+        return same > 0 && same >= Math.min(floor, form.length);
+      });
+      return Buffer.from(begun ? HIDDEN : rest, "latin1");
+    },
   };
 };
 

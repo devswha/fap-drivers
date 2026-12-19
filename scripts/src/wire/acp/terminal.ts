@@ -1,13 +1,14 @@
 import { closeSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { EXEC_HARNESS, sendEnv } from "../../core/child.ts";
-import { ANCHOR_FD, END_GROUP_WITH_RUNNER, ENV_FD } from "../../core/exec-harness.ts";
+import { ANCHOR_FD, CWD_FROM_FD, END_GROUP_WITH_RUNNER, ENV_FD } from "../../core/exec-harness.ts";
 import type { Subprocess } from "bun";
-import { asNumber, asText, hasCode, isRecord, type Json } from "../../core/files.ts";
-import { bytesRedactor } from "../../core/redact.ts";
+import { asNumber, asText, hasCode, isRecord, isSystemError, type Json } from "../../core/files.ts";
+import { bytesRedactor, VALUE_START } from "../../core/redact.ts";
 import type { VocabularyBody } from "../../core/vocabulary.ts";
 import { ACP_ERRORS } from "./jsonrpc.ts";
-import { place } from "./roots.ts";
+import { openWithinDir, type StepHook } from "./open-within.ts";
+import { place, systemCode, within } from "./roots.ts";
 import { refusal, type Served } from "./served.ts";
 
 // terminal/*, answered on the agent's machine. A command is started without a shell, as its argv,
@@ -48,6 +49,7 @@ export type TerminalHost = {
   /** Values no stored chunk may hold: the runner's handed values, hidden before encoding. */
   readonly hide: readonly string[];
   readonly tell: (event: VocabularyBody) => void;
+  readonly beforeOpen?: StepHook;
 };
 
 export const TERMINAL = {
@@ -103,12 +105,30 @@ export const openTerminals = (host: TerminalHost): Terminals => {
   const terminals = new Map<string, Terminal>();
   let made = 0;
 
-  const folder = async (cwd: string | undefined): Promise<string | Served> => {
-    if (cwd === undefined) return host.cwd;
-    if (!isAbsolute(cwd)) return invalid(CREATE, cwd, "the cwd is not absolute");
-    const placed = await place(host.roots, cwd);
-    if (placed.kind === "refused") return invalid(CREATE, cwd, placed.reason);
-    return placed.exists ? placed.path : invalid(CREATE, cwd, "no such folder");
+  const folder = async (
+    cwd: string | undefined,
+  ): Promise<{ readonly path: string; readonly fd: number } | Served> => {
+    const candidate = cwd ?? host.cwd;
+    if (!isAbsolute(candidate)) return invalid(CREATE, candidate, "the cwd is not absolute");
+    const placed = await place(host.roots, candidate);
+    if (placed.kind === "refused") return invalid(CREATE, candidate, placed.reason);
+    if (!placed.exists) return invalid(CREATE, candidate, "no such folder");
+    try {
+      const fd = await openWithinDir({
+        root: placed.root,
+        path: placed.path,
+        inherit: true,
+        within,
+        ...(host.beforeOpen === undefined ? {} : { beforeOpen: host.beforeOpen }),
+      });
+      return { path: placed.path, fd };
+    } catch (error) {
+      if (hasCode(error, "ENOTDIR")) return invalid(CREATE, candidate, "not a folder");
+      if (hasCode(error, "ENOENT")) return invalid(CREATE, candidate, "no such folder");
+      if (isSystemError(error))
+        return invalid(CREATE, candidate, `the folder cannot be used (${systemCode(error)})`);
+      throw error;
+    }
   };
 
   // A chunk event is base64, which no text masker reads, so the bytes are masked before they are
@@ -128,31 +148,45 @@ export const openTerminals = (host: TerminalHost): Terminals => {
       host.tell({ kind: "terminal_chunk", terminal_id: id, data: bytes.toString("base64") });
     };
     for await (const chunk of stream) kept(redactor.push(chunk));
-    kept(redactor.end());
+    // What is still held when the stream ends may begin a value: written as the mark, never in
+    // part, once it matches at least 8 characters of one (or all of a shorter one); a shorter
+    // match is taken as the output's own last characters (`printf v1.2.3`) and goes out as written.
+    kept(redactor.close(VALUE_START));
   };
 
   const create = async (params: Json): Promise<Served> => {
     const command = asText(params["command"]) ?? "";
     if (command === "") return invalid(CREATE, "(none)", "no command");
     const args = Array.isArray(params["args"]) ? params["args"].map(String) : [];
-    const cwd = await folder(asText(params["cwd"]));
-    if (typeof cwd !== "string") return cwd;
+    const opened = await folder(asText(params["cwd"]));
+    if (!("fd" in opened)) return opened;
+    const cwd = opened.path;
     const env = { ...host.env, ...envOf(params["env"]) };
-    const file = Bun.which(command, { PATH: env["PATH"] ?? "", cwd });
-    if (file === null) return invalid(CREATE, command, "no such command");
     let proc: Subprocess<"ignore", "pipe", "pipe">;
     try {
+      const file = Bun.which(command, { PATH: env["PATH"] ?? "", cwd });
+      if (file === null) return invalid(CREATE, command, "no such command");
       proc = Bun.spawn(
-        [process.execPath, EXEC_HARNESS, END_GROUP_WITH_RUNNER, cwd, file, command, ...args],
+        [
+          process.execPath,
+          EXEC_HARNESS,
+          END_GROUP_WITH_RUNNER,
+          CWD_FROM_FD,
+          file,
+          command,
+          ...args,
+        ],
         {
           cwd: dirname(EXEC_HARNESS),
           env: {},
-          stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+          stdio: ["ignore", "pipe", "pipe", "pipe", "pipe", opened.fd],
           detached: true,
         },
       );
     } catch (error) {
       return invalid(CREATE, command, `the command could not start (${String(error)})`);
+    } finally {
+      closeSync(opened.fd);
     }
     const guard = proc.stdio[ANCHOR_FD];
     const envPipe = proc.stdio[ENV_FD];

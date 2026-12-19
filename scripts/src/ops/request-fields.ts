@@ -19,10 +19,14 @@ export const option_id = s.string({
 });
 export const answer = s.json<unknown>({ description: "The answer to a request without options." });
 export const comment = s.string({ description: "Said to the harness beside the answer." });
+export const digest = s.string({
+  description: "SHA-256 digest of the pending request shown to the approver.",
+});
 
 export const answerFields = {
   request_id,
   option_id: s.optional(option_id),
   answer: s.optional(answer),
   comment: s.optional(comment),
+  digest: s.optional(digest),
 };

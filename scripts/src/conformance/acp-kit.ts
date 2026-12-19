@@ -1,5 +1,4 @@
-import { isRecord, type Json } from "../core/files.ts";
-import { parseLine } from "../core/events.ts";
+import { isRecord, parseJsonLine, type Json } from "../core/files.ts";
 import type { AcpVersion } from "../wire/acp/capabilities.ts";
 import type { Bench } from "./bench.ts";
 import { expectOk, type Check, type Judged, type Kit } from "./clause.ts";
@@ -16,7 +15,7 @@ export const acpBench = (kit: Kit, part: string, fake: Json, modes: readonly Mod
 export const sentFrames = (facts: readonly Fact[]): Json[] =>
   facts.flatMap((fact) => {
     if (fact.kind !== "stdin") return [];
-    const frame = parseLine(fact.text);
+    const frame = parseJsonLine(fact.text);
     return frame === undefined ? [] : [frame];
   });
 

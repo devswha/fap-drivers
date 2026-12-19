@@ -35,7 +35,7 @@ const dataOf = (line: string): Buffer => {
 test("a value cut between two of a terminal's updates at every byte is hidden", () => {
   const whole = Buffer.from(`token=${SECRET}\n`);
   for (let cut = 0; cut <= whole.length; cut++) {
-    const rewrite = acpEncoded([SECRET]);
+    const rewrite = acpEncoded([SECRET]).line;
     const first = rewrite(chunk("t1", whole.subarray(0, cut)));
     const second = rewrite(chunk("t1", whole.subarray(cut)));
     expect(Buffer.concat([dataOf(first), dataOf(second)]).toString()).toBe(`token=${HIDDEN}\n`);
@@ -47,7 +47,7 @@ test("chunks without a terminal id share one redactor, as the fold stores them u
   const bare = (bytes: Buffer) =>
     update({ sessionUpdate: "terminal_output_chunk", data: bytes.toString("base64") });
   for (let cut = 0; cut <= whole.length; cut++) {
-    const rewrite = acpEncoded([SECRET]);
+    const rewrite = acpEncoded([SECRET]).line;
     const first = rewrite(bare(whole.subarray(0, cut)));
     const second = rewrite(bare(whole.subarray(cut)));
     expect(Buffer.concat([dataOf(first), dataOf(second)]).toString()).toBe(`token=${HIDDEN}\n`);
@@ -55,7 +55,7 @@ test("chunks without a terminal id share one redactor, as the fold stores them u
 });
 
 test("a value written as plain text in a base64 field is left for the text pass, never re-encoded", () => {
-  const rewrite = acpEncoded([SECRET]);
+  const rewrite = acpEncoded([SECRET]).line;
   const frames = [
     chunk("t1", Buffer.alloc(0)).replace('"data":""', `"data":"k=${SECRET}"`),
     update({
@@ -84,7 +84,7 @@ test("a field is decoded only when it is base64 in one alphabet, either one", ()
     const content = isRecord(body) ? body["content"] : undefined;
     return isRecord(content) && typeof content["data"] === "string" ? content["data"] : "";
   };
-  const rewrite = acpEncoded([SECRET]);
+  const rewrite = acpEncoded([SECRET]).line;
   const standard = imageData(rewrite(imageOf(bytes.toString("base64"))));
   const url = imageData(rewrite(imageOf(bytes.toString("base64url"))));
   expect({
@@ -118,7 +118,7 @@ test("base64 wrapped, spaced or padded is decoded, masked, and the bytes after t
         sessionUpdate: "agent_message_chunk",
         content: { type: "resource", resource: { uri: "file:///.env", blob: data } },
       });
-      const blob = /"blob":"([^"]*)"/.exec(acpEncoded([SIGNS])(line))?.[1] ?? "";
+      const blob = /"blob":"([^"]*)"/.exec(acpEncoded([SIGNS]).line(line))?.[1] ?? "";
       return [name, Buffer.from(blob, name === "urlPadded" ? "base64url" : "base64").toString()];
     }),
   );
@@ -129,7 +129,7 @@ test("base64 wrapped, spaced or padded is decoded, masked, and the bytes after t
 test("one terminal's chunks, one plain and one wrapped, are masked as one stream", () => {
   const whole = Buffer.from(`v=${SIGNS}\n`);
   const half = 9;
-  const rewrite = acpEncoded([SIGNS]);
+  const rewrite = acpEncoded([SIGNS]).line;
   const first = rewrite(chunk("t", whole.subarray(0, half)));
   const wrappedData = wrapped(whole.subarray(half).toString("base64"), 8, "\n");
   const second = rewrite(
@@ -146,7 +146,7 @@ test("a canonical base64 string that holds a value as text is masked as text", (
     sessionUpdate: "agent_message_chunk",
     content: { type: "image", mimeType: "image/png", data },
   });
-  const stored = maskText([value], acpEncoded([value])(line));
+  const stored = maskText([value], acpEncoded([value]).line(line));
   expect({ text: stored.includes(value), marked: stored.includes(HIDDEN) }).toEqual({
     text: false,
     marked: true,
@@ -154,7 +154,7 @@ test("a canonical base64 string that holds a value as text is masked as text", (
 });
 
 test("each terminal is held apart, and other frames pass unchanged", () => {
-  const rewrite = acpEncoded([SECRET]);
+  const rewrite = acpEncoded([SECRET]).line;
   const half = SECRET.length / 2;
   const a1 = rewrite(chunk("a", Buffer.from(SECRET.slice(0, half))));
   const b = rewrite(chunk("b", Buffer.from("plain\n")));
@@ -177,7 +177,7 @@ test("image, audio and resource bytes the agent sends are decoded, masked and re
       resource: { type: "resource", resource: { uri: "file:///x", blob: encoded } },
     },
   });
-  const out = acpEncoded([SECRET])(line);
+  const out = acpEncoded([SECRET]).line(line);
   const decoded = [...out.matchAll(/"(?:data|blob)":"([A-Za-z0-9+/=]+)"/g)].map((match) =>
     Buffer.from(match[1] ?? "", "base64").toString(),
   );
@@ -337,4 +337,111 @@ test("v1 and v2: a value written as plain text in a blob, an image's data or a t
     remapped: stored.some((text) => text.includes(remapped)),
     marked: stored.some((text) => text.includes(`k=${HIDDEN}`)),
   }).toEqual({ status: "success", plain: false, remapped: false, marked: true });
+});
+
+// What a live reader is sent (thread_read's follower, the event stream, the editor face) is the
+// same masked event log the runner stores: followed while the turn runs, a v2 terminal's
+// ordinary output cut at every byte offset arrives byte for byte, its held tail included.
+test("v2: a live reader gets a terminal's ordinary output byte for byte at every cut", async () => {
+  const text = Buffer.from("test data, all done\n");
+  const wrong: number[] = [];
+  for (let cut = 0; cut <= text.length; cut += 1) {
+    const piece = (bytes: Buffer) => ({
+      sessionUpdate: "terminal_output_chunk",
+      terminalId: "term-1",
+      data: bytes.toString("base64"),
+    });
+    const drivers = join(rig.base, `drivers-${cut}`);
+    mkdirSync(drivers, { recursive: true });
+    const spec = { fap: 1, id: "standin", label: "ACP stand-in", wire: "acp", command: [FAKE_ACP] };
+    writeFileSync(join(drivers, "standin.json"), JSON.stringify(spec));
+    rig.set(
+      "FAKE_ACP",
+      JSON.stringify({
+        versions: [2],
+        updates: [
+          piece(text.subarray(0, cut)),
+          piece(text.subarray(cut)),
+          { sessionUpdate: "terminal_update", terminalId: "term-1", exitStatus: { exitCode: 0 } },
+        ],
+      }),
+    );
+    const made = connect({
+      env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers, TOKEN: "ta-secret-value-0001" },
+      home: rig.base,
+    });
+    client = made;
+    const created = ok(await made.thread_create({ harness: "standin", prompt: "one" }));
+    const thread = created.thread.thread;
+    const live: Buffer[] = [];
+    for await (const event of made.events({
+      thread,
+      ...(created.prompt === undefined ? {} : { from_turn: created.prompt.turn_id }),
+      until_idle: true,
+      vocabulary: 2,
+    }))
+      if (event.kind === "terminal_chunk") live.push(Buffer.from(event.data, "base64"));
+    await quiet(made, thread);
+    if (!Buffer.concat(live).equals(text)) wrong.push(cut);
+    await quietAll(made);
+    client = undefined;
+  }
+  expect(wrong).toEqual([]);
+}, 180_000);
+
+test("v2: a terminal's held tail is stored as the mark in the turn the driver ends, and nothing more at the close", async () => {
+  const start = Buffer.from(`out: ${SECRET.slice(0, 10)}`);
+  const made = standIn({
+    versions: [2],
+    updates: [
+      {
+        sessionUpdate: "terminal_output_chunk",
+        terminalId: "term-1",
+        data: start.toString("base64"),
+      },
+    ],
+  });
+  // Each stored terminal chunk as [turn, text].
+  const chunks = (thread: string): string[][] =>
+    readFileSync(join(rig.base, "state", "threads", thread, "events.ndjson"), "utf8")
+      .split("\n")
+      .flatMap((line) => {
+        if (line === "") return [];
+        const event: unknown = JSON.parse(line);
+        return isRecord(event) &&
+          event["kind"] === "terminal_chunk" &&
+          typeof event["data"] === "string"
+          ? [[String(event["turn_id"]), Buffer.from(event["data"], "base64").toString("latin1")]]
+          : [];
+      });
+  const thread = ok(await made.thread_create({ harness: "standin", prompt: "one" })).thread.thread;
+  ok(await made.thread_read({ thread, wait_ms: WAIT_MS }));
+  await quiet(made, thread);
+  const first = chunks(thread);
+  ok(await made.thread_send({ thread, message: "two" }));
+  ok(await made.thread_read({ thread, wait_ms: WAIT_MS }));
+  await quiet(made, thread);
+  ok(await made.thread_close({ thread }));
+  // Every stored file, and every base64 field in it decoded: no piece of the value's start in clear.
+  const clear = files(join(rig.base, "state")).some((path) => {
+    const text = readFileSync(path, "latin1");
+    const decoded = [...text.matchAll(/"(?:data|blob)":"([A-Za-z0-9+/=]+)"/g)].map((match) =>
+      Buffer.from(match[1] ?? "", "base64").toString("latin1"),
+    );
+    return [text, ...decoded].some((each) => each.includes(SECRET.slice(0, 4)));
+  });
+  expect({ first, closed: chunks(thread), forms: storedForms(), clear }).toEqual({
+    first: [
+      ["t0001", "out: "],
+      ["t0001", HIDDEN],
+    ],
+    closed: [
+      ["t0001", "out: "],
+      ["t0001", HIDDEN],
+      ["t0002", "out: "],
+      ["t0002", HIDDEN],
+    ],
+    forms: { chunks: true, plain: false, decoded: false, joined: false },
+    clear: false,
+  });
 });

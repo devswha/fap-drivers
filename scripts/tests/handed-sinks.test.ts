@@ -5,7 +5,7 @@ import { connect } from "../sdk.ts";
 import { ThreadId } from "../src/core/ids.ts";
 import { HIDDEN } from "../src/core/redact.ts";
 import { threadPath } from "../src/core/store.ts";
-import { parseLine } from "../src/core/events.ts";
+import { parseJsonLine } from "../src/core/files.ts";
 import { ok, testEnv } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import {
@@ -114,7 +114,7 @@ for (const mode of MODES) {
     expect(resumed).toContain("--resume");
     const first = turnFile(turned, "t0001", "raw.ndjson")
       .split("\n")
-      .map(parseLine)
+      .map(parseJsonLine)
       .find((frame) => frame?.["type"] === "session")?.["id"];
     if (typeof first !== "string" || first === HIDDEN)
       throw new Error("missing safe opening session");

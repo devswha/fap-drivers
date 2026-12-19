@@ -16,6 +16,7 @@ import { terminalSurface } from "../driver/terminal-surface.ts";
 import { sdkSurface } from "./claude-sdk/surface.ts";
 import { forkAtLaunch } from "../driver/fork-at-launch.ts";
 import { ownSurface } from "../driver/surfaces.ts";
+import { childEvents, childOf, rowEvent, taskRow } from "./claude-sdk/subagents.ts";
 
 // Claude Code in print mode. `-p` reads the message from stdin, so it never reaches the argv, and
 // `--output-format stream-json --verbose` prints one JSON record per line: hook lines, then
@@ -70,6 +71,7 @@ const claudeArgv = (thread: ThreadContext, ref: SessionRef | undefined): string[
   "--output-format",
   "stream-json",
   "--verbose",
+  "--forward-subagent-text",
   "--model",
   thread.model,
   ...(thread.reasoning === undefined ? [] : ["--effort", thread.reasoning]),
@@ -176,6 +178,11 @@ const resultStep = (state: Claude, frame: Frame): Step<Claude> => {
 
 // Records that name no session or answer (hook lines, other system records) change nothing.
 export const reduce = (state: Claude, frame: Frame): Step<Claude> => {
+  // A subagent's frames are the child's events: none of them is the parent turn's answer.
+  const child = childOf(frame);
+  if (child !== undefined) return [state, childEvents(frame, child)];
+  const row = taskRow(frame);
+  if (row !== undefined) return [state, [rowEvent(row)]];
   switch (frame["type"]) {
     case "system": {
       if (frame["subtype"] !== "init") return [state, []];

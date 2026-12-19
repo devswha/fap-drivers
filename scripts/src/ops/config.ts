@@ -33,7 +33,8 @@ export function configOps() {
     {
       ...shared,
       name: "thread_config_set",
-      description: "Set one of a thread's agent config options; it applies from the next turn.",
+      description:
+        "Set or release (value: null) one of a thread's agent config options; applies from the next turn.",
       input: inputs.thread_config_set,
       access: "operate",
     },

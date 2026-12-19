@@ -60,6 +60,8 @@ export const sdkOptions = (
       ...(thread.context === undefined ? {} : { append: thread.context }),
     },
     ...permissionOptions(thread.preset),
+    // A subagent's text and thinking come back tagged with its tool call, so the child has them.
+    forwardSubagentText: true,
     ...(effort === undefined ? {} : { effort }),
     ...(ref === undefined ? {} : { resume: ref.id }),
     ...(isRecord(schema) ? { outputFormat: { type: "json_schema", schema: { ...schema } } } : {}),

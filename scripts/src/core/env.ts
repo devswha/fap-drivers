@@ -1,14 +1,14 @@
 import type { CreateMachine } from "../device/create-machine.ts";
 import type { ThreadTools } from "../device/tools-port.ts";
-import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import type { Driver, Env, Host } from "../driver/contract.ts";
 import type { PipeProvider } from "../link/pipe.ts";
 import type { ClientScope } from "../link/scope.ts";
 import type { SteerClock } from "./receipts.ts";
-import { isSystemError } from "./files.ts";
+import { dropped } from "./child-env.ts";
 import { Refusal } from "./result.ts";
+import { onlyStrings, overlapKeys } from "./secret-parts.ts";
 
 export type ConnectOptions = {
   /** Where threads are kept. Default: `$OMO_HARNESS_STATE`, else `~/.local/state/omo-harness`. */
@@ -23,11 +23,13 @@ export type ConnectOptions = {
   readonly memory_root?: string;
   readonly home?: string;
   readonly env?: Env;
+  readonly secrets?: Readonly<Record<string, string>>;
   /**
    * What a calling machine handed over (the device CLI's `--envelope`): handed on to the runners
    * of this client as it is, even where a value equals this process's own.
    */
   readonly handed_env?: Readonly<Record<string, string>>;
+  readonly handed_secrets?: Readonly<Record<string, string>>;
   /**
    * The caller's thread tools (an eval cell's `tool` object). With them an `omo` thread is
    * created and driven through those tools; without them it goes through the `omo` CLI.
@@ -68,6 +70,8 @@ export type Settings = {
    * (a different value, or ""), or what a calling machine handed over.
    */
   readonly given: Readonly<Record<string, string>>;
+  readonly secrets_given: Readonly<Record<string, string>>;
+  readonly duplicate_secrets: readonly string[];
   /**
    * Names the caller set to something other than a string (an entry read whole from a vault): in
    * neither `env` nor `given`, and refused by name at admission (handed.ts), never echoed.
@@ -126,21 +130,22 @@ const notStrings = (...maps: readonly (Env | undefined)[]): string[] => [
 
 export const resolveSettings = (options: ConnectOptions = {}): Settings => {
   // Fixed at connect: a copy, so a later change of the caller's map changes nothing.
-  const given: Record<string, string> =
+  const given =
     options.handed_env === undefined
       ? setApart(options.env ?? {})
-      : Object.assign(
-          Object.create(null),
-          Object.fromEntries(
-            Object.entries(options.handed_env).filter(([, value]) => typeof value === "string"),
-          ),
-        );
+      : onlyStrings(options.handed_env);
+  const secrets_given = onlyStrings(options.handed_secrets ?? options.secrets);
+  const duplicate_secrets = overlapKeys(
+    options.handed_env ?? options.env,
+    options.handed_secrets ?? options.secrets,
+  );
   const env: Env = Object.fromEntries(
     Object.entries(options.env ?? process.env).filter(
       ([name, value]) =>
         typeof value === "string" &&
         value !== "" &&
-        (!Object.hasOwn(given, name) || describesMachine(name)),
+        ((!Object.hasOwn(given, name) && !Object.hasOwn(secrets_given, name)) ||
+          describesMachine(name)),
     ),
   );
   const home = options.home ?? homedir();
@@ -160,9 +165,16 @@ export const resolveSettings = (options: ConnectOptions = {}): Settings => {
     home,
     bins: options.bins ?? {},
     env,
-    env_given: options.env !== undefined,
+    env_given: options.env !== undefined || options.secrets !== undefined,
     given,
-    not_strings: notStrings(options.env, options.handed_env).sort(),
+    secrets_given,
+    duplicate_secrets,
+    not_strings: notStrings(
+      options.env,
+      options.handed_env,
+      options.secrets,
+      options.handed_secrets,
+    ).sort(),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.pipes === undefined ? {} : { pipes: [...options.pipes] }),
     ...(options.check_env === undefined || options.check_env.length === 0
@@ -208,19 +220,30 @@ const isReserved = (key: string): boolean =>
 
 /** The names of omo's own namespaces the caller set, which no child is handed. */
 export const reservedNames = (settings: Settings): string[] =>
-  Object.keys(settings.given).filter(isReserved).sort();
+  [
+    ...new Set(
+      [...Object.keys(settings.given), ...Object.keys(settings.secrets_given)].filter(isReserved),
+    ),
+  ].sort();
 
-/**
- * What the caller handed over in `connect({ env })` beyond this process's own environment at
- * connect: each name whose value differed, and each name set to "" (an empty value), less the
- * names that describe this machine. A child on another machine gets these on top of that machine's
- * environment, and a runner keeps their hashes so a later call can tell whether it has them.
- */
-export const handedEnv = (settings: Settings): Record<string, string> => ({
-  ...Object.fromEntries(
-    Object.entries(settings.given).filter(([key]) => !describesMachine(key) && !isReserved(key)),
-  ),
+const handable = (map: Readonly<Record<string, string>>): Record<string, string> =>
+  Object.fromEntries(Object.entries(map).filter(([k]) => !describesMachine(k) && !isReserved(k)));
+
+export const handedPlainEnv = (settings: Settings): Record<string, string> => ({
+  ...handable(settings.given),
   ...settings.mcp_handed,
+});
+
+export const handedSecretEnv = (settings: Settings): Record<string, string> =>
+  handable(settings.secrets_given);
+
+export const handedSecretNames = (settings: Settings): ReadonlySet<string> =>
+  new Set(Object.keys(handedSecretEnv(settings)));
+
+/** All handed values (env, secrets, and MCP credentials). */
+export const handedEnv = (settings: Settings): Record<string, string> => ({
+  ...handedPlainEnv(settings),
+  ...handedSecretEnv(settings),
 });
 
 /** The names `handedEnv` hands over, sorted. */
@@ -256,7 +279,7 @@ export const hostOf = (settings: Settings): Host => ({
  */
 export const handedHost = (settings: Settings): Host => ({
   ...hostOf(settings),
-  env: { ...settings.env, ...settings.given },
+  env: { ...settings.env, ...settings.given, ...settings.secrets_given },
 });
 
 type Locatable = Pick<Driver, "id" | "label" | "locate">;
@@ -289,58 +312,7 @@ export const bunBinary = (): string => {
   });
 };
 
-// A path this process cannot reach (no permission, a file where a folder is needed) is as unusable
-// as a missing one: the child could not read it either.
-const reachable = (look: () => boolean): boolean => {
-  try {
-    return look();
-  } catch (error) {
-    if (isSystemError(error)) return false;
-    throw error;
-  }
-};
-
-// Usable means this process may read it: a regular file it can open for reading, or a folder it
-// can list and enter. A mode that denies either is as unusable as a missing path.
-const usableFile = (path: string): boolean =>
-  reachable(() => {
-    const stat = statSync(path, { throwIfNoEntry: false });
-    if (stat?.isFile() !== true || stat.size === 0) return false;
-    accessSync(path, constants.R_OK);
-    return true;
-  });
-
-const usableDir = (path: string): boolean =>
-  reachable(() => {
-    if (statSync(path, { throwIfNoEntry: false })?.isDirectory() !== true) return false;
-    accessSync(path, constants.R_OK | constants.X_OK);
-    return readdirSync(path).length > 0;
-  });
-
-const matches = (name: string, pattern: string): boolean =>
-  pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
-
-export type ChildEnvOptions = {
-  /** Names to drop; a trailing `*` matches a prefix. */
-  readonly scrub?: readonly string[];
-};
-
-// Some agent hosts point SSL_CERT_FILE and SSL_CERT_DIR at empty stand-ins. A harness then trusts
-// no certificate and every request fails, so an empty or missing one is left out and the harness
-// falls back to the system trust store.
-const dropped = (key: string, value: string, scrub: readonly string[]): boolean =>
-  scrub.some((pattern) => matches(key, pattern)) ||
-  (key === "SSL_CERT_FILE" && !usableFile(value)) ||
-  (key === "SSL_CERT_DIR" && !usableDir(value));
-
-export const childEnv = (env: Env, options: ChildEnvOptions = {}): Record<string, string> => {
-  const scrub = options.scrub ?? [];
-  const kept: Record<string, string> = Object.create(null);
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined && !dropped(key, value, scrub)) kept[key] = value;
-  }
-  return withRuntime(kept);
-};
+export { childEnv, type ChildEnvOptions } from "./child-env.ts";
 
 /** The handed names `childEnv` would drop from a child whose driver scrubs `scrub`. */
 export const droppedNames = (settings: Settings, scrub: readonly string[]): string[] =>
@@ -348,14 +320,3 @@ export const droppedNames = (settings: Settings, scrub: readonly string[]): stri
     .filter(([key, value]) => dropped(key, value, scrub))
     .map(([key]) => key)
     .sort();
-
-// A harness written for bun starts with `#!/usr/bin/env bun`. On a machine reached through a
-// non-login shell bun is often not on PATH, while this process is bun itself, so its folder goes
-// at the end of the child's PATH: the harness finds the same bun, and nothing the caller put
-// first is overridden.
-const withRuntime = (env: Record<string, string>): Record<string, string> => {
-  const runtime = dirname(process.execPath);
-  const path = env["PATH"] ?? "";
-  if (path.split(delimiter).includes(runtime)) return env;
-  return { ...env, PATH: path === "" ? runtime : `${path}${delimiter}${runtime}` };
-};

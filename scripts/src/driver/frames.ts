@@ -1,4 +1,4 @@
-import { parseLine } from "../core/events.ts";
+import { parseJsonLine } from "../core/files.ts";
 import type { Env, HarnessEvent, SessionRef, ThreadContext, TurnIo } from "./contract.ts";
 import type { Frame, Step } from "./specs.ts";
 
@@ -11,7 +11,7 @@ export const mergeEnv = (base: Env, extra: Env): Record<string, string> => {
   return merged;
 };
 
-export const parseFrame = (line: string): Frame | undefined => parseLine(line);
+export const parseFrame = (line: string): Frame | undefined => parseJsonLine(line);
 
 export type Reduce<State> = {
   readonly reduce: (state: State, frame: Frame) => Step<State>;

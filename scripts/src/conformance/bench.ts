@@ -10,9 +10,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Harness } from "../connect.ts";
-import { clientOf } from "../connect.ts";
 import { signalGroup } from "../core/child.ts";
-import { resolveSettings } from "../core/env.ts";
 import { ThreadId, TurnId } from "../core/ids.ts";
 import { observeWork, workPaths } from "../core/launch.ts";
 import { isSameProcess, readLock } from "../core/lock.ts";
@@ -20,6 +18,7 @@ import { threadPath } from "../core/store.ts";
 import { readResult, turnFiles, type TurnResult } from "../core/turns.ts";
 import type { Env } from "../driver/contract.ts";
 import { ClauseFailed } from "./clause.ts";
+import { kitClient } from "./kit-client.ts";
 import {
   gone,
   holderOf,
@@ -46,6 +45,8 @@ export type KitOptions = {
    * names the machine the kit creates on, which a relay driver needs.
    */
   readonly create?: Readonly<Record<string, unknown>>;
+  /** Merged into every thread_send of every clause, as `create` is into every create. */
+  readonly send?: Readonly<Record<string, unknown>>;
   /** The surface every thread is created on, by id; without it the driver's selection runs. */
   readonly surface?: string;
   /** Also runs the event clauses E01 to E27 (conformance/events.ts) after the others. */
@@ -118,17 +119,6 @@ const endRunner = async (threadDir: string): Promise<void> => {
     if (pid !== undefined && (await isSameProcess(pid, started_at))) signalGroup(pid, "SIGKILL");
   }
 };
-
-// A bench always hands its client an env, which would make every client a connect({ env }) one
-// and refuse each surface that attaches to a shared server. The caller the kit plays passed
-// none, so the client says so; connect() itself keeps reporting what its caller did.
-// The bench builds the harness's own environment (its switches and probes), which this client
-// runs with as its own: nothing is handed over, so no handover rule refuses it.
-export const kitClient = (
-  env: Record<string, string>,
-  home: string,
-  bins: Record<string, string>,
-) => clientOf({ ...resolveSettings({ env, handed_env: {}, home, bins }), env_given: false });
 
 type Served = { readonly serving: Promise<void>; readonly stop: () => Promise<void> };
 
@@ -250,7 +240,7 @@ export const openBench = (
     server === undefined ? undefined : mkdtempSync(join(realpathSync("/tmp"), "kit-"));
   const located = serverHome === undefined ? {} : serverEnv(serverHome, server);
   const env = present({ ...kitEnv, ...located, ...setup.env });
-  const client = kitClient(env, home, { [harness]: options.binary });
+  const client = kitClient(env, home, { [harness]: options.binary }, options.send);
   const served =
     server === undefined || serverHome === undefined
       ? undefined

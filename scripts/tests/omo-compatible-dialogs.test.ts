@@ -87,6 +87,7 @@ test("a dialog read after the child exited arms no start deadline", async () => 
     send: () => false,
     expect: async () => undefined,
     stop: async () => undefined,
+    flush: async () => undefined,
   };
   const told: HarnessEvent[] = [];
   answerFrames(

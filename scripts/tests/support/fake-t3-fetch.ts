@@ -95,6 +95,11 @@ export const fakeT3 = (
       tokens.add(token);
       return answer({ access_token: token, token_type: "Bearer" });
     }
+    if (path === "/oauth/mcp/revoke") {
+      const revokedToken = new URLSearchParams(body).get("token") ?? "";
+      tokens.delete(revokedToken);
+      return answer({ revoked: true });
+    }
     if (auth === undefined || !owners.has(auth)) return answer({ error: "unauthorized" }, 401);
     if (path === "/oauth/mcp/approval")
       return answer({
@@ -111,7 +116,9 @@ export const fakeT3 = (
   const run: Seams["run"] = async (argv) => {
     argvs.push(argv);
     if (argv.includes("revoke")) {
-      owners.delete(argv.at(-1) ?? "");
+      const id = argv.at(-1) ?? "";
+      owners.delete(id);
+      tokens.delete(id);
       return { stdout: "", code: 0 };
     }
     if (options.refuseIssue === true) return { stdout: "", code: 1 };

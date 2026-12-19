@@ -1,6 +1,6 @@
 import { PROTOCOL, outdatedSkill } from "./protocol.ts";
 import type { Settings } from "../core/env.ts";
-import { parseLine } from "../core/events.ts";
+import { parseJsonLine } from "../core/files.ts";
 import type { FollowOptions } from "../core/follow.ts";
 import { shown, type ThreadEvent } from "../core/progress.ts";
 import { ERROR_CODES, Refusal } from "../core/result.ts";
@@ -17,7 +17,7 @@ type Delivered = ThreadEvent | Cursor;
 
 /** One delivered value of a host's event stream as the caller reads it, whatever route carried it. */
 export const deliveredOf = (line: string): Delivered | undefined => {
-  const json = parseLine(line);
+  const json = parseJsonLine(line);
   if (json?.["kind"] === "idle") return { kind: "idle" };
   const seq = asNumber(json?.["seq"]);
   if (json?.["kind"] === "cursor" && seq !== undefined) return { kind: "cursor", seq };

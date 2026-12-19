@@ -3,18 +3,29 @@ import type { inputs } from "../ops/fields.ts";
 import type { Parsed } from "../ops/parse.ts";
 import { postControl } from "./controls.ts";
 import type { Settings } from "./env.ts";
-import type { ThreadId } from "./ids.ts";
+import { isThreadId, ThreadId } from "./ids.ts";
 import { targeted, withOperation } from "./operation.ts";
 import { Refusal } from "./result.ts";
-import { threadPath } from "./store.ts";
+import { readRecord, threadPath } from "./store.ts";
 import { readTurns } from "./turns.ts";
+
+const childOf = async (settings: Settings, parent: string, child: string): Promise<string> => {
+  const record = isThreadId(child)
+    ? await readRecord(threadPath(settings.stateDir, ThreadId(child)))
+    : undefined;
+  if (record?.subagent?.parent_thread !== parent)
+    throw new Refusal("not_found", `Thread ${parent} has no subagent ${child}.`, {
+      details: { reason: "entity_unknown" },
+    });
+  return record.subagent.native_id;
+};
 
 /** entity_cancel's input as its parser hands it over (`ops/fields.ts`). */
 export type EntityParams = Parsed<Infer<typeof inputs.entity_cancel>>;
 
 export type EntityCancelled = {
   readonly thread: ThreadId;
-  readonly entity: "tool_call" | "terminal";
+  readonly entity: "tool_call" | "terminal" | "subagent";
   readonly entity_id: string;
   readonly cancelled: true;
 };
@@ -43,10 +54,13 @@ export const cancelEntity = (settings: Settings, params: EntityParams): Promise<
           details: { reason: "no_running_turn" },
         });
       const { entity, entity_id } = params;
+      // A subagent is named by its thread id; the runner knows it by the harness's own id.
+      const native =
+        entity === "subagent" ? await childOf(settings, record.thread, entity_id) : entity_id;
       const settled = await postControl(dir, running.request.turn_id, {
         kind: "cancel_entity",
         entity,
-        entity_id,
+        entity_id: native,
       });
       if (!settled.ok)
         throw new Refusal(settled.code, settled.message, {

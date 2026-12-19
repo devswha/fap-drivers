@@ -17,7 +17,9 @@ import { createFingerprint, createAnswer, ownPointer, type Draft } from "./creat
 import { refreshPointer } from "./pointers.ts";
 import { outcomeOf } from "./omo-outcome.ts";
 import { refusalFromTool } from "./tools-answer.ts";
+import { refuseForTools } from "./tools-refusals.ts";
 import { LOCAL } from "./reach.ts";
+import { signed } from "../core/sender.ts";
 import { monitorFor } from "./tools-calls.ts";
 import {
   deliveryOf,
@@ -105,27 +107,11 @@ const createOwned = async (
   input: CreateInput,
   device?: string,
 ): Promise<ToolsCreated> => {
-  if (input.fork_from !== undefined) {
-    throw new Refusal("unsupported", "The omo harness does not support fork.", {
-      next_action: "Create a fresh thread and hand it the context in the prompt.",
-      details: { harness: "omo", reason: "fork_unsupported" },
-    });
-  }
-  // omo keeps the thread, so no record here can hold its writes against a rival create.
-  if (input.writes !== undefined) {
-    throw new Refusal(
-      "unsupported",
-      "An omo thread made through thread tools cannot hold writes.",
-      {
-        next_action: "Leave writes out, or connect without tools so this machine keeps the thread.",
-        details: { harness: "omo", reason: "writes_unsupported" },
-      },
-    );
-  }
+  refuseForTools(input);
   // omo's thread tools take text: a block omo does not take is refused, and the rest is its text.
   const asked = promptOf("prompt", input.prompt, input.content);
   requireContent(omoDriver(), asked);
-  const prompt = asked?.message;
+  const prompt = asked === undefined ? undefined : signed(input.sender, asked).message;
   checkNamed(input, prompt);
   // This host dispatched the create, so its preset ceiling binds the thread the tools start: a
   // named preset above it is refused, and a create that names none is handed omo's default under

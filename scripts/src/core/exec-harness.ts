@@ -1,3 +1,4 @@
+import { dlopen, FFIType } from "bun:ffi";
 import { closeSync, readFileSync, writeSync } from "node:fs";
 
 // What spawnChild starts in place of a harness, as the leader of the new process group. It
@@ -9,6 +10,8 @@ import { closeSync, readFileSync, writeSync } from "node:fs";
 // harness (a Bun option, a bunfig or an env file in its working folder) never reaches it.
 export const ANCHOR_FD = 3;
 export const ENV_FD = 4;
+export const CWD_FD = 5;
+export const CWD_FROM_FD = "--cwd-fd";
 
 // The anchor ignores the signals a group is sent and reads the pipe whose other end only the
 // runner holds, so it lives until the runner kills the group, closes the pipe or dies. The shell
@@ -70,7 +73,15 @@ const become = async (
   // is reset to its default by execve, so these two get a handler first.
   for (const signal of ["SIGPIPE", "SIGXFSZ"] as const) process.on(signal, () => undefined);
   try {
-    process.chdir(cwd);
+    if (cwd === CWD_FROM_FD) {
+      const libc = dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
+        fchdir: { args: [FFIType.i32], returns: FFIType.i32 },
+      });
+      if (libc.symbols.fchdir(CWD_FD) !== 0) throw new Error(`fchdir(${CWD_FD}) failed`);
+      closeSync(CWD_FD);
+    } else {
+      process.chdir(cwd);
+    }
     process.execve?.(file, argv, env);
   } catch (error) {
     if (!(error instanceof Error)) throw error;

@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { capabilities, wait } from "../src/drivers/t3code/client.ts";
-import { connect, usableHere, type Where } from "../src/drivers/t3code/connect.ts";
+import { connect, logoutHere, usableHere, type Where } from "../src/drivers/t3code/connect.ts";
 import { grantFile } from "../src/drivers/t3code/auth.ts";
-import { post, ToolFailed, Unreachable } from "../src/drivers/t3code/mcp.ts";
+import {
+  openSession,
+  post,
+  ToolFailed,
+  Unauthorized,
+  Unreachable,
+} from "../src/drivers/t3code/mcp.ts";
 import { fakeT3, ORIGIN, writeRuntime } from "./support/fake-t3-fetch.ts";
 import { virtualClock } from "./support/virtual-clock.ts";
 
@@ -115,4 +121,62 @@ test("usable() names why no session can be had: no server, an old server, a refu
     reason: "sign_in_refused",
   });
   expect(await usableHere(t3.seams, where)).toEqual({ ok: true });
+});
+
+test("logoutHere revokes an OAuth sign-in, deletes the grant file, and forces a fresh sign-in next time", async () => {
+  writeRuntime(home);
+  const t3 = fakeT3(virtualClock().clock, {
+    tools: { orchestrator_capabilities: () => PROVIDERS },
+  });
+  const first = await connect(t3.seams, where);
+  const file = grantFile(where.stateDir, ORIGIN);
+  expect(existsSync(file)).toBe(true);
+
+  expect(await logoutHere(t3.seams, where)).toBe(true);
+  expect(existsSync(file)).toBe(false);
+  expect(
+    t3.requests.some(
+      (req) => req.path === "/oauth/mcp/revoke" && req.body.includes(first.grant.token),
+    ),
+  ).toBe(true);
+  const oldRejected = await openSession(t3.seams, ORIGIN, first.grant.token).catch(
+    (error: unknown) => error,
+  );
+  expect(oldRejected).toBeInstanceOf(Unauthorized);
+
+  // Signing in again issues a distinct token, and logging out when unsigned returns false cleanly.
+  const second = await connect(t3.seams, where);
+  expect(second.grant.token).not.toBe(first.grant.token);
+  expect(await logoutHere(t3.seams, where)).toBe(true);
+  expect(await logoutHere(t3.seams, where)).toBe(false);
+});
+
+test("logoutHere revokes a persisted mcp-client sessionId via t3 auth session revoke", async () => {
+  writeRuntime(home);
+  const t3 = fakeT3(virtualClock().clock, {
+    approval: false,
+    tools: { orchestrator_capabilities: () => PROVIDERS },
+  });
+  const first = await connect(t3.seams, where);
+  expect(first.grant).toMatchObject({ kind: "mcp-client", sessionId: first.grant.token });
+  const file = grantFile(where.stateDir, ORIGIN);
+  const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
+  expect(saved).toMatchObject({ sessionId: first.grant.sessionId });
+
+  expect(await logoutHere(t3.seams, where)).toBe(true);
+  expect(existsSync(file)).toBe(false);
+  expect(t3.argvs.at(-1)).toEqual([
+    "/bin/t3",
+    "auth",
+    "session",
+    "revoke",
+    first.grant.sessionId ?? "",
+  ]);
+  const oldRejected = await openSession(t3.seams, ORIGIN, first.grant.token).catch(
+    (error: unknown) => error,
+  );
+  expect(oldRejected).toBeInstanceOf(Unauthorized);
+
+  const second = await connect(t3.seams, where);
+  expect(second.grant.token).not.toBe(first.grant.token);
 });

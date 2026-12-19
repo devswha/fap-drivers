@@ -151,6 +151,8 @@ const HARNESS_BEFORE = [
   // Refused at admission, before anything is asked of omo or a device: a value too short to
   // hide, one the marker could spell, data that would publish one, a terminal agent, and a
   // receiver whose skill predates the envelope (it rejects the call's arguments outright).
+  "env_secret_duplicate",
+  "secret_too_short_to_mask",
   "env_value_too_short",
   "env_in_marker",
   "env_in_arguments",

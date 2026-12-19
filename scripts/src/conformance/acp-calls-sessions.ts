@@ -1,4 +1,4 @@
-import { parseLine } from "../core/events.ts";
+import { parseJsonLine } from "../core/files.ts";
 import { isRecord } from "../core/files.ts";
 import { acpBench, calls, onV2, paramsOf, surfaceOf } from "./acp-kit.ts";
 import { expectOk, judge, probe, required, type Check, type Kit } from "./clause.ts";
@@ -85,7 +85,7 @@ export const sessions: Check = async (kit) => {
   const listers = new Set<number>();
   for (const fact of listing.facts()) {
     if (fact.kind !== "stdin") continue;
-    const frame = parseLine(fact.text);
+    const frame = parseJsonLine(fact.text);
     if (frame?.["method"] === "initialize")
       versions.set(fact.pid, paramsOf(frame)["protocolVersion"]);
     if (frame?.["method"] === "session/list") listers.add(fact.pid);

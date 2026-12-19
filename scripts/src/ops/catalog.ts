@@ -58,6 +58,7 @@ export function catalogOps() {
         preset_ceiling: ceilings.preset_ceiling,
         host_id,
         vocabularies: [...VOCABULARIES],
+        secrets: true,
         ...(skill_head === undefined ? {} : { skill_head }),
       };
     },

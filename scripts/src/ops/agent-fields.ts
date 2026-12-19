@@ -7,6 +7,11 @@ export const config_value = s.json<string | boolean>({
   anyOf: [{ type: "string" }, { type: "boolean" }],
   description: "A select option's value id, or true or false for a boolean option.",
 });
+export const config_set_value = s.json<string | boolean | null>({
+  anyOf: [{ type: "string" }, { type: "boolean" }, { type: "null" }],
+  description:
+    "A select option's value id, true or false for a boolean option, or null to release a held value.",
+});
 export const create_config = s.record(config_value, {
   description:
     "The agent's config options to start with, by option id; applied when the session opens.",

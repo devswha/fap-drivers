@@ -150,26 +150,30 @@ const handOff = async (
 // of the lock: that runner's harness is ended, the turn it was cut off in is written `lost`,
 // every steer gets its receipt and every queued turn its result.
 export const runThread = async (threadDir: string, options: RunnerOptions = {}): Promise<void> =>
-  withPublication(options.handed ?? {}, async () => {
-    for (;;) {
-      const seq = sequence(threadDir);
-      if (options.generation !== undefined) {
-        const current = await readLock(threadDir);
-        if (
-          current?.generation !== options.generation ||
-          current.seat ||
-          current.released_at ||
-          current.pid !== undefined
-        )
-          return;
+  withPublication(
+    options.handed ?? {},
+    async () => {
+      for (;;) {
+        const seq = sequence(threadDir);
+        if (options.generation !== undefined) {
+          const current = await readLock(threadDir);
+          if (
+            current?.generation !== options.generation ||
+            current.seat ||
+            current.released_at ||
+            current.pid !== undefined
+          )
+            return;
+        }
+        try {
+          return await asWriter(threadDir, () => runOwned(threadDir, options), seq);
+        } catch (error) {
+          if (!(error instanceof StaleObservation)) throw error;
+        }
       }
-      try {
-        return await asWriter(threadDir, () => runOwned(threadDir, options), seq);
-      } catch (error) {
-        if (!(error instanceof StaleObservation)) throw error;
-      }
-    }
-  });
+    },
+    new Set(options.secret_names),
+  );
 const runOwned = async (threadDir: string, options: RunnerOptions): Promise<void> => {
   const held = await seat(threadDir, options);
   if (held === undefined) return;
@@ -178,7 +182,8 @@ const runOwned = async (threadDir: string, options: RunnerOptions): Promise<void
 const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): Promise<void> => {
   const writer = lockWriter({ threadDir, ...held });
   const handed = options.handed ?? {};
-  const values = hiddenValues(handed);
+  const secretNames = new Set(options.secret_names);
+  const values = hiddenValues(handed, secretNames);
   // A runner that cannot work the thread answers everything published to it, with an error that
   // never holds a handed value, and lets go.
   const cannotWork = async (error: string): Promise<void> => {
@@ -209,6 +214,7 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
     const lifetime: Lifetime = {
       env: options.env ?? process.env,
       handed,
+      secretNames,
       threadDir,
       driver: loaded.driver,
       log: openEventLog(threadDir, values),

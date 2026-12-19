@@ -1,4 +1,4 @@
-import { waitForFile } from "../core/files.ts";
+import { isRecord, waitForFile } from "../core/files.ts";
 import { acpBench, calls, errorCodeOf, paramsOf, replyOf, resumable } from "./acp-kit.ts";
 import { WAIT_MS } from "./bench.ts";
 import { expectOk, judge, probe, required, startThread, type Check } from "./clause.ts";
@@ -24,6 +24,47 @@ const ASK = {
   wait: false,
 };
 const WITHDRAW = { send: { method: "$/cancel_request", params: { requestId: "x0" } } };
+const SUBAGENT_SCRIPT = [
+  {
+    send: {
+      method: "session/update",
+      params: {
+        sessionId: "$sessionId",
+        update: {
+          sessionUpdate: "subagent_update",
+          sessionId: "child-cancel",
+          title: "cancellable child",
+          state: { state: "running" },
+          capabilities: { cancel: {} },
+        },
+      },
+    },
+  },
+  {
+    send: {
+      method: "session/update",
+      params: {
+        sessionId: "$sessionId",
+        update: {
+          sessionUpdate: "subagent_update",
+          sessionId: "child-orphan",
+          title: "uncancellable child",
+          state: { state: "running" },
+        },
+      },
+    },
+  },
+];
+
+const seenChildren = async (bench: ReturnType<typeof acpBench>, thread: string): Promise<void> => {
+  const seen = new Set<string>();
+  for await (const ev of bench.client.events({ thread, replay: true, vocabulary: 2 })) {
+    if (isRecord(ev) && ev["kind"] === "subagent" && typeof ev["native_id"] === "string") {
+      seen.add(ev["native_id"]);
+      if (seen.has("child-cancel") && seen.has("child-orphan")) break;
+    }
+  }
+};
 
 export const cancel: Check = async (kit) => {
   const bench = acpBench(kit, "cancel", { caps: resumable(kit) }, ["hold"]);
@@ -59,6 +100,52 @@ export const cancel: Check = async (kit) => {
   const sent = calls(overtaken.facts(), "$/cancel_request").map(
     (frame) => paramsOf(frame)["requestId"],
   );
+
+  // fap#13: interrupting a parent cancels running cancellable subagents and marks non-cancellable ones orphaned.
+  const spawned = acpBench(
+    kit,
+    "cancel-subagents",
+    { caps: resumable(kit), script: SUBAGENT_SCRIPT },
+    ["hold"],
+  );
+  const parentThread = await startThread(kit, spawned, { prompt: probe("subagent cancel") });
+  const childHeld = await waitForFile(spawned.held, WAIT_MS);
+  await seenChildren(spawned, parentThread);
+  expectOk(await spawned.client.thread_interrupt({ thread: parentThread }), "interrupt children");
+  const parentEnded = required(
+    await spawned.result(parentThread, "t0001"),
+    "the interrupted parent",
+  );
+  const cancelTargets = calls(spawned.facts(), "session/cancel").map(
+    (frame) => paramsOf(frame)["sessionId"],
+  );
+  const rows = new Map<string, Record<string, unknown>>();
+  for await (const ev of spawned.client.events({
+    thread: parentThread,
+    replay: true,
+    until_idle: true,
+    vocabulary: 2,
+  })) {
+    if (isRecord(ev) && ev["kind"] === "subagent" && typeof ev["native_id"] === "string") {
+      rows.set(ev["native_id"], { ...ev });
+    }
+  }
+  const cancelRow = rows.get("child-cancel");
+  const orphanRow = rows.get("child-orphan");
+  const cancelThread = typeof cancelRow?.["thread"] === "string" ? cancelRow["thread"] : "";
+  const orphanThread = typeof orphanRow?.["thread"] === "string" ? orphanRow["thread"] : "";
+  const cancelRead =
+    cancelThread === ""
+      ? undefined
+      : expectOk(
+          await spawned.client.thread_read({ thread: cancelThread }),
+          "read cancelled child",
+        );
+  const orphanRead =
+    orphanThread === ""
+      ? undefined
+      : expectOk(await spawned.client.thread_read({ thread: orphanThread }), "read orphaned child");
+
   return judge(
     [
       [held, "the agent never held the turn"],
@@ -72,7 +159,31 @@ export const cancel: Check = async (kit) => {
         opened !== undefined && sent.includes(opened),
         `the host withdrew ${JSON.stringify(sent)}, not its session/new ${String(opened)}`,
       ],
+      [childHeld, "the subagent parent turn never held"],
+      [parentEnded.status === "interrupted", `subagent parent ended ${parentEnded.status}`],
+      [
+        cancelTargets.includes("child-cancel") && !cancelTargets.includes("child-orphan"),
+        `expected session/cancel for child-cancel only, got ${JSON.stringify(cancelTargets)}`,
+      ],
+      [
+        cancelRow?.["state"] === "cancelled" && cancelRow?.["orphaned"] !== true,
+        `cancelled child row unexpected: ${JSON.stringify(cancelRow)}`,
+      ],
+      [
+        orphanRow?.["orphaned"] === true,
+        `uncancellable child row was not marked orphaned: ${JSON.stringify(orphanRow)}`,
+      ],
+      [
+        cancelRead?.thread.subagent?.parent_thread === parentThread &&
+          cancelRead?.turn?.status === "canceled",
+        `cancelled child thread read unexpected: ${JSON.stringify(cancelRead?.turn)}`,
+      ],
+      [
+        orphanRead?.thread.subagent?.parent_thread === parentThread &&
+          orphanRead?.turn?.status !== "canceled",
+        `orphaned child lost link or was marked canceled: ${JSON.stringify(orphanRead?.turn)}`,
+      ],
     ],
-    "an interrupt is session/cancel; a request either side withdraws with $/cancel_request is answered -32800 or no longer awaited",
+    "an interrupt is session/cancel, cancels active cancellable subagents, marks non-cancellable ones orphaned, and answers withdrawn requests",
   );
 };

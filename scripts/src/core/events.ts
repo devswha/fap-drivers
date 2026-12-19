@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { appendEvent } from "./event-append.ts";
 import { join } from "node:path";
 import type { Usage } from "../driver/contract.ts";
-import { hasCode, isRecord, now, type Json } from "./files.ts";
+import { now } from "./files.ts";
 import type { TurnId } from "./ids.ts";
 import { maskJson } from "./redact.ts";
 import { storedJson } from "./publication.ts";
@@ -39,39 +38,6 @@ export type StoredEvent = {
 } & EventBody;
 
 export const eventsFile = (threadDir: string): string => join(threadDir, "events.ndjson");
-
-// A line can be half a JSON object while its writer is still writing it, so such a line is
-// skipped and read again once it is complete.
-export const parseLine = (line: string): Json | undefined => {
-  if (line.trim() === "") return undefined;
-  try {
-    const parsed: unknown = JSON.parse(line);
-    return isRecord(parsed) ? parsed : undefined;
-  } catch (error) {
-    if (error instanceof SyntaxError) return undefined;
-    throw error;
-  }
-};
-
-const readText = async (path: string): Promise<string> => {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if (hasCode(error, "ENOENT")) return "";
-    throw error;
-  }
-};
-
-/** The turns whose `turn_ended` event is in the log. */
-export const endedTurns = async (threadDir: string): Promise<Set<string>> => {
-  const ended = new Set<string>();
-  for (const line of (await readText(eventsFile(threadDir))).split("\n")) {
-    const event = parseLine(line);
-    const turn = event?.["turn_id"];
-    if (event?.["kind"] === "turn_ended" && typeof turn === "string") ended.add(turn);
-  }
-  return ended;
-};
 
 export type EventLog = {
   readonly append: (turn_id: TurnId, body: EventBody | VocabularyLine) => void;

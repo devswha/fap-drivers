@@ -111,9 +111,21 @@ test("a value written in two pieces, read apart, is hidden", async () => {
   expect(decoded).toBe(`${HIDDEN}\n`);
 });
 
-test("bytes held back as a value's possible start are stored when the output ends there", async () => {
-  const { decoded } = await run(`printf "%s" "end ${SECRET.slice(0, 6)}"`);
-  expect(decoded).toBe(`end ${SECRET.slice(0, 6)}`);
+test("output ending in 8 or more characters of a value's start stores and answers the mark there, a shorter ending as written", async () => {
+  const seen: Record<number, { decoded: string; output: string }> = {};
+  for (const size of [7, 8, SECRET.length - 1]) {
+    seen[size] = await run(`printf "%s" "end ${SECRET.slice(0, size)}"`);
+    await terminals?.close();
+    terminals = undefined;
+    if (base !== undefined) rmSync(base, { recursive: true, force: true });
+    base = undefined;
+  }
+  const short = `end ${SECRET.slice(0, 7)}`;
+  expect(seen).toEqual({
+    7: { decoded: short, output: short },
+    8: { decoded: `end ${HIDDEN}`, output: `end ${HIDDEN}` },
+    [SECRET.length - 1]: { decoded: `end ${HIDDEN}`, output: `end ${HIDDEN}` },
+  });
 });
 
 test("the output kept under a byte limit never holds a value's raw tail", async () => {

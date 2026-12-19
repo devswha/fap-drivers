@@ -50,6 +50,40 @@ const turn = async (
 
 const paramsOf = (frame: Json): Json => (isRecord(frame["params"]) ? frame["params"] : {});
 
+// A child's session id is a session id too: the face names the child by its thread (fap#11), so
+// the payloads are compared without it, and the ids are checked apart: each agent child id must
+// name one thread, and each thread one agent child id, both ways.
+const isChild = (update: unknown): update is Json =>
+  isRecord(update) && update["sessionUpdate"] === "subagent_update";
+const payload = (update: Json): Json =>
+  isChild(update)
+    ? Object.fromEntries(Object.entries(update).filter(([key]) => key !== "sessionId"))
+    : update;
+
+/** Where the face's child ids and the agent's fail to map one to one, or undefined. */
+export const childIdProblem = (
+  got: readonly unknown[],
+  want: readonly unknown[],
+): string | undefined => {
+  const toThread = new Map<unknown, unknown>();
+  const toNative = new Map<unknown, unknown>();
+  for (const [at, sent] of want.entries()) {
+    const told = got[at];
+    if (!isChild(sent) || !isChild(told)) continue;
+    const native = sent["sessionId"];
+    const thread = told["sessionId"];
+    if (typeof thread !== "string" || thread === "")
+      return `child ${String(native)} at ${at} reached the client with no thread id`;
+    if ((toThread.get(native) ?? thread) !== thread)
+      return `child ${String(native)} named two threads: ${String(toThread.get(native))} and ${thread}`;
+    if ((toNative.get(thread) ?? native) !== native)
+      return `thread ${thread} named two children: ${String(toNative.get(thread))} and ${String(native)}`;
+    toThread.set(native, thread);
+    toNative.set(thread, native);
+  }
+  return undefined;
+};
+
 const sentUpdates = (trip: Trip): Json[] =>
   trip
     .sent()
@@ -73,7 +107,11 @@ export const updates: TripCheck = async (trip, transcript) => {
   const client = trip.client();
   const session = await opened(client, trip, transcript);
   await turn(client, transcript, session, GO);
-  return compared("updates", client.updates(session), sentUpdates(trip));
+  const got = client.updates(session);
+  const sent = sentUpdates(trip);
+  const ids = childIdProblem(got, sent);
+  if (ids !== undefined) return { verdict: "fail", detail: ids };
+  return compared("updates", got.map(payload), sent.map(payload));
 };
 
 /** R03-CONTENT: every block the client sent reaches the agent equal. */
@@ -119,7 +157,10 @@ export const replay: TripCheck = async (trip, transcript) => {
   const history = transcript.version === "v1" ? received : received.slice(0, ends);
   if (transcript.version === "v2" && ends === -1)
     return { verdict: "fail", detail: "the resume sent no replay_complete" };
-  return compared("replayed updates", history, told ? sent : [prompt, ...sent]);
+  const want = told ? sent : [prompt, ...sent];
+  const ids = childIdProblem(history, want);
+  if (ids !== undefined) return { verdict: "fail", detail: ids };
+  return compared("replayed updates", history.map(payload), want.map(payload));
 };
 
 // What R04 has the agent ask on each version, and what the client stand-in answers each with.

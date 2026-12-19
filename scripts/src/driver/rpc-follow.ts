@@ -155,6 +155,8 @@ export const follow = async <State>(
           : "";
       return failed(`${told === undefined ? exit : `${told} (${exit})`}${unknown}`, stopped);
     }
+    // The turn is over: what a terminal's masking still holds is folded into it before it closes.
+    await got.flush();
     const outcome = await spec.finish(turn.state, askOf(got));
     return {
       ...outcome,

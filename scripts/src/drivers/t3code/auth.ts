@@ -22,6 +22,7 @@ export type Grant = {
   readonly token: string;
   readonly access: RuntimeMode;
   readonly kind: "oauth" | "mcp-client";
+  readonly sessionId?: string;
 };
 
 export class SignInRefused extends Error {
@@ -61,7 +62,10 @@ export const readGrant = (file: string): Grant | undefined => {
   const token = asText(json["token"]);
   const access = ACCESS.find((mode) => mode === json["access"]);
   const kind = json["kind"] === "mcp-client" ? "mcp-client" : "oauth";
-  return token === undefined || access === undefined ? undefined : { token, access, kind };
+  const sessionId = asText(json["sessionId"]);
+  return token === undefined || access === undefined
+    ? undefined
+    : { token, access, kind, ...(sessionId === undefined ? {} : { sessionId }) };
 };
 
 /** Written whole under a temporary name and moved into place, mode 0600 before it holds anything. */
@@ -199,19 +203,38 @@ export const signIn = async (
   }
   if (grant !== undefined) return grant;
   const fallback = await issue(run, input.t3, input.env, ["--subject", "mcp-client"]);
-  return { token: fallback.token, access: "approval-required", kind: "mcp-client" };
+  return {
+    token: fallback.token,
+    access: "approval-required",
+    kind: "mcp-client",
+    sessionId: fallback.sessionId,
+  };
 };
 
-/** Ends a stored OAuth sign-in on the server and forgets it here. */
-export const revokeGrant = async (wire: Wire, origin: string, file: string): Promise<boolean> => {
-  const grant = readGrant(file);
+/** Ends a stored sign-in on the server (OAuth or mcp-client session) and forgets it here. */
+export const revokeGrant = async (
+  wire: Wire,
+  run: Run,
+  input: {
+    readonly t3: string;
+    readonly env: Env;
+    readonly origin: string;
+    readonly file: string;
+  },
+): Promise<boolean> => {
+  const grant = readGrant(input.file);
   if (grant === undefined) return false;
-  if (grant.kind === "oauth") {
-    await post(wire, new URL("/oauth/mcp/revoke", origin).href, {
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token: grant.token }).toString(),
-    });
+  try {
+    if (grant.kind === "oauth") {
+      await post(wire, new URL("/oauth/mcp/revoke", input.origin).href, {
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: grant.token }).toString(),
+      });
+    } else if (grant.sessionId !== undefined) {
+      await run([input.t3, "auth", "session", "revoke", grant.sessionId], input.env);
+    }
+  } finally {
+    dropGrant(input.file);
   }
-  dropGrant(file);
   return true;
 };

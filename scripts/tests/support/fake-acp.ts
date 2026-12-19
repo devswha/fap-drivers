@@ -60,7 +60,12 @@ const answer = (message: string): string => {
   return `acp: ${message}`;
 };
 
-type Turn = { readonly steers: string[]; readonly cancel: () => void; cancelled: boolean };
+type Turn = {
+  readonly sessionId: string;
+  readonly steers: string[];
+  readonly cancel: () => void;
+  cancelled: boolean;
+};
 let active: Turn | undefined;
 let launched = false;
 let surface = "acp-v1";
@@ -92,7 +97,7 @@ const textOf = (prompt: unknown): string =>
 const prompt = async (id: unknown, sessionId: string, blocks: unknown): Promise<void> => {
   launch();
   const { promise, resolve } = Promise.withResolvers<void>();
-  const turn: Turn = { steers: [], cancel: resolve, cancelled: false };
+  const turn: Turn = { sessionId, steers: [], cancel: resolve, cancelled: false };
   active = turn;
   for (const extra of list(options["updates"])) update(sessionId, extra);
   for (const said of list(options["notices"])) emit(said);
@@ -238,7 +243,20 @@ const handle = (method: string, id: unknown, params: Json): void => {
       void prompt(id, sessionId, params["prompt"]);
       return;
     case "session/cancel":
-      if (active !== undefined) {
+      if (
+        sessionId !== "" &&
+        Array.isArray(options["cancel_children"]) &&
+        options["cancel_children"].includes(sessionId) &&
+        active !== undefined &&
+        sessionId !== active.sessionId
+      ) {
+        update(active.sessionId, {
+          sessionUpdate: "subagent_update",
+          sessionId,
+          state: { state: "cancelled" },
+        });
+      }
+      if (active !== undefined && (sessionId === "" || sessionId === active.sessionId)) {
         active.cancelled = true;
         active.cancel();
       }

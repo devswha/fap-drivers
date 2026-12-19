@@ -1,6 +1,7 @@
 import { s, type Infer, type Schema, type Shape } from "../../vendor/surface/index.ts";
 import { APPROVAL_KINDS } from "../driver/approvals.ts";
 import type { ContentBlock } from "./content.ts";
+import { SUBAGENT_STATES } from "./subagent.ts";
 import type { Json } from "./files.ts";
 import type { Role, ToolCallContent, ToolCallStatus, VocabularyBody } from "./vocabulary.ts";
 
@@ -171,7 +172,32 @@ export const KIND_SCHEMAS = [
     reason: opt(text),
   }),
   kind("compaction_chunk", { compaction_id: text, content: block }),
-  open("subagent", { thread: "string" }),
+  kind("subagent", {
+    thread: text,
+    parent_turn_id: opt(text),
+    tool_call_id: opt(text),
+    native_id: opt(text),
+    title: opt(text),
+    description: opt(text),
+    agent_type: opt(text),
+    cwd: opt(text),
+    additional_directories: opt(s.array(text)),
+    state: opt(s.enum(SUBAGENT_STATES)),
+    state_snapshot: opt(json),
+    request_id: opt(text),
+    orphaned: opt(s.boolean()),
+    capabilities: opt(
+      s.json<{ readonly cancel?: Json; readonly message?: Json; readonly _meta?: Json }>({
+        type: "object",
+        properties: {
+          cancel: { type: "object" },
+          message: { type: "object" },
+          _meta: { type: "object" },
+        },
+        additionalProperties: false,
+      }),
+    ),
+  }),
   kind("request", {
     request_id: text,
     request_kind: text,
@@ -182,6 +208,15 @@ export const KIND_SCHEMAS = [
     options: opt(s.array(json)),
     schema: opt(json),
     url: opt(text),
+    digest: opt(text),
+    unshowable: opt(
+      s.json<{ readonly path: string; readonly reason: string }>({
+        type: "object",
+        required: ["path", "reason"],
+        properties: { path: { type: "string" }, reason: { type: "string" } },
+        additionalProperties: false,
+      }),
+    ),
     blocking: s.boolean(),
     deadline: opt(text),
     fallback: opt(json),
@@ -214,7 +249,7 @@ const drift: {
 } = { kinds: true, roles: true, statuses: true, fields: true };
 const written = (body: VocabularyBody): SchemaBody => body;
 type Defined<T> = T extends unknown ? { readonly [K in keyof T]: Exclude<T[K], undefined> } : never;
-type Closed = Exclude<SchemaBody, { readonly kind: "info" | "subagent" }>;
+type Closed = Exclude<SchemaBody, { readonly kind: "info" }>;
 const read = (body: Defined<Closed>): VocabularyBody => body;
 export const CHECKED = { drift, written, read } as const;
 

@@ -66,7 +66,7 @@ Unstable rows may instead be deferred, and then name no proof:
 | `v1:AgentCapabilities:sessionCapabilities.options._meta` | unstable | face `R01` | R01 |
 | `v1:AgentCapabilities:sessionCapabilities.resume` | stable | capability `resume` | A03, A04 |
 | `v1:AgentCapabilities:sessionCapabilities.resume._meta` | stable | face `R01` | R01 |
-| `v1:AgentCapabilities:sessionCapabilities.status` | unstable | capability `recover` | A03, A15 |
+| `v1:AgentCapabilities:sessionCapabilities.status` | unstable | planned `U5` | - |
 | `v1:AgentCapabilities:sessionCapabilities.status._meta` | unstable | face `R01` | R01 |
 | `v1:AgentCapabilities:sessionCapabilities.systemPrompt` | stable | capability `system_prompt` | A03, A12 |
 | `v1:AgentCapabilities:sessionCapabilities.systemPrompt._meta` | stable | face `R01` | R01 |

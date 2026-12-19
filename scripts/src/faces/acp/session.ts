@@ -56,12 +56,23 @@ const pendingOf = (value: Json): Request[] => {
     const turn_id = text(each["turn_id"]);
     const request_kind = text(each["request_kind"]);
     if (request_id === undefined || turn_id === undefined || request_kind === undefined) return [];
-    const { subject, options, schema, description, url, _meta: meta } = each;
+    const {
+      approval_kind,
+      subject,
+      options,
+      schema,
+      description,
+      url,
+      _meta: meta,
+      digest,
+      unshowable,
+    } = each;
     return [
       {
         request_id,
         turn_id,
         request_kind,
+        ...(typeof approval_kind === "string" ? { approval_kind } : {}),
         title: text(each["title"]) ?? "",
         ...(isRecord(subject) ? { subject } : {}),
         ...(Array.isArray(options) ? { options: options.filter(isRecord) } : {}),
@@ -69,6 +80,12 @@ const pendingOf = (value: Json): Request[] => {
         ...(typeof description === "string" ? { description } : {}),
         ...(typeof url === "string" ? { url } : {}),
         ...(isRecord(meta) ? { _meta: meta } : {}),
+        ...(typeof digest === "string" ? { digest } : {}),
+        ...(isRecord(unshowable) &&
+        typeof unshowable["path"] === "string" &&
+        typeof unshowable["reason"] === "string"
+          ? { unshowable: { path: unshowable["path"], reason: unshowable["reason"] } }
+          : {}),
       },
     ];
   });

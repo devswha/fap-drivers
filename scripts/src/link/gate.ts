@@ -1,16 +1,24 @@
 import { ACCESS } from "../core/access.ts";
-import type { Settings } from "../core/env.ts";
+import { handedSecretEnv, type Settings } from "../core/env.ts";
+import { admitCall } from "../core/handed.ts";
 import { PRESETS } from "../driver/capabilities.ts";
 import { VOCABULARIES } from "../core/vocabulary.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal, type Result } from "../core/result.ts";
 import { runOn, transportOf } from "../device/reach.ts";
-import { CALL_TIMEOUT_S, REMOTE_CALL, TOOL_PATH, type CallLimits } from "./exec.ts";
+import {
+  CALL_TIMEOUT_S,
+  REMOTE_CALL,
+  TOOL_PATH,
+  secretsUnsupported,
+  type CallLimits,
+} from "./exec.ts";
 import { beyondCeiling } from "./ceiling.ts";
 import type { Hello } from "./link.ts";
 import { helloLost, linkFailure } from "./outcome.ts";
 import type { Clock } from "./pipe.ts";
 import { fresh, learn, learnRevision, recordOf, unsupportedOp, type LinkRecord } from "./record.ts";
+import { HANDED_OPS } from "../ops/index.ts";
 
 // The caller's record gate (link/record.ts). A call on a device is sent only once what the
 // caller learned about it agrees: a stale record costs one hello before the call, a fresh one
@@ -49,6 +57,7 @@ export const helloOf = (body: Json): Hello | undefined => {
     access,
     preset_ceiling,
     ops,
+    ...(body["secrets"] === true ? { secrets: true } : {}),
     ...(skill_head === undefined ? {} : { skill_head }),
     ...(host_id === undefined ? {} : { host_id }),
     ...(vocabularies === undefined ? {} : { vocabularies }),
@@ -105,6 +114,11 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
     return { legacy: true };
   };
   const refuses = (op: string, params: Json, record: LinkRecord | undefined) => {
+    if (HANDED_OPS.includes(op)) {
+      const secrets = Object.keys(handedSecretEnv(settings)).sort();
+      if (secrets.length > 0 && record?.secrets !== true)
+        return { kind: "error", error: secretsUnsupported(device, secrets).body } as const;
+    }
     if (record === undefined || record.legacy === true) return undefined;
     const refusal =
       record.ops !== undefined && !record.ops.includes(op)
@@ -119,6 +133,14 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
     params: Json,
     limits: CallLimits,
   ): Promise<Result<Json> | undefined> => {
+    if (HANDED_OPS.includes(op)) {
+      try {
+        admitCall(settings, params, () => undefined);
+      } catch (error) {
+        if (error instanceof Refusal) return { kind: "error", error: error.body };
+        throw error;
+      }
+    }
     let record = await recordOf(settings.stateDir, device);
     if (fresh(record, clock)) return refuses(op, params, record);
     try {

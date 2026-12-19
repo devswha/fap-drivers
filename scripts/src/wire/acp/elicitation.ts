@@ -1,7 +1,7 @@
 import { asText, isRecord, type Json } from "../../core/files.ts";
 import { requestPolicy, type Resolved } from "../../core/requests.ts";
 import type { PeerIo } from "../../driver/specs.ts";
-import { requestText } from "./request-text.ts";
+import { requestMetaFits, requestText } from "./request-text.ts";
 
 // elicitation/create as a request (core/requests.ts) of kind `elicitation`: a form carries the
 // agent's schema, a URL its link and id. Only a person can answer a question, so the fallback
@@ -45,7 +45,9 @@ export const askElicitation = async (
   const resolved = await io.raise({
     request_kind: "elicitation",
     title: requestText(params["message"]) ?? "a question",
-    ...(isRecord(params["_meta"]) ? { _meta: params["_meta"] } : {}),
+    ...(isRecord(params["_meta"]) && requestMetaFits(params["_meta"])
+      ? { _meta: params["_meta"] }
+      : {}),
     ...(url === undefined ? {} : { url }),
     ...(schema === undefined ? {} : { schema }),
     subject: Object.fromEntries(ids.filter(([, value]) => value !== undefined)),

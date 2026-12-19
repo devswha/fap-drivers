@@ -8,9 +8,11 @@ import { postControl } from "./controls.ts";
 import type { Settings } from "./env.ts";
 import type { ThreadId } from "./ids.ts";
 import { targeted, withOperation } from "./operation.ts";
+import { requestDigest } from "./request-digest.ts";
 import { heldRequests, readRequests, type PendingRequest } from "./request-log.ts";
 import { Refusal } from "./result.ts";
 import { threadPath } from "./store.ts";
+import { holderDir } from "./subagent-link.ts";
 import { readTurns } from "./turns.ts";
 
 /** request_answer's input as its parser hands it over (`ops/fields.ts`). */
@@ -82,6 +84,19 @@ export const answerRequest = (settings: Settings, params: AnswerParams): Promise
         throw new Refusal("not_found", `Thread ${record.thread} has no request ${request_id}.`, {
           details: { request_id },
         });
+      if (params.digest !== undefined) {
+        const expected = request.digest ?? requestDigest(request);
+        if (params.digest !== expected)
+          throw new Refusal(
+            "invalid_arguments",
+            "Request digest does not match the pending request.",
+            {
+              next_action:
+                "Re-read the pending request and confirm what it shows before answering.",
+              details: { reason: "request_digest_mismatch", request_id },
+            },
+          );
+      }
       const refused = scopeRefusal(
         (await readCeilings(settings)).preset_ceiling,
         request,
@@ -94,16 +109,34 @@ export const answerRequest = (settings: Settings, params: AnswerParams): Promise
           next_action: "Send the answer as a message in a new turn instead.",
           details: { request_id, turn_id: request.turn_id },
         });
-      const settled = await postControl(dir, request.turn_id, {
+      // A subagent's request is held by its parent's runner, which reads the parent turn's controls.
+      const holder = holderDir(settings.stateDir, record);
+      const turn =
+        record.subagent === undefined
+          ? request.turn_id
+          : (await readTurns(holder)).states.find((state) => state.status === "running")?.request
+              .turn_id;
+      if (turn === undefined)
+        throw new Refusal("approval_unavailable", "No runner holds the turn that asked.", {
+          next_action: "Send the answer to the parent thread in a new turn instead.",
+          details: { request_id, turn_id: request.turn_id },
+        });
+      const settled = await postControl(holder, turn, {
         kind: "answer",
         request_id,
         ...(params.option_id === undefined ? {} : { option_id: params.option_id }),
         ...(params.answer === undefined ? {} : { answer: params.answer }),
         ...(params.comment === undefined ? {} : { comment: params.comment }),
+        ...(params.digest === undefined ? {} : { digest: params.digest }),
         by: { actor: "user" },
       });
       if (!settled.ok)
-        throw new Refusal(settled.code, settled.message, { details: { request_id } });
+        throw new Refusal(settled.code, settled.message, {
+          details: {
+            request_id,
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          },
+        });
       return { thread: record.thread, request_id, outcome: "answered" };
     },
   );

@@ -12,6 +12,7 @@ import { machineId } from "./origin.ts";
 import { appendTextSync } from "./publication.ts";
 import { processStart, releaseLock, updateLock, ZOMBIE, type RunnerLock } from "./lock.ts";
 import { turnFiles } from "./slots.ts";
+import type { Subagents } from "./subagents.ts";
 
 export const KILL_AFTER_MS = 10_000;
 
@@ -19,6 +20,7 @@ export type RunnerOptions = {
   readonly env?: Env;
   /** What a launcher handed this runner over its pipe, already part of `env`. */
   readonly handed?: Readonly<Record<string, string>>;
+  readonly secret_names?: readonly string[];
   /** How long an interrupted turn may take to end before its process group is killed. */
   readonly kill_after_ms?: number;
   /** The lock generation a launcher claimed for this runner. */
@@ -40,6 +42,7 @@ export type Lifetime = {
   readonly env: Env;
   /** What this runner was handed, by name: every child inherits it, so no log of any keeps it. */
   readonly handed: Readonly<Record<string, string>>;
+  readonly secretNames?: ReadonlySet<string>;
   readonly threadDir: string;
   readonly driver: Driver;
   readonly log: EventLog;
@@ -55,6 +58,8 @@ export type Lifetime = {
    * resume with, is closed and opened again before the next turn.
    */
   sessionUnsafe?: boolean;
+  /** The subagents the harness started, kept across turns: a child outlives the turn that made it. */
+  subagents?: Subagents;
   readonly setLock: (patch: Partial<RunnerLock>) => void;
   readonly release: () => Promise<void>;
 };
@@ -155,7 +160,14 @@ export const spawnFor = (
   );
   const handed = { ...named, ...lifetime.handed };
   const output = outputOf(lifetime, command, turn);
-  const spawned = spawnChild({ ...command, env }, { ...output, handed });
+  const spawned = spawnChild(
+    { ...command, env },
+    {
+      ...output,
+      handed,
+      ...(lifetime.secretNames === undefined ? {} : { secretNames: lifetime.secretNames }),
+    },
+  );
   if (command.scope === "conversation") {
     lifetime.conversationEnv = env;
     void spawned.exited.then(

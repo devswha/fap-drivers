@@ -28,7 +28,7 @@ export const systemCode = (error: Error): string =>
 
 const segments = (path: string): string[] => path.split(sep).filter((part) => part !== "");
 
-const within = (root: string, path: string): boolean => {
+export const within = (root: string, path: string): boolean => {
   const outer = segments(root);
   const inner = segments(path);
   return outer.length <= inner.length && outer.every((part, at) => inner[at] === part);
@@ -50,9 +50,15 @@ const GUARDED_FOLDERS = new Set([
 ]);
 const GUARDED_FILES = new Set([".mcp.json", ".envrc"]);
 
+export const isGuardedFolder = (part: string): boolean => GUARDED_FOLDERS.has(part.toLowerCase());
+export const isGuardedFile = (part: string): boolean => GUARDED_FILES.has(part.toLowerCase());
+export const isGuardedSegment = (part: string, isLeaf: boolean): boolean =>
+  isGuardedFolder(part) || (isLeaf && isGuardedFile(part));
+
 export type Placed =
   | {
       readonly kind: "inside";
+      readonly root: string;
       /** The real path, every existing part resolved. */
       readonly path: string;
       readonly exists: boolean;
@@ -101,5 +107,5 @@ export const place = async (roots: readonly string[], path: string): Promise<Pla
   const lower = below.map((part) => part.toLowerCase());
   const guarded =
     lower.some((part) => GUARDED_FOLDERS.has(part)) || GUARDED_FILES.has(lower.at(-1) ?? "");
-  return { kind: "inside", path: real, exists: found.missing.length === 0, guarded };
+  return { kind: "inside", root, path: real, exists: found.missing.length === 0, guarded };
 };

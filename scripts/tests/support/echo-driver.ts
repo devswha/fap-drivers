@@ -204,10 +204,21 @@ export const driverRpcAsks = (kit: DriverKit): Driver =>
           preset: io.thread.preset,
           answer: { option_id: decide(io.thread.preset, kind) === "allow" ? "allow" : "decline" },
         };
+        // A command approval that names its command is raised with the command as its subject.
+        const command = typeof frame["command"] === "string" ? frame["command"] : undefined;
         const asked = io.raise({
           request_kind: "permission",
           approval_kind: kind,
           title: `${kind} approval`,
+          ...(command === undefined
+            ? {}
+            : {
+                subject: {
+                  type: "command",
+                  command,
+                  cwd: typeof frame["cwd"] === "string" ? frame["cwd"] : "",
+                },
+              }),
           options: ASK_OPTIONS,
           ...requestPolicy(io.thread.requests, fallback),
         });

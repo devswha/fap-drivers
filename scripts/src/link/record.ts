@@ -40,6 +40,7 @@ export type LinkRecord = {
   readonly access?: Access;
   readonly preset_ceiling?: Preset;
   readonly skill_head?: string;
+  readonly secrets?: boolean;
   readonly legacy?: boolean;
   readonly checked_at?: string;
   readonly route?: RouteChoice;
@@ -89,6 +90,7 @@ export const recordOf = async (
     ...(access === undefined ? {} : { access }),
     ...(preset_ceiling === undefined ? {} : { preset_ceiling }),
     ...(skill_head === undefined ? {} : { skill_head }),
+    ...(json["secrets"] === true ? { secrets: true } : {}),
     ...(json["legacy"] === true ? { legacy: true } : {}),
     ...(checked_at === undefined ? {} : { checked_at }),
     ...(route === undefined ? {} : { route }),
@@ -186,6 +188,7 @@ export const learn = (
             ops: hello.ops,
             access: hello.access,
             preset_ceiling: hello.preset_ceiling,
+            ...(hello.secrets === true ? { secrets: true } : {}),
             ...(hello.skill_head === undefined ? {} : { skill_head: hello.skill_head }),
           }),
       checked_at: new Date(now()).toISOString(),

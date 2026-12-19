@@ -115,7 +115,7 @@ const SHAPES = {
     fields: {
       device: DEVICE,
       thread: "text",
-      entity: ["tool_call", "terminal"],
+      entity: ["tool_call", "terminal", "subagent"],
       entity_id: "text",
       cancelled: "flag",
     },

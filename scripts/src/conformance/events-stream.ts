@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { eventsFile, parseLine } from "../core/events.ts";
-import { asNumber, type Json } from "../core/files.ts";
+import { readEntriesSync } from "../core/transcript.ts";
 import { localLink } from "../link/local.ts";
 import type { Bench } from "./bench.ts";
 import {
@@ -108,14 +106,9 @@ export const e10: Check = async (kit) => {
   }))
     if (event.kind !== "idle") resumed.push({ kind: event.kind, seq: event.seq });
   // Vocabulary 2 shows the entity lines and the turn's lifecycle, not today's per-turn lines.
-  const logged = readFileSync(eventsFile(bench.dir(thread)), "utf8")
-    .split("\n")
-    .flatMap((line): Json[] => {
-      const event = parseLine(line);
-      return event === undefined ? [] : [event];
-    })
-    .filter((event) => (asNumber(event["seq"]) ?? 0) > firstEnd)
-    .filter((event) => event["v"] === 2 || LIFECYCLE.has(String(event["kind"])));
+  const logged = readEntriesSync(bench.dir(thread))
+    .filter((event) => event.seq > firstEnd)
+    .filter((event) => "v" in event || LIFECYCLE.has(event.kind));
   return judge(
     [
       [resumed[0]?.kind === "turn_started", `the resumed stream began ${resumed[0]?.kind}`],

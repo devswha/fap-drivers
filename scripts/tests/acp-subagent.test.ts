@@ -1,0 +1,248 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { connect, type Harness } from "../sdk.ts";
+import { isRecord, waitForFile } from "../src/core/files.ts";
+import { parseFacts } from "../src/conformance/protocol.ts";
+import { ok, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
+import { makeRig, type Rig } from "./support/rig.ts";
+
+// fap#11 end to end on the ACP wire: an agent's turn starts a child, the child says something,
+// asks permission and finishes. The parent's stream holds one `subagent` row per change and none
+// of the child's work; the child is a thread of its own, linked to its parent, whose request a
+// caller answers on the child.
+
+const FAKE_ACP = join(import.meta.dir, "support", "fake-acp.ts");
+const CHILD = "child-session-1";
+
+const child = (update: Readonly<Record<string, unknown>>) => ({
+  send: { method: "session/update", params: { sessionId: CHILD, update } },
+});
+const parent = (update: Readonly<Record<string, unknown>>) => ({
+  send: { method: "session/update", params: { sessionId: "$sessionId", update } },
+});
+
+const SCRIPT = [
+  parent({
+    sessionUpdate: "subagent_update",
+    sessionId: CHILD,
+    title: "reviewer",
+    description: "review the diff",
+    state: { state: "running" },
+  }),
+  child({
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "child says hi" },
+  }),
+  child({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "c1",
+    title: "edit a.ts",
+    kind: "edit",
+  }),
+  {
+    send: {
+      id: "ask-1",
+      method: "session/request_permission",
+      params: {
+        sessionId: CHILD,
+        toolCall: { toolCallId: "c1", title: "edit a.ts", kind: "edit" },
+        options: [
+          { optionId: "yes", name: "Allow", kind: "allow_once" },
+          { optionId: "no", name: "Reject", kind: "reject_once" },
+        ],
+      },
+    },
+  },
+  child({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed" }),
+  parent({ sessionUpdate: "subagent_update", sessionId: CHILD, state: { state: "idle" } }),
+];
+
+let rig: Rig;
+let client: Harness;
+beforeEach(() => {
+  rig = makeRig();
+});
+afterEach(async () => {
+  await quietAll(client);
+  rig.dispose();
+});
+
+type Line = Readonly<Record<string, unknown>>;
+const lines = async (thread: string): Promise<Line[]> => {
+  const seen: Line[] = [];
+  for await (const event of client.events({
+    thread,
+    replay: true,
+    until_idle: true,
+    vocabulary: 2,
+  }))
+    if (event.kind !== "idle") seen.push(Object.fromEntries(Object.entries(event)));
+  return seen;
+};
+
+for (const version of [1, 2] as const)
+  test(`a child's work is its own thread, and its request moves the parent's row, on ACP v${version}`, async () => {
+    const drivers = join(rig.base, "drivers");
+    mkdirSync(drivers, { recursive: true });
+    const spec = {
+      fap: 1,
+      id: "spawning",
+      label: "Spawns a child",
+      wire: "acp",
+      command: [FAKE_ACP],
+      acp: { versions: [version] },
+    };
+    writeFileSync(join(drivers, "spawning.json"), JSON.stringify(spec));
+    rig.set(
+      "FAKE_ACP",
+      JSON.stringify({ caps: version === 2 ? {} : { loadSession: true }, script: SCRIPT }),
+    );
+    client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+    const thread = ok(
+      await client.thread_create({ harness: "spawning", prompt: "go", requests: "wait" }),
+    ).thread.thread;
+
+    // The child's request is on the child, and the parent's row names it while it waits.
+    let row: Line | undefined;
+    for await (const event of client.events({ thread, replay: true, vocabulary: 2 })) {
+      const fields = Object.fromEntries(Object.entries(event));
+      if (fields["kind"] === "subagent" && fields["state"] === "requires_action") {
+        row = fields;
+        break;
+      }
+    }
+    const childThread = String(row?.["thread"]);
+    const request_id = String(row?.["request_id"]);
+    const read = ok(await client.thread_read({ thread: childThread }));
+    const answered = await client.request_answer({
+      thread: childThread,
+      request_id,
+      option_id: "yes",
+    });
+    ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+
+    const parentLines = await lines(thread);
+    const childLines = await lines(childThread);
+    const rows = parentLines.filter((line) => line["kind"] === "subagent");
+    expect({
+      answered: answered.kind,
+      link: read.thread.subagent,
+      pending: read.requests.map((each) => each.request_id),
+      states: rows.map((line) => line["state"]),
+      rowsNameChild: rows.every((line) => line["thread"] === childThread),
+      parentHasChildWork: parentLines.some(
+        (line) => line["kind"] === "tool_call" || line["kind"] === "request",
+      ),
+      childKinds: [...new Set(childLines.map((line) => String(line["kind"])))].toSorted((a, b) =>
+        a.localeCompare(b),
+      ),
+      childTurn: childLines.find((line) => line["kind"] === "turn_ended")?.["status"],
+    }).toEqual({
+      answered: "ok",
+      link: {
+        parent_thread: thread,
+        parent_turn_id: "t0001",
+        native_id: CHILD,
+      },
+      pending: [request_id],
+      states: ["running", "requires_action", "running", "idle"],
+      rowsNameChild: true,
+      parentHasChildWork: false,
+      childKinds: [
+        "message_chunk",
+        "request",
+        "request_resolved",
+        "tool_call",
+        "turn_ended",
+        "turn_started",
+      ],
+      childTurn: "success",
+    });
+  }, 60_000);
+
+for (const version of [1, 2] as const) {
+  for (const agentEmitsCancelled of [false, true] as const) {
+    test(`parent interrupt cancels cancellable child (${agentEmitsCancelled ? "agent emits cancelled" : "host falls back"}) and marks non-cancellable child orphaned on ACP v${version}`, async () => {
+      const drivers = join(rig.base, "drivers");
+      mkdirSync(drivers, { recursive: true });
+      writeFileSync(
+        join(drivers, "spawning.json"),
+        JSON.stringify({
+          fap: 1,
+          id: "spawning",
+          label: "Spawns children",
+          wire: "acp",
+          command: [FAKE_ACP],
+          acp: { versions: [version] },
+        }),
+      );
+      rig.hold();
+      rig.set("HARNESS_KIT_RECORD", join(rig.base, "facts.ndjson"));
+      rig.set(
+        "FAKE_ACP",
+        JSON.stringify({
+          caps: version === 2 ? {} : { loadSession: true },
+          ...(agentEmitsCancelled ? { cancel_children: ["child-c"] } : {}),
+          script: [
+            parent({
+              sessionUpdate: "subagent_update",
+              sessionId: "child-c",
+              title: "cancellable",
+              state: { state: "running" },
+              capabilities: { cancel: {} },
+            }),
+            parent({
+              sessionUpdate: "subagent_update",
+              sessionId: "child-u",
+              title: "uncancellable",
+              state: { state: "running" },
+            }),
+          ],
+        }),
+      );
+      client = connect({ env: { ...testEnv(rig), OMO_HARNESS_DRIVERS: drivers }, home: rig.base });
+      const thread = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+        .thread;
+
+      expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+      const seen = new Set<string>();
+      for await (const ev of client.events({ thread, replay: true, vocabulary: 2 })) {
+        if (isRecord(ev) && ev["kind"] === "subagent" && typeof ev["native_id"] === "string") {
+          seen.add(ev["native_id"]);
+          if (seen.has("child-c") && seen.has("child-u")) break;
+        }
+      }
+
+      ok(await client.thread_interrupt({ thread }));
+      const parentRead = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+      expect(parentRead.turn?.status).toBe("interrupted");
+
+      const cancels = parseFacts(await Bun.file(join(rig.base, "facts.ndjson")).text()).flatMap(
+        (fact) => {
+          if (fact.kind !== "stdin") return [];
+          const frame: unknown = JSON.parse(fact.text);
+          return isRecord(frame) &&
+            frame["method"] === "session/cancel" &&
+            isRecord(frame["params"])
+            ? [frame["params"]["sessionId"]]
+            : [];
+        },
+      );
+      expect(cancels).toContain("child-c");
+      expect(cancels).not.toContain("child-u");
+
+      const parentRows = (await lines(thread)).filter((line) => line["kind"] === "subagent");
+      const cRows = parentRows.filter((row) => row["native_id"] === "child-c");
+      const uRows = parentRows.filter((row) => row["native_id"] === "child-u");
+      expect(cRows.filter((row) => row["state"] === "cancelled")).toHaveLength(1);
+      expect(cRows.at(-1)?.["orphaned"]).not.toBe(true);
+      expect(uRows.at(-1)?.["orphaned"]).toBe(true);
+
+      const cThread = String(cRows.at(-1)?.["thread"]);
+      const uThread = String(uRows.at(-1)?.["thread"]);
+      expect(ok(await client.thread_read({ thread: cThread })).turn?.status).toBe("canceled");
+      expect(ok(await client.thread_read({ thread: uThread })).turn?.status).not.toBe("canceled");
+    }, 60_000);
+  }
+}

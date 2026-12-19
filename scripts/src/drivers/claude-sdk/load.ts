@@ -86,6 +86,7 @@ export type SdkOptions = {
   readonly pathToClaudeCodeExecutable?: string;
   readonly extraArgs?: Record<string, string | null>;
   readonly stderr?: (data: string) => void;
+  readonly forwardSubagentText?: boolean;
   readonly spawnClaudeCodeProcess?: (options: SdkSpawnOptions) => SdkSpawned;
 };
 

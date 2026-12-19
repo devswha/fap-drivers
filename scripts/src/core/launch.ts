@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { capture } from "../device/reach.ts";
 import { deliveryUnknown } from "../device/omo-outcome.ts";
-import { bunBinary, childEnv, handedEnv, refuseEnv, type Settings } from "./env.ts";
+import {
+  bunBinary,
+  childEnv,
+  handedEnv,
+  handedSecretNames,
+  refuseEnv,
+  type Settings,
+} from "./env.ts";
+import { handedPayload } from "./secret-parts.ts";
 import { checkOf } from "./env-check.ts";
 import { asNumber, now, readJson } from "./files.ts";
 import type { TurnId } from "./ids.ts";
@@ -115,7 +123,7 @@ const startHanded = async (
     const made = await capture(settings, ["mkfifo", "-m", "600", fifo]);
     if (made.exit_code !== 0) throw new Error("Could not create the environment pipe.");
     await startInTerminal(settings, [...argv, "--env-fifo", fifo], true);
-    await writeFifo(fifo, JSON.stringify(handed));
+    await writeFifo(fifo, handedPayload(handed, handedSecretNames(settings)));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -219,7 +227,7 @@ export const ensureRunner = async (
       // after (a device's one-shot call) would otherwise take an unwritten handover with it, as a
       // Blob stdin does where the parent writes it from its own loop (macOS). Never on disk.
       if (check !== undefined && typeof runner.stdin === "object") {
-        await runner.stdin.write(JSON.stringify(handed));
+        await runner.stdin.write(handedPayload(handed, handedSecretNames(settings)));
         await runner.stdin.end();
       }
     }
