@@ -7,7 +7,7 @@ import { now, type Json } from "../disk/files.ts";
 import type { ThreadId } from "../primitives/ids.ts";
 import { targeted, withOperation } from "../receipts/operation.ts";
 import { Refusal } from "../primitives/result.ts";
-import { saveRecord, threadPath, type ThreadRecord } from "../thread-store/store.ts";
+import { withRecord, saveRecord, threadPath, type ThreadRecord } from "../thread-store/store.ts";
 import { requireOpen } from "../thread-store/target.ts";
 import { entryReader } from "../events/transcript.ts";
 
@@ -76,40 +76,42 @@ const unknownOption = (config_id: string): Refusal =>
 
 export const setConfig = (settings: Settings, params: ConfigSetParams): Promise<Configured> =>
   withOperation(settings, scope(params), async (located) => {
-    const record = requireOpen(targeted(located).record);
-    const options = await reported(record, settings.stateDir);
-    if (params.value === null) {
-      const held = record.config ?? {};
-      if (!Object.hasOwn(held, params.config_id)) {
-        if (!options.some((each) => each["id"] === params.config_id)) {
-          throw unknownOption(params.config_id);
+    return withRecord(settings.stateDir, targeted(located).record.thread, async (current) => {
+      const record = requireOpen(current);
+      const options = await reported(record, settings.stateDir);
+      if (params.value === null) {
+        const held = record.config ?? {};
+        if (!Object.hasOwn(held, params.config_id)) {
+          if (!options.some((each) => each["id"] === params.config_id)) {
+            throw unknownOption(params.config_id);
+          }
+          return configured(record, options);
         }
-        return configured(record, options);
+        const { [params.config_id]: _removed, ...remaining } = held;
+        const { config: _old, ...rest } = record;
+        const next: ThreadRecord = {
+          ...rest,
+          ...(Object.keys(remaining).length > 0 ? { config: remaining } : {}),
+          updated_at: now(),
+        };
+        await saveRecord(settings.stateDir, next);
+        return configured(next, options);
       }
-      const { [params.config_id]: _removed, ...remaining } = held;
-      const { config: _old, ...rest } = record;
+      const problem = configProblem(options, params.config_id, params.value);
+      if (problem !== undefined) {
+        throw new Refusal("invalid_arguments", `${problem}.`, {
+          next_action: "Call thread_config_get for the options and the values each takes.",
+          details: { config_id: params.config_id },
+        });
+      }
+      // Stored even when the agent reports holding it: an agent process started later, which may
+      // open a fresh session, is handed only what the thread holds.
       const next: ThreadRecord = {
-        ...rest,
-        ...(Object.keys(remaining).length > 0 ? { config: remaining } : {}),
+        ...record,
+        config: { ...record.config, [params.config_id]: params.value },
         updated_at: now(),
       };
       await saveRecord(settings.stateDir, next);
       return configured(next, options);
-    }
-    const problem = configProblem(options, params.config_id, params.value);
-    if (problem !== undefined) {
-      throw new Refusal("invalid_arguments", `${problem}.`, {
-        next_action: "Call thread_config_get for the options and the values each takes.",
-        details: { config_id: params.config_id },
-      });
-    }
-    // Stored even when the agent reports holding it: an agent process started later, which may
-    // open a fresh session, is handed only what the thread holds.
-    const next: ThreadRecord = {
-      ...record,
-      config: { ...record.config, [params.config_id]: params.value },
-      updated_at: now(),
-    };
-    await saveRecord(settings.stateDir, next);
-    return configured(next, options);
+    });
   });

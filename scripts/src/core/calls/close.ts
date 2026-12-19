@@ -12,8 +12,8 @@ import { type ThreadId, type TurnId } from "../primitives/ids.ts";
 import { claimLock, processStart, releaseLock, type RunnerLock } from "../process/lock.ts";
 import { finalizeReceipt, cachedRefusal, Refusal } from "../primitives/result.ts";
 import {
-  readRecord,
   readSession,
+  withRecord,
   saveRecord,
   threadPath,
   type ThreadRecord,
@@ -67,13 +67,19 @@ const takeGuard = async (guardDir: string, mine: RunnerLock): Promise<number | u
 const closeGuarded = async (settings: Settings, found: ThreadRecord): Promise<Closed> => {
   const thread = found.thread;
   const dir = threadPath(settings.stateDir, thread);
-  const record = (await readRecord(dir)) ?? found;
-  if (record.closed_at !== undefined) return { thread, closed: true, reason: "already_closed" };
-  const closing =
-    record.closing_at === undefined ? { ...record, closing_at: now(), updated_at: now() } : record;
-  const cache = closeCache(settings.stateDir, closing);
-  if (record.closing_at === undefined) await saveRecord(settings.stateDir, closing);
-  else {
+  const transition = await withRecord(settings.stateDir, thread, async (record) => {
+    if (record.closed_at !== undefined) return { record, cache: undefined };
+    const closing =
+      record.closing_at === undefined
+        ? { ...record, closing_at: now(), updated_at: now() }
+        : record;
+    const cache = closeCache(settings.stateDir, closing);
+    if (record.closing_at === undefined) await saveRecord(settings.stateDir, closing);
+    return { record, cache };
+  });
+  const { record, cache } = transition;
+  if (cache === undefined) return { thread, closed: true, reason: "already_closed" };
+  if (record.closing_at !== undefined) {
     const confirmed = await cache.resume();
     if (confirmed !== undefined) return confirmed;
   }

@@ -20,6 +20,7 @@ import { firstView } from "../views/view-codec.ts";
 import {
   loadRecords,
   readSession,
+  withRecord,
   saveRecord,
   threadPath,
   type ThreadRecord,
@@ -69,13 +70,17 @@ export const listThreads = async (settings: Settings, params: ListParams): Promi
 const update = async (
   settings: Settings,
   record: ThreadRecord,
+  change: Partial<Pick<ThreadRecord, "model" | "reasoning" | "name" | "renamed" | "alias">>,
   apply?: () => Promise<boolean>,
 ): Promise<Updated> => {
-  const next = { ...record, updated_at: now() };
-  const updated = { thread: await threadView(settings.stateDir, next) };
-  if (await apply?.()) return cached(updated, () => saveRecord(settings.stateDir, next));
-  await saveRecord(settings.stateDir, next);
-  return updated;
+  const applied = await apply?.();
+  return withRecord(settings.stateDir, record.thread, async (current) => {
+    const next = { ...requireOpen(current), ...change, updated_at: now() };
+    const updated = { thread: await threadView(settings.stateDir, next) };
+    if (applied) return cached(updated, () => saveRecord(settings.stateDir, next));
+    await saveRecord(settings.stateDir, next);
+    return updated;
+  });
 };
 
 // A keyed update answers its first view again (keyed.ts).
@@ -101,7 +106,7 @@ export const renameThread = async (settings: Settings, params: RenameParams) => 
       ...(alias === undefined ? {} : { alias }),
     };
     checkNames(others, naming);
-    return update(settings, { ...requireOpen(record), ...naming });
+    return update(settings, record, naming);
   });
 };
 
@@ -139,7 +144,7 @@ export const setModel = (settings: Settings, params: SetModelParams) =>
     const named =
       params.provider === undefined ? params.model : `${params.provider}/${params.model}`;
     const model = await checkModel(settings, driver, named);
-    return update(settings, { ...open, model }, () =>
+    return update(settings, open, { model }, () =>
       reconfigure(settings, open, driver, { kind: "model", model }),
     );
   });
@@ -155,7 +160,7 @@ export const setReasoning = (settings: Settings, params: SetReasoningParams) =>
     }
     const driver = await threadDriver(open);
     requireCapability(driver, { kind: "reasoning", level: params.level });
-    return update(settings, { ...open, reasoning: params.level }, () =>
+    return update(settings, open, { reasoning: params.level }, () =>
       reconfigure(settings, open, driver, {
         kind: "reasoning",
         level: params.level,

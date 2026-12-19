@@ -1,3 +1,4 @@
+import { exclusively } from "../process/writers.ts";
 import { Refusal } from "../primitives/result.ts";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -264,6 +265,26 @@ export const loadRecords = async (stateDir: string): Promise<ThreadRecord[]> => 
 
 export const saveRecord = (stateDir: string, record: ThreadRecord): Promise<void> =>
   writeJson(recordFile(threadPath(stateDir, record.thread)), record);
+
+// The closing transition and every edit of an existing record share this scope.
+// Never hold it across a driver hook: a close must be able to finish during reconfigure.
+export const withRecord = <T>(
+  state: string,
+  thread: ThreadRecord["thread"],
+  run: (record: ThreadRecord) => Promise<T>,
+): Promise<T> => {
+  const dir = threadPath(state, thread);
+  return exclusively(
+    join(state, "record-edits", thread),
+    [dir],
+    async () => undefined,
+    async () => {
+      const current = await readRecord(dir);
+      if (current === undefined) throw new Refusal("not_found", `No thread is ${thread}.`);
+      return run(current);
+    },
+  );
+};
 
 const sessionFile = (threadDir: string): string => join(threadDir, "session.json");
 

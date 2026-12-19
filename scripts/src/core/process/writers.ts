@@ -4,7 +4,8 @@ import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { hasCode, isRecord } from "../disk/files.ts";
 import { identify, processStart } from "./process-identity.ts";
-import { enrol, holders, retire, sequence } from "./writer-ledger.ts";
+import { watchPaths } from "../disk/tail.ts";
+import { ledgerPath, StaleObservation, enrol, holders, retire, sequence } from "./writer-ledger.ts";
 
 // Readers of stores made by earlier versions also honour their per-thread markers.
 export const writersDir = (dir: string): string => join(dir, "writers");
@@ -158,4 +159,47 @@ export const otherWriters = async (dir: string, except?: string): Promise<boolea
     if (!hasCode(error, "ENOENT") && !hasCode(error, "ENOTDIR")) throw error;
   }
   return false;
+};
+
+/**
+ * Runs `run` as the one holder of the writer-ledger scope `dir`, after `check` passed at the epoch
+ * the lease is enrolled at: it waits while another holder runs, and checks again when someone
+ * enrolled in between. Any check-then-act on shared files (the writes admission, a rate limit)
+ * goes through here, so two callers never both pass one check.
+ */
+export const exclusively = async <T>(
+  dir: string,
+  watched: readonly string[],
+  check: () => Promise<void>,
+  run: () => Promise<T>,
+): Promise<T> => {
+  for (;;) {
+    const changes = watchPaths([ledgerPath(dir), ...watched]);
+    let seq: number;
+    try {
+      seq = sequence(dir);
+      if (await otherWriters(dir)) {
+        await changes.next();
+        continue;
+      }
+      await check();
+    } finally {
+      changes.close();
+    }
+    let lease: Awaited<ReturnType<typeof admit>>;
+    try {
+      lease = await admit(dir, seq);
+    } catch (error) {
+      if (error instanceof StaleObservation) continue;
+      throw error;
+    }
+    let value: T;
+    try {
+      value = await run();
+    } catch (error) {
+      dropLeases([lease]);
+      throw error;
+    }
+    return settleLeases(value, [lease]);
+  }
 };
