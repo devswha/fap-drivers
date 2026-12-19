@@ -19,7 +19,7 @@ export const openUnlessInterrupted = async (
   return (await untilInterrupted(settled, interrupted)) ?? { kind: "interrupted" };
 };
 
-// The ready probe and the session open can both wait for a silent harness.
+// Readiness, session opening and admission can all wait for a silent harness.
 export const untilInterrupted = async <T>(
   pending: Promise<T>,
   signal: AbortSignal,

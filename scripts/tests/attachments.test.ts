@@ -12,7 +12,19 @@ import { attachesVideo, codexInput } from "../src/drivers/codex-app/input.ts";
 import { appSpec } from "../src/drivers/codex-app/spec.ts";
 import { naming } from "../src/drivers/codex-app/title.ts";
 import { videoToolListed } from "../src/drivers/codex-app/video-tool.ts";
-import { context, input, THREAD, TURN } from "./support/fake-codex-app-child.ts";
+import {
+  context,
+  input,
+  THREAD,
+  TURN,
+  open,
+  opening,
+  reply as appReply,
+  completed,
+  ioWith,
+  methodsSent,
+} from "./support/fake-codex-app-child.ts";
+import { scriptedChild } from "./support/scripted-rpc.ts";
 
 // Attachments (sisyphuslabs/fap-drivers#47): a call's files become links, and the codex
 // app-server driver hands each link to codex the way codex takes that kind of file.
@@ -185,3 +197,47 @@ test("a video steers a running turn only once the thread is known to list the to
     params: { input: [{ type: "text" }, { type: "mention" }, { type: "text" }] },
   });
 });
+
+for (const probe of ["allowed", "refused", "silent"] as const) {
+  test(`interrupt during video admission prevents dispatch even when the probe is ${probe}`, async () => {
+    const asked = Promise.withResolvers<Frame>();
+    const cut = new AbortController();
+    const child = scriptedChild((frame, out) => {
+      if (opening(frame, out)) return;
+      if (frame["method"] === "mcpServerStatus/list") asked.resolve(frame);
+      if (frame["method"] === "turn/start") {
+        out(appReply(frame, { turn: { id: TURN, status: "inProgress", items: [] } }));
+        out(completed("completed"));
+      }
+    });
+    const conversation = open({ kind: "own" });
+    const running = conversation.run(
+      { ...input, ...requiredPrompt("watch", undefined, [mp4]) },
+      ioWith(child, { interrupted: cut.signal }),
+    );
+    const query = await asked.promise;
+    const answer = () =>
+      child.out({
+        ...listing(probe === "refused" ? {} : { "video_understanding.video_view": {} }),
+        id: query["id"],
+      });
+    cut.abort();
+    if (probe !== "silent") answer();
+    const outcome = await Promise.race([
+      running,
+      new Promise<"waiting">((resolve) => setImmediate(() => resolve("waiting"))),
+    ]);
+    if (probe === "silent") answer();
+    try {
+      await running;
+      expect(methodsSent(child)).not.toContain("turn/start");
+      expect(methodsSent(child)).not.toContain("turn/interrupt");
+      expect(outcome).toMatchObject({ status: "interrupted" });
+      const next = await conversation.run({ ...input, turn_id: "t0002" }, ioWith(child));
+      expect(next.status).toBe("success");
+      expect(methodsSent(child).filter((method) => method === "turn/start")).toHaveLength(1);
+    } finally {
+      await conversation.close();
+    }
+  });
+}

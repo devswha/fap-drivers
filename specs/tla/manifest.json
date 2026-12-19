@@ -117,6 +117,17 @@
         "scripts/src/driver-kit/rpc-peer.ts",
         "scripts/src/driver-kit/rpc-answers.ts"
       ]
+    },
+    {
+      "id": "rpc-admit",
+      "spec": "specs/tla/rpc-admit.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/rpc-open.ts",
+        "scripts/src/driver-kit/rpc-follow.ts",
+        "scripts/src/drivers/codex-app/spec.ts",
+        "scripts/src/drivers/codex-app/video-tool.ts"
+      ]
     }
   ]
 }

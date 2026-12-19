@@ -12,6 +12,7 @@ import { launchContext, mergeEnv } from "./frames.ts";
 import { systemClock, type Clock } from "./rpc-answers.ts";
 import { startRpcChild, type RpcChild } from "./rpc-child.ts";
 import { askOf, failed, follow, type Turn } from "./rpc-follow.ts";
+import { untilInterrupted } from "./rpc-open.ts";
 import { peering } from "./rpc-peer.ts";
 import { closingWithin, handshake } from "./rpc-start.ts";
 import { assertNever } from "../core/primitives/result.ts";
@@ -115,13 +116,22 @@ const open =
       if ("error" in got)
         return failed(got.error, io.interrupted.aborted, got.kind, got.next_action);
       if (io.interrupted.aborted) return { status: "interrupted", response: "" };
+      // Admission has no running turn to interrupt or steer. A late reply must not start one.
+      if (spec.admit !== undefined) {
+        try {
+          await untilInterrupted(spec.admit(input, askOf(got)), io.interrupted);
+        } catch (error) {
+          if (!(error instanceof StartRefused)) throw error;
+          return failed(error.message, io.interrupted.aborted, error.kind);
+        }
+        if (io.interrupted.aborted) return { status: "interrupted", response: "" };
+      }
       const id = Bun.randomUUIDv7();
       const turn: Turn<State> = { state: spec.init(input, id, ref), ref };
       try {
         return await follow(spec, got, turn, io, id, async (settled) => {
           let prompt: ReturnType<typeof spec.prompt>;
           try {
-            await spec.admit?.(input, askOf(got));
             prompt = spec.prompt(input, id, turn.ref, turn.state);
           } catch (error) {
             // A spec refuses a turn it cannot send, before anything reaches the harness.
