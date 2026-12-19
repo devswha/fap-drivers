@@ -6,7 +6,7 @@ import type { Settings } from "../env-secrets/env.ts";
 import { observeWork, workPaths } from "../turn-runner/observe-work.ts";
 import { shown, type ThreadEvent } from "../events/progress.ts";
 import { threadPath } from "../thread-store/store.ts";
-import { RESCAN_MS, systemWatching, watchPaths, type Changes } from "../disk/tail.ts";
+import { RESCAN_MS, systemWatching, watchPaths } from "../disk/tail.ts";
 import { locate } from "../thread-store/target.ts";
 import { entryReader, type StoredEntry } from "../events/transcript.ts";
 import { readTurns } from "../thread-store/turns.ts";
@@ -160,24 +160,11 @@ export const waitForPoll = async <T>(
   const deadline = systemWatching.now() + wait_ms;
   const unique = [...new Set(paths)];
   for (;;) {
-    const opened: { readonly close: () => void }[] = [];
-    let changes: Changes;
-    try {
-      changes = watchPaths(unique, RESCAN_MS, {
-        ...systemWatching,
-        after: (ms, signal) =>
-          systemWatching.after(Math.min(ms, deadline - systemWatching.now()), signal),
-        watch: (path, wake) => {
-          const watcher = systemWatching.watch(path, wake);
-          opened.push(watcher);
-          return watcher;
-        },
-      });
-    } catch (error) {
-      // A later path can disappear while the set is being armed, before we have a Changes to close.
-      for (const watcher of opened) watcher.close();
-      throw error;
-    }
+    const changes = watchPaths(unique, RESCAN_MS, {
+      ...systemWatching,
+      after: (ms, signal) =>
+        systemWatching.after(Math.min(ms, deadline - systemWatching.now()), signal),
+    });
     try {
       const { value, ready } = await scan();
       if (ready || systemWatching.now() >= deadline) return value;

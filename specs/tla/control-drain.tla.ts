@@ -1,6 +1,7 @@
 // The caller may win an exclusive settlement while the scanner or closer is active.
 let phase = "open";
 let waiting = true;
+let watcher = true;
 let scanning = true;
 let owner = "none";
 let callerWon = false;
@@ -20,7 +21,16 @@ export function scanFails() {
 }
 export function close() {
   if (phase !== "open") return;
+  phase = "waking";
+}
+export function wake() {
+  if (phase !== "waking") return;
   waiting = false;
+  phase = "releasing";
+}
+export function release() {
+  if (phase !== "releasing") return;
+  watcher = false;
   phase = "removing";
 }
 export function bellRemoved() {
@@ -48,6 +58,6 @@ export function refuseRemaining() {
   phase = failed ? "rejected" : "resolved";
 }
 const ended = () => phase === "resolved" || phase === "rejected";
-export const drained = () => !ended() || (!waiting && !scanning && owner !== "none");
+export const drained = () => !ended() || (!waiting && !watcher && !scanning && owner !== "none");
 export const exclusive = () => !callerWon || owner === "caller";
 export const visible = () => !failed || phase !== "resolved";

@@ -58,25 +58,41 @@ export const watchPaths = (
   rescan_ms = RESCAN_MS,
   watching: Watching = systemWatching,
 ): Changes => {
-  let wake: (() => void) | undefined;
+  const pending = new Set<() => void>();
+  const wake = (): void => {
+    for (const done of pending) done();
+  };
   let dirty = false;
   let closed = false;
   const poke = (): void => {
     dirty = true;
-    wake?.();
+    wake();
   };
   let unwatched = false;
-  const watchers = paths
-    .filter((path) => existsSync(path))
-    .flatMap((path) => {
+  const watchers: ReturnType<Watching["watch"]>[] = [];
+  const close = (failures: unknown[] = []): void => {
+    if (closed) return;
+    closed = true;
+    wake();
+    for (const watcher of watchers) {
       try {
-        return [watching.watch(path, poke)];
+        watcher.close();
       } catch (error) {
-        if (!exhausted(error)) throw error;
-        unwatched = true;
-        return [];
+        failures.push(error);
       }
-    });
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Watch teardown failed");
+  };
+  for (const path of paths) {
+    if (!existsSync(path)) continue;
+    try {
+      watchers.push(watching.watch(path, poke));
+    } catch (error) {
+      if (!exhausted(error)) close([error]);
+      unwatched = true;
+    }
+  }
   const wait_ms = unwatched ? Math.min(rescan_ms, UNWATCHED_RESCAN_MS) : rescan_ms;
   return {
     poke,
@@ -92,19 +108,15 @@ export const watchPaths = (
         const done = (): void => {
           if (rescan.signal.aborted) return;
           rescan.abort();
-          if (wake === done) wake = undefined;
+          pending.delete(done);
           dirty = false;
           resolve();
         };
-        wake = done;
+        pending.add(done);
         void watching.after(wait_ms, rescan.signal).then(done);
       });
     },
-    close: () => {
-      closed = true;
-      for (const watcher of watchers) watcher.close();
-      wake?.();
-    },
+    close: () => close(),
   };
 };
 
