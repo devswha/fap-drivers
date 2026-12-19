@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createExclusive, hasCode, now, readJson } from "../disk/files.ts";
-import { isTurnId, TurnId } from "../primitives/ids.ts";
+import { compareTurnIds, isTurnId, TurnId } from "../primitives/ids.ts";
 import { threadPath, withRecord, type ThreadRecord } from "./store.ts";
 import { requireOpen } from "./target.ts";
 
@@ -53,7 +53,7 @@ export const listSlots = async (threadDir: string): Promise<TurnId[]> => {
     if (hasCode(error, "ENOENT")) return [];
     throw error;
   }
-  return names.filter(isTurnId).sort();
+  return names.filter(isTurnId).sort(compareTurnIds);
 };
 
 // Creating the folder is the reservation, so two senders can never take the same number.
@@ -65,7 +65,11 @@ export const reserveSlot = async (threadDir: string): Promise<TurnId> => {
   } catch (error) {
     if (!hasCode(error, "EEXIST")) throw error;
   }
-  for (let number = (await listSlots(threadDir)).length + 1; ; number += 1) {
+  // Imports and prior withdrawals can leave holes. Appending by count would
+  // put the new message ahead of older turns still in the queue.
+  const last = (await listSlots(threadDir)).at(-1);
+  const highest = last === undefined ? 0n : BigInt(last.slice(1));
+  for (let number = highest + 1n; ; number += 1n) {
     const slot = TurnId(`t${String(number).padStart(4, "0")}`);
     try {
       await mkdir(turnFiles(threadDir, slot).dir);

@@ -5,7 +5,7 @@ import { readTurns as importedTurns } from "../src/core/create/import-agy-source
 import { now, writeJson } from "../src/core/disk/files.ts";
 import { openEventLog } from "../src/core/events/events.ts";
 import { TurnId } from "../src/core/primitives/ids.ts";
-import { turnFiles } from "../src/core/thread-store/slots.ts";
+import { reserveSlot, turnFiles } from "../src/core/thread-store/slots.ts";
 import { readRecord } from "../src/core/thread-store/store.ts";
 import { finishTurn } from "../src/core/thread-store/turns.ts";
 import { firstMessage, SESSION_LOST } from "../src/core/turn-runner/first-message.ts";
@@ -62,3 +62,7 @@ for (const from_turn of [earlier, later]) {
     expect(ended).toEqual(from_turn === earlier ? [earlier, later] : [later]);
   });
 }
+
+test("new reservations follow the highest imported id even when slots are sparse", async () => {
+  expect(await reserveSlot(dir)).toBe(TurnId("t10001"));
+});

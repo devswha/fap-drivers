@@ -4,8 +4,16 @@ let older = "queued";
 let newer = "queued";
 let restored = false;
 let replay = "waiting";
-const precedes = () => "t9999" < "t10000";
+let appended = 0;
+const before = (left: string, right: string) =>
+  left.length === right.length ? left < right : left.length < right.length;
+const precedes = () => before("t9999", "t10000");
 
+export function append() {
+  if (appended !== 0) return;
+  const last = precedes() ? 10000 : 9999;
+  appended = last + 1;
+}
 export function startOlder() {
   if (older === "queued" && (newer === "done" || precedes())) older = "running";
 }
@@ -28,3 +36,4 @@ export function replayFromOlder() {
 export const fifo = () => newer === "queued" || older === "lost";
 export const sessionRestored = () => newer === "queued" || restored;
 export const inclusiveReplay = () => replay !== "olderOnly";
+export const appendAfterImport = () => appended === 0 || appended > 10000;

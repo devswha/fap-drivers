@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PRESETS } from "../../driver-kit/capabilities.ts";
 import { CONTRACT_VERSION } from "../../driver-kit/contract.ts";
 import { asNumber, asText, asTexts, hasCode, readJson, type Json } from "../disk/files.ts";
-import { isThreadId, isTurnId, ThreadId, TurnId } from "../primitives/ids.ts";
+import { isThreadId, compareTurnIds, isTurnId, ThreadId, TurnId } from "../primitives/ids.ts";
 import { identify, type Liveness } from "../process/lock.ts";
 import { threadPath, type ThreadRecord } from "../thread-store/store.ts";
 import { FINAL } from "../thread-store/turns.ts";
@@ -126,7 +126,7 @@ const readTurn = async (dir: string, id: TurnId): Promise<SourceTurn> => {
 };
 
 export const readTurns = async (dir: string): Promise<SourceTurn[]> => {
-  const ids = (await listed(join(dir, "turns"))).filter(isTurnId).sort();
+  const ids = (await listed(join(dir, "turns"))).filter(isTurnId).sort(compareTurnIds);
   return Promise.all(ids.map((id) => readTurn(dir, TurnId(id))));
 };
 
