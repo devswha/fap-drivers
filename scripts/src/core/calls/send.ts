@@ -1,6 +1,7 @@
 import type { Infer } from "../../../vendor/surface/index.ts";
 import type { inputs } from "../../ops/fields.ts";
 import type { Parsed } from "../../ops/parse.ts";
+import { isBorrowed, requireOwner } from "../../bridges/borrowed-terminal.ts";
 import { ownerAddress } from "../thread-store/target.ts";
 import { readCeilings, requirePresetCeiling } from "../env-secrets/access.ts";
 import { requireCapability } from "../../driver-kit/capabilities.ts";
@@ -92,7 +93,7 @@ export const deliver = async (
       ...(check === undefined ? {} : { env: check }),
     },
   );
-  await ensureRunner(settings, dir, request.turn_id);
+  await ensureRunner(settings, dir, request.turn_id, false, isBorrowed(record));
   return receiptOf(settings, record, request.turn_id, delivery);
 };
 
@@ -183,6 +184,7 @@ const sendOwned = async (
     );
     const record = original ? owner : requireOpen(owner);
     refuseSubagentSend(record);
+    if (isBorrowed(record)) requireOwner(settings, record.thread);
     await requireSharedEnv(settings, record);
     if (original?.turn_id !== undefined && call !== undefined) {
       // Checked before an earlier receipt is answered: it stands for values its runner has.
@@ -197,7 +199,7 @@ const sendOwned = async (
         owner.closing_at === undefined &&
         (await owesWork(dir, original.turn_id))
       )
-        await ensureRunner(settings, dir, original.turn_id, true);
+        await ensureRunner(settings, dir, original.turn_id, true, isBorrowed(owner));
       const first = await replaySend(settings, owner, original.turn_id);
       return repair ? cached(first, () => remember(settings.stateDir, call, original)) : first;
     }

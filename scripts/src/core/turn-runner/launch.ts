@@ -95,6 +95,7 @@ export const ensureRunner = async (
   threadDir: string,
   published?: TurnId,
   accepted = false,
+  inProcess = false,
 ): Promise<void> => {
   const handed = handedEnv(settings);
   // The lock holds salted hashes of the handed values (never the values), which the runner keeps.
@@ -111,7 +112,7 @@ export const ensureRunner = async (
       if (published !== undefined && !accepted) await withdrawSlot(threadDir, published);
       throw refusedEnv(handed);
     });
-    if (held !== "taken") await ensureRunner(settings, threadDir, published, accepted);
+    if (held !== "taken") await ensureRunner(settings, threadDir, published, accepted, inProcess);
     return;
   }
   // Values that were handed and never taken: this call's own slot goes, and it is refused by
@@ -132,6 +133,16 @@ export const ensureRunner = async (
   let pid: number | undefined;
   let ended: Promise<unknown> = new Promise(() => undefined);
   try {
+    // A borrowed terminal's writer lives in the owner application. Use the
+    // same queue, runner lock, interrupt watcher and turn journal there.
+    if (inProcess) {
+      const { runThread } = await import("./runner.ts");
+      await recordSpawn(threadDir, claim.generation, process.pid);
+      void runThread(threadDir, { generation: claim.generation, env: settings.env }).catch(() =>
+        releaseFailure(threadDir, claim.generation, claim.lock),
+      );
+      return;
+    }
     // Every runner a launcher starts waits for that launcher's spawn record (spawnRecorded), after
     // it has read what was handed to it.
     const argv = [bunBinary(), RUNNER, threadDir, String(claim.generation), AWAIT_SPAWN];

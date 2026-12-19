@@ -2,6 +2,7 @@ import type { Infer } from "../../../vendor/surface/index.ts";
 import type { inputs } from "../../ops/fields.ts";
 import type { Parsed } from "../../ops/parse.ts";
 import { machineId, nodeId } from "../thread-store/origin.ts";
+import { isBorrowed, borrowedRef } from "../../bridges/borrowed-terminal.ts";
 import { liveTerminal } from "../../bridges/terminal-owner.ts";
 import { hostOf, type Settings } from "../env-secrets/env.ts";
 import { heldRequests, readRequests, type PendingRequest } from "../requests/request-log.ts";
@@ -35,11 +36,13 @@ export const liveThreadView = async (
 ): Promise<ThreadView> => {
   const view = await threadView(settings.stateDir, record);
   if (record.closed_at !== undefined || record.closing_at !== undefined) return view;
-  const ref = await liveTerminal(
-    threadPath(settings.stateDir, record.thread),
-    record.thread,
-    hostOf(settings),
-  );
+  const ref = isBorrowed(record)
+    ? await borrowedRef(settings, record.thread)
+    : await liveTerminal(
+        threadPath(settings.stateDir, record.thread),
+        record.thread,
+        hostOf(settings),
+      );
   return ref === undefined ? view : { ...view, terminal_ref: ref };
 };
 

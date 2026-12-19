@@ -1,3 +1,4 @@
+import { isBorrowed } from "../../bridges/borrowed-terminal.ts";
 import { join } from "node:path";
 import { Refusal } from "../primitives/result.ts";
 import { nodeId } from "../thread-store/origin.ts";
@@ -130,6 +131,8 @@ export const handoffWrites = (
             next_action: "Name the thread that should write it from now on.",
           },
         );
+      if (isBorrowed(holder) || isBorrowed(target))
+        throw new Refusal("scope_denied", "Release a borrowed terminal through its owner.");
       refuseOthers(holder, caller.id, caller.machine);
       // One transfer can remove only one source. Repair a split before moving it elsewhere.
       if (sources.length > 1)

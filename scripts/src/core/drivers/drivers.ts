@@ -1,3 +1,4 @@
+import { isBorrowed, borrowedSurface } from "../../bridges/borrowed-terminal.ts";
 import { probeAction } from "./probe-actions.ts";
 import { maskText } from "../redaction/redact.ts";
 import type {
@@ -59,13 +60,22 @@ export const findDriver = async (
   );
 };
 
+// Only the local owner can create this record. Keep it out of surface
+// selection and ensure even a lost binding never falls back to a launch.
+function recordedSurface(record: ThreadRecord, driver: Driver) {
+  const id = record.surface ?? legacySurface(driver);
+  if (!isBorrowed(record)) return findSurface(driver, id);
+  const interactive = findSurface(driver, "terminal-interactive");
+  return interactive?.capabilities.interactive_terminal ? borrowedSurface(interactive) : undefined;
+}
+
 /**
  * The surface a thread runs on: the one recorded at create, else the driver's legacy one, with the
  * capabilities its probe granted at create when it probes.
  */
 export const threadSurface = (record: ThreadRecord, driver: Driver): Surface => {
   const id = record.surface ?? legacySurface(driver);
-  const found = findSurface(driver, id);
+  const found = recordedSurface(record, driver);
   if (found !== undefined) return withRecorded(record, found);
   throw new Refusal("driver_changed", `The ${record.harness} driver has no surface "${id}".`, {
     next_action: "Create a new thread.",
@@ -89,7 +99,7 @@ export const pinnedSurface = async (
 ): Promise<OnSurface | { readonly reason: string }> => {
   const pinned = await loadPinned(record.driver, kit, builtin_dir);
   if (!("driver" in pinned)) return pinned;
-  const found = findSurface(pinned.driver, record.surface ?? legacySurface(pinned.driver));
+  const found = recordedSurface(record, pinned.driver);
   if (found === undefined) return { reason: `no surface "${record.surface ?? ""}"` };
   const surface = withRecorded(record, found);
   return { driver: onSurface(pinned.driver, surface), surface };

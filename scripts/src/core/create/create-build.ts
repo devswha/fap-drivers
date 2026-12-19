@@ -1,3 +1,4 @@
+import { BORROWED } from "../../bridges/borrowed-terminal.ts";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { LoadedDriver } from "../../driver-kit/registry.ts";
@@ -101,12 +102,25 @@ export const build = async (
     ...needsOf(input, wanted),
     ceiling: ceilings.preset_ceiling,
   });
+  if (
+    settings.borrowTerminal &&
+    (pin.origin !== "builtin" ||
+      made.device !== undefined ||
+      surface.id !== "terminal-interactive" ||
+      input.prompt !== undefined ||
+      input.content !== undefined)
+  )
+    throw new Refusal(
+      "unsupported",
+      "Only a promptless local interactive terminal can be borrowed.",
+    );
   const driver = onSurface(made.driver, surface);
   const planned = await plan(settings, input, { driver, device: made.device }, ceilings);
   const name = input.name ?? `${driver.id}-${thread.slice(-8)}`;
   const alias = input.alias === undefined ? {} : { alias: input.alias };
   checkNames(await loadRecords(settings.stateDir), { name, ...alias });
   const dir = threadPath(settings.stateDir, thread);
+  settings.borrowTerminal?.(dir);
   try {
     await mkdir(join(dir, "turns"), { recursive: true });
     {
@@ -149,7 +163,7 @@ export const build = async (
         ...(input.name === undefined ? {} : { renamed: true as const }),
         harness: driver.id,
         driver: pin,
-        surface: surface.id,
+        surface: settings.borrowTerminal ? BORROWED : surface.id,
         ...(surface.probe === undefined ? {} : { capabilities: surface.capabilities }),
         cwd: planned.cwd,
         workspace: settings.workspace,

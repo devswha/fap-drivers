@@ -58,6 +58,8 @@ export type ConnectOptions = {
 };
 
 export type Settings = {
+  /** Internal to the local borrowTerminal entry point. Never parsed from a call. */
+  readonly borrowTerminal?: (dir: string) => void;
   readonly createPlace?: CreateMachine;
   readonly received?: "bare" | "exact";
   /** A locally kept record selected on a named machine, separate from the submitted key arguments. */
