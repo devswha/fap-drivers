@@ -32,24 +32,39 @@ console.log("SPILLED");
 await new Promise(() => undefined);
 `;
 
-test("a writer killed inside its transaction leaves a ledger every reader still reads", async () => {
+const exercise = async (ending: "crash" | "eof") => {
   const dir = join(rig.base, "state", "threads", "t");
   mkdirSync(dir, { recursive: true });
   const held = enrol(dir, "kept");
   const before = sequence(dir);
   const writer = Bun.spawn([BUN, "-e", KILLED_WRITER, ledgerPath(dir)], {
+    stdin: "pipe",
     stdout: "pipe",
     stderr: "inherit",
   });
-  await readUntil(writer.stdout, (text) => text.includes("SPILLED"));
-  writer.kill("SIGKILL");
-  await writer.exited;
-  const hot = existsSync(`${ledgerPath(dir)}-journal`);
+  try {
+    await readUntil(writer.stdout, (text) => text.includes("SPILLED"));
+    if (ending === "crash") {
+      writer.kill("SIGKILL");
+      await writer.exited;
+      expect(writer.signalCode).toBe("SIGKILL");
+      expect(existsSync(`${ledgerPath(dir)}-journal`)).toBe(true);
+    } else {
+      await writer.stdin.end();
+      expect(await writer.exited).toBe(0);
+      expect(existsSync(`${ledgerPath(dir)}-journal`)).toBe(false);
+    }
+    expect(holders(dir).map((row) => row.token)).toEqual(["kept"]);
+    expect(sequence(dir)).toBe(before);
+  } finally {
+    writer.kill();
+    await writer.exited;
+    held.leave();
+  }
+};
 
-  const rows = holders(dir);
+test("a writer killed inside its transaction leaves a ledger every reader still reads", () =>
+  exercise("crash"),
+);
 
-  expect(hot).toBe(true);
-  expect(rows.map((row) => row.token)).toEqual(["kept"]);
-  expect(sequence(dir)).toBe(before);
-  held.leave();
-});
+test("losing the parent pipe rolls back the fixture without a crash", () => exercise("eof"));
