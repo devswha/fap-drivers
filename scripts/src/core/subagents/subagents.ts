@@ -23,10 +23,11 @@ import type { VocabularyBody } from "../events/vocabulary.ts";
 
 type Open = { readonly turn: TurnId; readonly narrator: Narrator; said: string };
 type Child = {
-  readonly thread: ThreadId;
+  readonly record: ThreadRecord;
+  readonly owner: Child | undefined;
   readonly dir: string;
   readonly log: EventLog;
-  readonly parent_turn_id: string;
+  readonly parent_turn_id: TurnId;
   turns: number;
   open: Open | undefined;
   cancellable: boolean;
@@ -51,7 +52,7 @@ const said = (event: VocabularyBody): string => {
 
 export type Subagents = {
   /** The parent's row for `event`, the child made first when the row announces it. */
-  readonly row: (event: SubagentBody, parent_turn_id: TurnId) => SubagentBody;
+  readonly row: (event: SubagentBody, parent_turn_id: TurnId) => SubagentBody | undefined;
   /** Writes a child's event to its own thread; answers the parent's row when the event changes it. */
   readonly tell: (native: string, event: VocabularyBody) => SubagentBody | undefined;
   /** Ends cancellable open children as canceled and marks non-cancellable ones orphaned on parent interrupt. */
@@ -66,37 +67,45 @@ export const openSubagents = (
 ): Subagents => {
   const children = new Map<string, Child>();
   const stateDir = dirname(dirname(parentDir));
-  const parentNode = nodeId(machine, parent.thread);
 
-  const make = (native: string, row: SubagentBody, parent_turn_id: string): Child => {
+  const make = (
+    native: string,
+    row: SubagentBody,
+    parent_turn_id: TurnId,
+    owner: Child | undefined,
+  ): Child => {
+    const source = owner?.record ?? parent;
+    const parentNode = nodeId(machine, source.thread);
     const thread = ThreadId(Bun.randomUUIDv7());
     const dir = join(stateDir, "threads", thread);
     mkdirSync(join(dir, "turns"), { recursive: true });
     const at = now();
-    const { idempotency_key: _k, idempotency_fingerprint: _f, alias: _a, ...inherited } = parent;
-    writeSync(join(dir, "thread.json"), {
+    const { idempotency_key: _k, idempotency_fingerprint: _f, alias: _a, ...inherited } = source;
+    const record: ThreadRecord = {
       ...inherited,
       thread,
-      name: `${parent.name}/${row.title ?? native}`,
+      name: `${source.name}/${row.title ?? native}`,
       subagent: {
-        parent_thread: parent.thread,
+        parent_thread: source.thread,
         parent_turn_id,
         native_id: native,
         ...(row.tool_call_id === undefined ? {} : { tool_call_id: row.tool_call_id }),
       },
       origin: extendOrigin(
         { kind: "harness_thread", id: parentNode, machine },
-        parent.origin,
+        source.origin,
         "local",
         at,
       ),
       created_at: at,
       updated_at: at,
-    });
+    };
+    writeSync(join(dir, "thread.json"), record);
     // The parent's runner holds the child: it is live exactly while that runner is.
     writeSync(lockPath(dir, 1), { at, pid: process.pid });
     return {
-      thread,
+      record,
+      owner,
       dir,
       log: openEventLog(dir),
       parent_turn_id,
@@ -139,33 +148,54 @@ export const openSubagents = (
     clearedOrphan: boolean,
   ): SubagentBody => ({
     ...row,
-    thread: child.thread,
+    thread: child.record.thread,
     native_id: native,
     parent_turn_id: child.parent_turn_id,
     ...(clearedOrphan && row.orphaned === undefined ? { orphaned: false } : {}),
   });
 
+  const announce = (event: SubagentBody, source: TurnId | Child) => {
+    const native = event.native_id ?? event.thread;
+    const known = children.get(native);
+    const owner = typeof source === "string" ? undefined : source;
+    if (known !== undefined && known.owner !== owner) return undefined;
+    const parent_turn_id =
+      typeof source === "string"
+        ? source
+        : (known?.parent_turn_id ??
+          (source.open ?? begin(source, { kind: "subagent", thread: source.record.thread })).turn);
+    const child = known ?? make(native, event, parent_turn_id, owner);
+    children.set(native, child);
+    if (event.capabilities !== undefined)
+      child.cancellable = event.capabilities.cancel !== undefined;
+    if (event.state !== undefined) child.state = event.state;
+    const clearedOrphan = child.orphaned;
+    child.orphaned = false;
+    const ending = event.state === undefined ? undefined : ENDS[event.state];
+    if (ending !== undefined) end(child, ending);
+    else if (child.open === undefined && (known === undefined || event.state !== undefined))
+      begin(child, event);
+    return linked(event, native, child, clearedOrphan);
+  };
+
+  // A descendant's state belongs to its immediate parent, never the runner's stream.
+  const publish = (child: Child, row: SubagentBody): SubagentBody | undefined => {
+    if (child.owner === undefined) return row;
+    child.owner.open?.narrator.emit({ type: "vocabulary", event: row });
+    return undefined;
+  };
+
   return {
     knows: (native) => children.has(native),
-    row: (event, parent_turn_id) => {
-      const native = event.native_id ?? event.thread;
-      const known = children.get(native);
-      const child = known ?? make(native, event, parent_turn_id);
-      children.set(native, child);
-      if (event.capabilities !== undefined)
-        child.cancellable = event.capabilities.cancel !== undefined;
-      if (event.state !== undefined) child.state = event.state;
-      const clearedOrphan = child.orphaned;
-      child.orphaned = false;
-      const ending = event.state === undefined ? undefined : ENDS[event.state];
-      if (ending !== undefined) end(child, ending);
-      else if (child.open === undefined && (known === undefined || event.state !== undefined))
-        begin(child, event);
-      return linked(event, native, child, clearedOrphan);
-    },
+    row: announce,
     tell: (native, event) => {
       const child = children.get(native);
       if (child === undefined) return undefined;
+      if (event.kind === "subagent") {
+        const row = announce(event, child);
+        if (row !== undefined) child.open?.narrator.emit({ type: "vocabulary", event: row });
+        return undefined;
+      }
       const state = childState(event);
       const ending = state === undefined ? undefined : ENDS[state];
       if (child.open === undefined && ending !== undefined) return undefined;
@@ -179,44 +209,29 @@ export const openSubagents = (
       child.state = state;
       const row: SubagentBody = {
         kind: "subagent",
-        thread: child.thread,
+        thread: child.record.thread,
         state,
         ...(event.kind === "request" ? { request_id: event.request_id } : {}),
       };
-      return linked(row, native, child, clearedOrphan);
+      return publish(child, linked(row, native, child, clearedOrphan));
     },
     onParentInterrupt: (emit) => {
-      for (const [native, child] of children) {
-        if (child.open === undefined) continue;
+      // Registration is parent-first. Settle descendants before closing their parent's log.
+      for (const [native, child] of [...children].reverse()) {
+        if (child.open === undefined || child.orphaned) continue;
         if (child.cancellable) {
           end(child, "canceled");
           child.state = "cancelled";
-          child.orphaned = false;
-          emit({
-            type: "vocabulary",
-            event: {
-              kind: "subagent",
-              thread: child.thread,
-              native_id: native,
-              parent_turn_id: child.parent_turn_id,
-              state: "cancelled",
-            },
-          });
-          continue;
-        }
-        if (child.orphaned) continue;
-        child.orphaned = true;
-        emit({
-          type: "vocabulary",
-          event: {
-            kind: "subagent",
-            thread: child.thread,
-            native_id: native,
-            parent_turn_id: child.parent_turn_id,
-            state: child.state ?? "running",
-            orphaned: true,
-          },
+        } else child.orphaned = true;
+        const row = publish(child, {
+          kind: "subagent",
+          thread: child.record.thread,
+          native_id: native,
+          parent_turn_id: child.parent_turn_id,
+          state: child.state ?? "running",
+          ...(child.orphaned ? { orphaned: true } : {}),
         });
+        if (row !== undefined) emit({ type: "vocabulary", event: row });
       }
     },
   };
@@ -239,6 +254,8 @@ export const routed =
       if (row !== undefined) emit({ type: "vocabulary", event: row });
       return;
     }
-    if (event.event.kind === "subagent") emit({ ...rest, event: subagents.row(event.event, turn) });
-    else emit(rest);
+    if (event.event.kind === "subagent") {
+      const row = subagents.row(event.event, turn);
+      if (row !== undefined) emit({ ...rest, event: row });
+    } else emit(rest);
   };

@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { asText, isRecord } from "../disk/files.ts";
 import { Refusal } from "../primitives/result.ts";
 
@@ -31,10 +30,6 @@ export const subagentLink = (value: unknown): SubagentLink | undefined => {
 };
 
 type Linked = { readonly thread: string; readonly subagent?: SubagentLink };
-
-/** The thread whose runner holds a thread's requests: a subagent's parent, else the thread. */
-export const holderDir = (stateDir: string, record: Linked): string =>
-  join(stateDir, "threads", record.subagent?.parent_thread ?? record.thread);
 
 /** A subagent takes no message: no harness the host drives offers one yet. */
 export const refuseSubagentSend = (record: Linked): void => {
