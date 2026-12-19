@@ -203,17 +203,42 @@ test("a caller's cancel, the turn's end, and the agent's own cancel each answer 
   expect(told().at(-1)).toMatchObject({ kind: "request_resolved", outcome: "cancelled" });
 });
 
-test.each(["v1", "v2"] as const)(
-  "on %s a request the agent withdraws with $/cancel_request is answered -32800",
-  async (version) => {
-    const { peer } = start("full-access", "wait", {}, version);
-    const withdrawn = peer.serve(permission("3", "execute"));
-    expect(
-      peer.serve({ jsonrpc: "2.0", method: "$/cancel_request", params: { requestId: "3" } }),
-    ).toBeUndefined();
-    expect(await withdrawn).toMatchObject({ id: "3", error: { code: -32800 } });
-  },
-);
+for (const version of ["v1", "v2"] as const) {
+  for (const id of [3, "3"] as const) {
+    test(`${version} withdrawing the ${typeof id} id leaves the other permission open`, async () => {
+      const { peer, controls, ended } = start("full-access", "wait", {}, version);
+      const other = id === 3 ? "3" : 3;
+      const withdrawn = peer.serve({ ...permission("3", "execute"), id });
+      const pending = peer.serve({ ...permission("3", "read"), id: other });
+      try {
+        const requests = told().filter((event) => event.kind === "request");
+        expect(requests).toHaveLength(2);
+        const remaining = requests[1];
+        if (!remaining || !withdrawn || !pending) throw new Error("missing permission");
+        expect(
+          peer.serve({ jsonrpc: "2.0", method: "$/cancel_request", params: { requestId: id } }),
+        ).toBeUndefined();
+        expect(await Promise.race([withdrawn, pending])).toMatchObject({
+          id,
+          error: { code: -32800 },
+        });
+        await controls.post({
+          kind: "answer",
+          request_id: remaining.request_id,
+          option_id: "always",
+          by: { actor: "user" },
+        });
+        expect(await pending).toMatchObject({
+          id: other,
+          result: { outcome: { outcome: "selected", optionId: "always" } },
+        });
+      } finally {
+        ended.abort();
+        await Promise.all([withdrawn, pending]);
+      }
+    });
+  }
+}
 
 test("files: a read answers under every preset; a write is not served where it was not declared", async () => {
   const { peer } = start("read-only");
