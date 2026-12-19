@@ -12,7 +12,7 @@ import {
   type SteerSlot,
 } from "../thread-store/steers.ts";
 import { watchPaths } from "../disk/tail.ts";
-import { hangBell } from "../thread-store/inbox-bell.ts";
+import { closeListenerOnce, hangBell } from "../thread-store/inbox-bell.ts";
 
 // The steer runs as a normal turn in the place its sender reserved, with its sender's env check.
 // The request is the write that settles it: from then on the slot is a turn, and its receipt can
@@ -181,7 +181,7 @@ export const openInbox = (options: InboxOptions): Inbox => {
   }
   return {
     steers: steers(),
-    close: async () => {
+    close: closeListenerOnce(async () => {
       closed = true;
       changes.close();
       wake?.();
@@ -196,6 +196,6 @@ export const openInbox = (options: InboxOptions): Inbox => {
       await observe(() => settleSteers(threadDir, options.model));
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1) throw new AggregateError(failures, "Steer inbox failed");
-    },
+    }),
   };
 };

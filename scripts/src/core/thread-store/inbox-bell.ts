@@ -99,3 +99,10 @@ export const ringBell = async (threadDir: string, bell: Bell = "inbox"): Promise
   }
   await rung.promise;
 };
+
+// Replaying a drain could remove the next turn's bell. Start synchronously so
+// no offer can slip past close, and keep the original outcome even on failure.
+export const closeListenerOnce = (drain: () => Promise<void>): (() => Promise<void>) => {
+  let closing: Promise<void> | undefined;
+  return () => (closing ??= drain());
+};

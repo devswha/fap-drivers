@@ -11,7 +11,7 @@ import {
   type Json,
 } from "../disk/files.ts";
 import type { TurnId } from "../primitives/ids.ts";
-import { hangBell, ringBell } from "../thread-store/inbox-bell.ts";
+import { closeListenerOnce, hangBell, ringBell } from "../thread-store/inbox-bell.ts";
 import { ERROR_CODES, type ErrorCode } from "../primitives/result.ts";
 import { turnFiles } from "../thread-store/slots.ts";
 import { systemWatching, watchPaths } from "../disk/tail.ts";
@@ -225,7 +225,7 @@ export const openControls = (options: ControlsOptions): Controls => {
   }
   return {
     items: items(),
-    close: async () => {
+    close: closeListenerOnce(async () => {
       closed = true;
       changes.close();
       wake?.();
@@ -245,6 +245,6 @@ export const openControls = (options: ControlsOptions): Controls => {
       }
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1) throw new AggregateError(failures, "Control teardown failed");
-    },
+    }),
   };
 };
