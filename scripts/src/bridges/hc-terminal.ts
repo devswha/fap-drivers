@@ -190,7 +190,30 @@ const waitedOf = (code: number, out: string): Waited => {
   if (code !== 0) return { ended: true, status: "error", failed: out.trim() };
   const answer = json(out);
   const wait = isRecord(answer["wait"]) ? answer["wait"] : answer;
-  return { ended: wait["ended"] === true, status: asText(wait["status"]) ?? "" };
+  // The status on process loss can be the last word reported before exit.
+  const reason = wait["reason"];
+  if (reason === "exit") {
+    const signal = wait["signal"];
+    const exit = wait["exit_code"];
+    const detail =
+      typeof signal === "number"
+        ? `signal ${signal}`
+        : typeof exit === "number"
+          ? `code ${exit}`
+          : "program lost";
+    return { ended: true, status: "exit", failed: `terminal agent exited (${detail})` };
+  }
+  if (
+    reason === "message" ||
+    reason === "timeout" ||
+    reason === "not_started" ||
+    reason === "output"
+  )
+    return { ended: false, status: "waiting" };
+  // Older status replies can omit the reason but not the completion flag.
+  if (typeof wait["ended"] !== "boolean" || (reason !== undefined && reason !== "status"))
+    return { ended: true, status: "unverified", failed: "unrecognized terminal wait result" };
+  return { ended: wait["ended"], status: asText(wait["status"]) ?? "unverified" };
 };
 
 const dialog = (dispatch: Dispatch) =>
@@ -272,16 +295,14 @@ const turn = async (id: string, message: string, dispatch: Dispatch): Promise<vo
   const read = async (lines: number) => (await hc("read", name, "--lines", String(lines))).out;
   const response = await readAnswer(before.out, message, read, HISTORY_LINES);
   if (response !== "") emit({ type: "assistant", text: response });
+  let failure = waited.failed;
+  if (!dispatch.aborted && failure === undefined && !acceptsInput(waited.status)) {
+    const status = await statusOf(hc, name);
+    failure = `the agent stopped ${waited.status}: ${asText(status["msg"]) ?? ""}`;
+  }
   if (dispatch.aborted) emit({ type: "turn_ended", status: "interrupted", response });
-  else if (
-    waited.failed !== undefined ||
-    waited.status === "error" ||
-    waited.status === "blocked"
-  ) {
-    const why =
-      waited.failed ??
-      `the agent stopped ${waited.status}: ${asText((await statusOf(hc, name))["msg"]) ?? ""}`;
-    emit({ type: "turn_ended", status: "error", error: why, response });
+  else if (failure !== undefined) {
+    emit({ type: "turn_ended", status: "error", error: failure, response });
   } else emit({ type: "turn_ended", status: "success", response });
 };
 

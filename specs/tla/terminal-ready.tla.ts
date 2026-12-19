@@ -46,15 +46,29 @@ export function check() {
     phase = "grace";
     return;
   }
-  ready = state === "idle" || state === "done" || (interactive && state === "blocked");
+  ready =
+    state === "idle" ||
+    state === "done" ||
+    (interactive && state === "blocked");
   phase = ready ? (interactive ? "dialog" : "prompt") : "refused";
 }
 export function submit() {
   if (phase !== "prompt") return;
   sent = !interactive || state === "idle" || state === "done";
+  phase = sent ? "running" : "end";
+}
+let lost = false;
+export function processLost() {
+  if (phase !== "running") return;
+  lost = true;
   phase = "end";
 }
-export const handshake = () => !ready || interactive || state === "idle" || state === "done";
-export const admission = () => !sent || (ready && (state === "idle" || state === "done"));
-export const available = () => phase !== "refused" || (state !== "idle" && state !== "done");
-export const completeHello = () => phase !== "readingHello" || (!ready && !sent);
+export const handshake = () =>
+  !ready || interactive || state === "idle" || state === "done";
+export const admission = () =>
+  !sent || (ready && (state === "idle" || state === "done"));
+export const available = () =>
+  phase !== "refused" || (state !== "idle" && state !== "done");
+export const completeHello = () =>
+  phase !== "readingHello" || (!ready && !sent);
+export const lossAfterAdmission = () => !lost || (ready && sent);

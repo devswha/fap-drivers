@@ -43,8 +43,13 @@ export function newline() {
 export function eof() {
   closed = true;
 }
+let completed = false;
+export function terminalEnded() {
+  if (sent) completed = true;
+}
 export function dispatch() {
-  if (complete) sent = true;
+  if (complete && !sent) sent = true;
 }
 export const exactText = () => !sent || (decoded === 1 && left === 0);
 export const framed = () => !sent || complete;
+export const completeBeforeOutcome = () => !completed || (sent && complete);

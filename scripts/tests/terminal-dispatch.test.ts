@@ -11,7 +11,8 @@ beforeEach(() => {
 afterEach(() => rig.dispose());
 
 for (const interactive of [false, true]) {
-  for (const stage of ["read", "verify", "sent"] as const) {
+  for (const stage of ["read", "verify", "sent", "diagnostic"] as const) {
+    if (stage === "diagnostic" && interactive) continue;
     test(`terminal abort at ${stage} honors the dispatch boundary (interactive=${interactive})`, async () => {
       const sock = join(rig.base, "abort.sock");
       const reached = Promise.withResolvers<void>();
@@ -30,6 +31,7 @@ for (const interactive of [false, true]) {
             labels = params["labels"];
             return { address: "t1", state: "live" };
           case "terminal.get":
+            if (stage === "diagnostic" && actions.length === 1 && reads >= 2) await hold();
             if (stage === "verify" && reads === 1 && ++checks === (interactive ? 2 : 1))
               await hold();
             return { address: "t1", labels, state: "live", status: { state: "idle" } };
@@ -40,6 +42,8 @@ for (const interactive of [false, true]) {
           case "terminal.send":
             actions.push(String(params["text"]));
             if (stage === "sent" && actions.length === 1) await hold();
+            if (stage === "diagnostic" && actions.length === 1)
+              return { wait: { ended: true, status: "error" } };
             return { wait: { ended: true, status: "idle" } };
           case "terminal.interrupt":
             actions.push("interrupt");
@@ -102,9 +106,11 @@ for (const interactive of [false, true]) {
         }
         expect(await child.exited).toBe(0);
         expect(overlap).toBe("rejected");
-        expect(actions).toEqual(stage === "sent" ? ["first", "interrupt", "second"] : ["second"]);
+        const sent = stage === "sent" || stage === "diagnostic";
+        const delivered = stage === "sent" ? ["first", "interrupt"] : ["first"];
+        expect(actions).toEqual(sent ? [...delivered, "second"] : ["second"]);
         expect(endings.map((e) => [e["status"], e["undispatched"]])).toEqual([
-          ["interrupted", stage === "sent" ? undefined : true],
+          ["interrupted", sent ? undefined : true],
           ["success", undefined],
         ]);
       } finally {
