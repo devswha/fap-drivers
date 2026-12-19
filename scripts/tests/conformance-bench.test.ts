@@ -98,3 +98,49 @@ test("all stops share one server shutdown, including after exit", async () => {
     await child.stop();
   }
 });
+
+const listening = (name: string) => {
+  const root = join(base, name);
+  const dynamic = {
+    ready: "{home}/address",
+    readyEnv: "KIT_TEST_ADDRESS",
+    argv: [
+      process.execPath,
+      "-e",
+      `import { renameSync, writeFileSync } from "node:fs";
+       const file = process.argv.at(-1);
+       const listener = Bun.serve({ hostname: "127.0.0.1", port: 0,
+         fetch: () => new Response(String(process.pid)) });
+       writeFileSync(file + ".tmp", process.argv.at(-2) === "empty" ? " " : listener.url.href);
+       renameSync(file + ".tmp", file);`,
+      name,
+      "{home}/address",
+    ],
+  };
+  return openBench(root, "echo", { binary: FAKE, state_dir: root, server: dynamic });
+};
+
+test("concurrent benches bind only their own server address before serving resolves", async () => {
+  const benches = [listening("first"), listening("second")];
+  try {
+    await Promise.all(benches.map((bench) => bench.serving));
+    for (const bench of benches) {
+      const url = bench.client.settings.env["KIT_TEST_ADDRESS"];
+      if (url === undefined) throw new Error("missing bench address");
+      expect(await (await fetch(url)).text()).toBe(String(bench.server_pid));
+    }
+  } finally {
+    await Promise.all(benches.map((bench) => bench.close()));
+  }
+});
+
+test("an empty ready value rejects startup without stranding the server", async () => {
+  const bench = listening("empty");
+  try {
+    await expect(bench.serving).rejects.toThrow("KIT_TEST_ADDRESS");
+  } finally {
+    await bench.close();
+  }
+  expect(await gone(bench.server_pid ?? 0)).toBe(true);
+  expect(existsSync(bench.server_home ?? "")).toBe(false);
+});
