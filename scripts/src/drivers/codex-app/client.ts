@@ -5,6 +5,7 @@ import { parseFrame } from "../../driver-kit/frames.ts";
 import type { Clock } from "../../driver-kit/rpc-answers.ts";
 import type { Ask, Frame } from "../../driver-kit/specs.ts";
 import { isRecord } from "../../core/disk/files.ts";
+import { observeStdio } from "./stdio.ts";
 import { initialize, INITIALIZED, isReplyTo, replyError } from "./wire.ts";
 
 // One short conversation with an app server outside any turn: a sign-in check, the model list,
@@ -79,21 +80,7 @@ const stdioLink = (target: Extract<Target, { kind: "stdio" }>, clock: Clock): Li
     stderr: "pipe",
   });
   const heard = listeners();
-  void (async () => {
-    let rest = "";
-    for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
-      const lines = (rest + chunk).split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) {
-        const frame = parseFrame(line);
-        if (frame !== undefined) heard.tell(frame);
-      }
-    }
-  })();
-  const closed = child.exited.then(async (code) => {
-    const stderr = (await new Response(child.stderr).text()).trim().slice(-1_000);
-    return `codex app-server exited with code ${code}${stderr === "" ? "" : `: ${stderr}`}`;
-  });
+  const closed = observeStdio(child, heard.tell);
   return {
     send: (frame) => {
       void child.stdin.write(`${JSON.stringify(frame)}\n`);

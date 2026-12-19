@@ -86,6 +86,15 @@
         "scripts/src/core/calls/retract.ts",
         "scripts/src/core/create/activation.ts"
       ]
+    },
+    {
+      "id": "app-stdio",
+      "spec": "specs/tla/app-stdio.tla.ts",
+      "watch": [
+        "scripts/src/drivers/codex-app/client.ts",
+        "scripts/src/drivers/codex-app/stdio.ts",
+        "scripts/src/driver-kit/frames.ts"
+      ]
     }
   ]
 }
