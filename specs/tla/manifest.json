@@ -23,6 +23,19 @@
         "scripts/src/core/process/writers.ts",
         "scripts/src/core/process/writer-ledger.ts"
       ]
+    },
+    {
+      "id": "send-close",
+      "spec": "specs/tla/send-close.tla.ts",
+      "watch": [
+        "scripts/src/core/calls/send.ts",
+        "scripts/src/core/calls/close*.ts",
+        "scripts/src/core/thread-store/slots.ts",
+        "scripts/src/core/thread-store/turns.ts",
+        "scripts/src/core/thread-store/steers.ts",
+        "scripts/src/core/thread-store/store.ts",
+        "scripts/src/core/thread-store/target.ts"
+      ]
     }
   ]
 }
