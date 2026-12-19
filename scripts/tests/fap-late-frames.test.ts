@@ -69,3 +69,39 @@ test("a late frame of the turn before neither fills nor ends the next turn", asy
     ["success", "three"],
   ]);
 });
+
+for (const resume of [false, true]) {
+  test(`replacement FAP child ${resume ? "resumes without duplicating" : "receives"} parent context`, async () => {
+    const messages: unknown[] = [];
+    const child = () =>
+      scriptedChild((frame, out) => {
+        if (frame["type"] === "hello") out({ type: "ready", id: frame["id"] });
+        if (frame["type"] !== "prompt") return;
+        messages.push(frame["message"]);
+        out({ type: "ack", id: frame["id"], status: "active" });
+        if (resume) out({ type: "session", id: "saved" });
+        out({ type: "turn_ended", status: "success", response: "ok" });
+      });
+    const conversation = fapDriver({ ...SPEC, resume }, kit).open({ ...THREAD, context: "parent" });
+    try {
+      for (const model of ["one", "two"]) {
+        const io = ioFor(child().handle, []);
+        for (const message of ["first", "more"]) {
+          const result = await conversation.run(
+            { turn_id: `${model}-${message}`, message, model },
+            io,
+          );
+          expect(result.status).toBe("success");
+        }
+      }
+    } finally {
+      await conversation.close();
+    }
+    expect(messages).toEqual([
+      "parent\n\nfirst",
+      "more",
+      resume ? "first" : "parent\n\nfirst",
+      "more",
+    ]);
+  });
+}
