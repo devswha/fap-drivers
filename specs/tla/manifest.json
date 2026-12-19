@@ -284,6 +284,16 @@
         "scripts/src/core/disk/files.ts",
         "scripts/src/core/disk/tail.ts"
       ]
+    },
+    {
+      "id": "session-join",
+      "spec": "specs/tla/session-join.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/turn-runner/session-writes.ts",
+        "scripts/src/core/thread-store/store.ts",
+        "scripts/src/core/subagents/lineage.ts"
+      ]
     }
   ]
 }

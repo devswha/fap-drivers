@@ -204,3 +204,13 @@ test("a session write failure and a bell failure both reach the turn owner", asy
     rmdirSync(pointer);
   }
 });
+
+test("the outcome reference is persisted after callback updates before exit", async () => {
+  const job = await jobFor(() => undefined);
+  await runTurn(job, async (_, io) => {
+    io.session({ id: "first" });
+    io.session({ id: "second" });
+    return { status: "success", response: "ok", session_ref: { id: "last" } };
+  });
+  expect(await store.readSession(dir)).toEqual({ id: "last" });
+});

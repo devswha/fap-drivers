@@ -3,7 +3,6 @@ import { hiddenValues } from "../env-secrets/mcp-servers.ts";
 
 import type {
   Recorded,
-  SessionRef,
   SteerOffer,
   TurnInput,
   TurnIo,
@@ -19,10 +18,9 @@ import { writeJson } from "../disk/files.ts";
 import { openControls, type Control, type Controls } from "../requests/controls.ts";
 import { openInbox, type Inbox } from "./inbox.ts";
 import { runnerHolds, spawnFor } from "./lifetime.ts";
-import { recordSessionAlias } from "../subagents/lineage.ts";
+import { sessionWrites } from "./session-writes.ts";
 import { appendStep, readSteps } from "./steps.ts";
-import { unsafeSession } from "../redaction/publication.ts";
-import { forgetSession, saveSession } from "../thread-store/store.ts";
+import { forgetSession } from "../thread-store/store.ts";
 import type { Prompt } from "../content/content.ts";
 import { firstMessage, SESSION_LOST, withFirstHeader } from "./first-message.ts";
 import { withSchema } from "../content/structured.ts";
@@ -147,27 +145,10 @@ export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
       })).items[Symbol.asyncIterator]();
     },
   };
-  let sessions: Promise<void> = Promise.resolve();
-  // A session ref is stored, named in the lineage and handed back on a resume: one holding a
-  // handed value is none of these, and its turn fails naming the variable (a masked ref would
-  // resume another session).
-  let unsafe: string | undefined;
-  const saveRef = (ref: SessionRef): void => {
-    const possible = unsafeSession(ref, lifetime.handed);
-    if (possible !== undefined) {
-      unsafe =
-        possible.length > 0
-          ? `a hidden handed value (${possible.join(", ")})`
-          : "a hidden handed value";
-      lifetime.sessionUnsafe = true;
-      return;
-    }
-    sessions = sessions
-      .then(() => saveSession(lifetime.threadDir, ref))
-      .then(() => recordSessionAlias(lifetime.threadDir, ref.id, lifetime.machine));
-  };
+  const sessions = sessionWrites(lifetime);
   let stopPublished = false;
-  let outcome: Ended;
+  const failures: unknown[] = [];
+  let outcome: Ended = LOST;
   let inbox: Inbox | undefined;
   const interrupt = armInterrupt(job);
   try {
@@ -181,7 +162,7 @@ export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
       ),
       recorded: () => readRecorded(lifetime.threadDir, turn_id),
       record: (entry) => appendStep(turnFiles(lifetime.threadDir, turn_id).steps, entry),
-      session: saveRef,
+      session: sessions.save,
       spawn: (command) => {
         const child = spawnFor(lifetime, command, turn_id, request.env);
         interrupt.check();
@@ -233,27 +214,28 @@ export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
       ...(job.record.config === undefined ? {} : { config: job.record.config }),
     };
     outcome = await attempt(recover ?? job.conversation.run, input, io);
-  } finally {
-    // The interrupt's and the inbox's watches and the inbox's bell end with the turn, however the
-    // step ended.
-    acceptingControls = false;
-    lifetime.turn = undefined;
+    if (outcome.session_ref !== undefined) sessions.save(outcome.session_ref);
+  } catch (error) {
+    failures.push(error);
+  }
+  acceptingControls = false;
+  lifetime.turn = undefined;
+  const pending = sessions.seal();
+  for (const close of [interrupt.disarm, inbox?.close, controls?.close]) {
     try {
-      await interrupt.disarm();
-    } finally {
-      try {
-        await inbox?.close();
-      } finally {
-        await controls?.close();
-      }
+      await close?.();
+    } catch (error) {
+      failures.push(error);
     }
   }
+  failures.push(...(await pending));
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, "Turn teardown failed");
   if (!stopPublished && outcome.status === "interrupted") {
     lifetime.subagents?.onParentInterrupt(narrator.emit);
   }
   narrator.flush();
-  if (outcome.session_ref !== undefined) saveRef(outcome.session_ref);
-  await sessions;
+  const unsafe = sessions.unsafe();
   if (!stopPublished)
     await finish(
       unsafe === undefined
