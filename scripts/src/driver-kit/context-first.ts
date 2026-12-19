@@ -15,7 +15,8 @@ export const contextFirst =
         return conversation.run(input, io).then((outcome) => {
           // A turn that ended in error with no answer may never have reached the agent, so the
           // context goes out again with the next one; at worst the agent reads it twice.
-          if (outcome.status !== "error" || outcome.response !== "") pending = undefined;
+          if (!outcome.undispatched && (outcome.status !== "error" || outcome.response !== ""))
+            pending = undefined;
           // A session the agent lost takes the next turn to a new one, which has none of it (code-yeongyu/fap-drivers#9).
           if (outcome.error_kind === "session_lost" && thread.adopted !== true)
             pending = thread.context;

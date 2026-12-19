@@ -307,24 +307,24 @@ test("a resumed ACP session does not receive its parent twice", async () => {
 for (const boundary of ["hello", "prompt"] as const) {
   test(`interrupt at ${boundary} consumes the first header only after dispatch`, async () => {
     const marker = join(rig.base, "seen");
-    const agent = `import { existsSync, writeFileSync } from "node:fs";
-      const marker = ${JSON.stringify(marker)};
-      for await (const line of console) {
-        const frame = JSON.parse(line);
-        const tell = (value) => console.log(JSON.stringify(value));
-        if (frame.type === "prompt") tell({ type: "ack", id: frame.id, status: "active" });
-        if (frame.type === "${boundary}" && !existsSync(marker)) {
-          writeFileSync(marker, "");
-          continue;
-        }
-        if (frame.type === "hello") tell({ type: "ready", id: frame.id });
-        if (frame.type === "abort") tell({ type: "turn_ended", status: "interrupted" });
-        if (frame.type === "prompt") tell({ type: "turn_ended", status: "success", response: frame.message });
-      }`;
-    writeFileSync(join(rig.base, "dying.ts"), agent);
+    writeFileSync(
+      join(drivers, "boundary.json"),
+      JSON.stringify({
+        fap: 1,
+        id: "boundary",
+        label: "boundary",
+        wire: "fap",
+        command: [
+          "bun",
+          join(import.meta.dir, "support", "interrupt-boundary.ts"),
+          boundary,
+          marker,
+        ],
+      }),
+    );
     configure(JSON.stringify({ preamble: "Start here." }));
     const { thread } = ok(
-      await client.thread_create({ harness: "dying", skills: ["demo"], prompt: "first" }),
+      await client.thread_create({ harness: "boundary", skills: ["demo"], prompt: "first" }),
     ).thread;
     expect(await waitForFile(marker, WAIT_MS)).toBe(true);
     ok(await client.thread_interrupt({ thread }));

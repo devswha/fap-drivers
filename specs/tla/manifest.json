@@ -182,6 +182,8 @@
         "scripts/src/driver-kit/rpc.ts",
         "scripts/src/driver-kit/context-first.ts",
         "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/turn-runner/runner.ts",
+        "scripts/src/core/turn-runner/recover.ts",
         "scripts/src/core/turn-runner/turn-result.ts",
         "scripts/src/core/turn-runner/first-message.ts",
         "scripts/src/core/thread-store/turns.ts"

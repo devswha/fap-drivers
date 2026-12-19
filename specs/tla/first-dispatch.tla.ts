@@ -14,8 +14,10 @@ export function send() {
 }
 export function interrupt() {
   if (phase === "ended") return;
-  stored = false;
-  if (phase !== "queued") context = false;
+  if (phase === "running") {
+    stored = false;
+    context = false;
+  }
   phase = "ended";
 }
 export function next() {

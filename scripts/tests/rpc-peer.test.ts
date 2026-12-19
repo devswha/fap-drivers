@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { requestPolicy } from "../src/core/requests/requests.ts";
 import type { HarnessEvent, ThreadContext, TurnInput } from "../src/driver-kit/contract.ts";
+import { contextFirst } from "../src/driver-kit/context-first.ts";
 import { rpcDriver } from "../src/driver-kit/rpc.ts";
 import type { Frame, Peer, PeerIo, RpcSpec } from "../src/driver-kit/specs.ts";
 import { controlQueue } from "./support/control-queue.ts";
@@ -306,7 +307,14 @@ for (const when of ["before launch", "while silent", "with ready"] as const) {
   test(`an interrupt ${when} cannot strand a starting child or open its session`, async () => {
     const seen: Seen = { made: 0, closed: 0 };
     const child = scriptedChild(() => {});
-    const conversation = rpcDriver(spec(seen), manualClock().clock).open(THREAD);
+    const driver = rpcDriver(
+      {
+        ...spec(seen),
+        prompt: (input, id) => ({ send: { type: "prompt", id, text: input.message } }),
+      },
+      manualClock().clock,
+    );
+    const conversation = contextFirst(driver.open)({ ...THREAD, context: "parent" });
     const cut = new AbortController();
     const hello = child.wrote("hello");
     if (when === "before launch") cut.abort();
@@ -324,7 +332,7 @@ for (const when of ["before launch", "while silent", "with ready"] as const) {
         running,
         new Promise<"still waiting">((resolve) => setImmediate(() => resolve("still waiting"))),
       ]);
-      expect(outcome).toMatchObject({ status: "interrupted" });
+      expect(outcome).toMatchObject({ status: "interrupted", undispatched: true });
       expect(seen.opened).toBeUndefined();
       expect(seen.made).toBe(when === "before launch" ? 0 : 1);
       expect(seen.closed).toBe(seen.made);
@@ -333,11 +341,11 @@ for (const when of ["before launch", "while silent", "with ready"] as const) {
       );
       const next = scriptedChild((frame, out) => {
         if (frame["type"] === "hello") out({ type: "ready" });
-        if (frame["type"] === "prompt") out({ type: "done", answer: "ok" });
+        if (frame["type"] === "prompt") out({ type: "done", answer: frame["text"] });
       });
       expect(await conversation.run(turn("t2"), ioFor(next.handle, []))).toMatchObject({
         status: "success",
-        response: "ok",
+        response: "parent\n\ngo",
       });
     } finally {
       child.handle.stdin?.end();

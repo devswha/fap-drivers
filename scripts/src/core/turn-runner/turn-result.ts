@@ -44,6 +44,7 @@ const failuresOf = (job: TurnJob, narrator: Narrator): Partial<TurnResult> =>
 export const resultOf = (job: TurnJob, outcome: Ended, narrator: Narrator): TurnResult => ({
   turn_id: job.request.turn_id,
   status: outcome.status,
+  ...(outcome.status === "interrupted" && outcome.undispatched && { undispatched: true }),
   response: outcome.response,
   ended_at: now(),
   ...structuredOf(job, outcome),

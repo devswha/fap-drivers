@@ -100,7 +100,7 @@ const attempt = async (step: Step, input: TurnInput, io: TurnIo): Promise<Ended>
 };
 
 /** Runs one claimed turn (or recovers one) and writes its result and events. */
-export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
+export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
   const { lifetime, request } = job;
   // A live_reconfigure surface takes the thread's settings as they are when the turn starts, so a
   // change made while the turn waited reaches it; any other surface runs what was queued.
@@ -126,7 +126,12 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   };
   lifetime.log.append(turn_id, { kind: "turn_started", model });
   if (existsSync(turnFiles(lifetime.threadDir, turn_id).interrupt)) {
-    await finish({ status: "interrupted", response: "" });
+    // A recovering runner cannot tell whether its predecessor already dispatched.
+    await finish({
+      status: "interrupted",
+      response: "",
+      ...(recover === undefined && { undispatched: true }),
+    });
     return;
   }
   const interrupt = armInterrupt(job);
@@ -223,7 +228,7 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   let stopPublished = false;
   let outcome: Ended;
   try {
-    outcome = await attempt(step, input, io);
+    outcome = await attempt(recover ?? job.conversation.run, input, io);
   } finally {
     // The interrupt's and the inbox's watches and the inbox's bell end with the turn, however the
     // step ended.
