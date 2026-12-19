@@ -46,9 +46,11 @@ export const armInterrupt = (job: TurnJob) => {
     },
     answered: async (answer: InterruptAnswer): Promise<void> => {
       clearTimeout(escalation);
-      await writeJson(files.interrupt_answer, { ...answer, at: now() });
+      // The caller can retry as soon as it sees the answer. Never remove a
+      // marker after publication: it may already belong to the next request.
       await rm(marker, { force: true });
       controller = new AbortController();
+      await writeJson(files.interrupt_answer, { ...answer, at: now() });
     },
     check: fire,
     disarm: async (): Promise<void> => {
