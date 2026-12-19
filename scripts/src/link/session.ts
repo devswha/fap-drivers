@@ -11,7 +11,7 @@ import {
   type SubscribeParams,
 } from "./frames.ts";
 import type { Phase } from "./outcome.ts";
-import { IDLE_MS, unwaited, type Clock, type Pipe } from "./pipe.ts";
+import { IDLE_MS, logEndFailure, unwaited, type Clock, type Pipe } from "./pipe.ts";
 
 // One open pipe on the caller's side. It numbers the requests, matches each reply to its request
 // by id, hands each subscription the notifications sent under its id, and says what became of a
@@ -116,29 +116,21 @@ export const sessionOver = (pipe: Pipe, clock: Clock) => {
     listener?.end(frame.params.error);
   };
 
-  // A pipe that fails while it is read has ended all the same; why goes with every loss.
-  const next = async (lines: AsyncIterator<string>): Promise<string | undefined> => {
-    try {
-      const read = await lines.next();
-      return read.done === true ? undefined : read.value;
-    } catch (error) {
-      cause = error instanceof Error ? error.message : String(error);
-      return undefined;
-    }
-  };
-
   const read = async (): Promise<void> => {
-    const lines = pipe.lines[Symbol.asyncIterator]();
+    let lines: AsyncIterator<string> | undefined;
     try {
-      for (let line = await next(lines); line !== undefined; line = await next(lines)) {
+      lines = pipe.lines[Symbol.asyncIterator]();
+      for (;;) {
+        const line = await lines.next();
+        if (line.done === true) break;
         heard += 1;
-        const frame = hostFrame(line);
-        // A host that sends what is no frame cannot be followed any further.
+        const frame = hostFrame(line.value);
         if (frame === undefined) break;
         route(frame);
       }
+    } catch (error) {
+      cause = error instanceof Error ? error.message : String(error);
     } finally {
-      await lines.return?.();
       dead = true;
       // A request whose write is still under way is settled by that write; a subscription still
       // waiting for its answer hears the loss through that answer.
@@ -148,14 +140,15 @@ export const sessionOver = (pipe: Pipe, clock: Clock) => {
       const left = [...listeners].filter(([sub]) => !asking.has(sub));
       listeners.clear();
       changed();
-      for (const [, listener] of left) listener.lost();
-      // The session has ended even when closing its pipe fails: whoever waits on it is let go,
-      // and the failure is logged (pipe.ts `unwaited`).
-      try {
-        await pipe.close();
-      } finally {
-        die();
-      }
+      // Iterator cleanup may itself wait for EOF. Start both ends independently
+      // and join them even if a subscriber or the provider throws synchronously.
+      const results = await Promise.allSettled([
+        ...left.map(async ([, listener]) => listener.lost()),
+        Promise.resolve().then(() => pipe.close()),
+        Promise.resolve().then(() => lines?.return?.()),
+      ]);
+      die();
+      for (const result of results) if (result.status === "rejected") logEndFailure(result.reason);
     }
   };
   unwaited(read());

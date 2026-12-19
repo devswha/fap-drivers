@@ -159,8 +159,7 @@ for (const cleanup of ["throws", "needs close"]) {
         yield* pair.near.lines;
       } finally {
         returning.resolve();
-        if (cleanup === "throws") throw failure;
-        await pair.near.ended;
+        await (cleanup === "throws" ? Promise.reject(failure) : pair.near.ended);
         returned = true;
       }
     }

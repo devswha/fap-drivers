@@ -49,15 +49,17 @@ export type PipeProvider = {
  */
 export const IDLE_MS = 60_000;
 
+export const logEndFailure = (error: unknown): void => {
+  console.error("fap-drivers: a pipe of the link could not be ended:", error);
+};
+
 /**
  * Lets the ending of a pipe run on with nobody waiting for it. Ending a pipe can fail (a process
  * that cannot be signalled, a stdin that cannot be ended); with no one to answer, the failure is
  * written to stderr instead of escaping as an unhandled rejection, which would end this process.
  */
 export const unwaited = (ending: Promise<unknown>): void => {
-  ending.catch((error: unknown) => {
-    console.error("fap-drivers: a pipe of the link could not be ended:", error);
-  });
+  ending.catch(logEndFailure);
 };
 
 export { systemClock, type Clock } from "../core/primitives/clock.ts";

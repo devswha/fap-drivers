@@ -294,6 +294,17 @@
         "scripts/src/core/thread-store/store.ts",
         "scripts/src/core/subagents/lineage.ts"
       ]
+    },
+    {
+      "id": "link-reader",
+      "spec": "specs/tla/link-reader.tla.ts",
+      "watch": [
+        "scripts/src/link/session.ts",
+        "scripts/src/link/line.ts",
+        "scripts/src/link/pipe.ts",
+        "scripts/src/link/subscribe.ts",
+        "scripts/src/link/redial.ts"
+      ]
     }
   ]
 }
