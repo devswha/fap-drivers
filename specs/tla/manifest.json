@@ -240,6 +240,16 @@
         "scripts/src/driver-kit/specs.ts",
         "scripts/src/driver-kit/fap-frames.ts"
       ]
+    },
+    {
+      "id": "interrupt-rearm",
+      "spec": "specs/tla/interrupt-rearm.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn-interrupt.ts",
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/calls/stop.ts",
+        "scripts/src/driver-kit/relay-interrupt.ts"
+      ]
     }
   ]
 }

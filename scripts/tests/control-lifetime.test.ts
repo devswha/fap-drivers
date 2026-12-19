@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import * as disk from "../src/core/disk/files.ts";
+import { armInterrupt } from "../src/core/turn-runner/turn-interrupt.ts";
 import { systemWatching } from "../src/core/disk/tail.ts";
 import { systemChecks } from "../src/core/checks/check-exec.ts";
 import { bellSocket } from "../src/core/thread-store/inbox-bell.ts";
@@ -20,10 +22,10 @@ beforeEach(async () => {
 });
 afterEach(() => rig.dispose());
 
-const run = async (step: (io: TurnIo) => void): Promise<void> => {
+const jobFor = async (step: (io: TurnIo) => void): Promise<TurnJob> => {
   const record = await readRecord(dir);
   if (!record) throw new Error("missing thread");
-  const job: TurnJob = {
+  return {
     record,
     request: await openTurn(dir, { message: "hello", model: "m1" }),
     json_schema: undefined,
@@ -49,7 +51,10 @@ const run = async (step: (io: TurnIo) => void): Promise<void> => {
       close: async () => undefined,
     },
   };
-  await runTurn(job);
+};
+
+const run = async (step: (io: TurnIo) => void): Promise<void> => {
+  await runTurn(await jobFor(step));
 };
 
 test("a late first reader cannot publish a controls bell for an ended turn", async () => {
@@ -113,6 +118,42 @@ for (const failure of ["history", "bell"]) {
     } finally {
       spy.mockRestore();
       if (failure === "bell") rmdirSync(pointer);
+    }
+  });
+}
+
+for (const reason of ["declined", "uncertain"]) {
+  test(`interrupt retry gets a fresh signal after the ${reason} answer`, async () => {
+    const job = await jobFor(() => undefined);
+    const files = turnFiles(dir, job.request.turn_id);
+    const write = disk.writeJson;
+    await write(files.interrupt, { at: disk.now() });
+    const interrupt = armInterrupt(job);
+    interrupt.taken();
+    const first = interrupt.signal();
+    let readyAtPublication = false;
+    const publish = spyOn(disk, "writeJson").mockImplementation(async (path, value, format) => {
+      await write(path, value, format);
+      if (path !== files.interrupt_answer) return;
+      // Freeze the runner after the rename. A caller observing this answer can
+      // immediately remove it and post another marker, just as stopRunning does.
+      readyAtPublication = interrupt.signal() !== first && !interrupt.signal().aborted;
+      unlinkSync(path);
+      await write(files.interrupt, { at: disk.now() });
+    });
+    try {
+      expect(first.aborted).toBe(true);
+      await interrupt.answered({
+        interrupted: false,
+        ...(reason === "uncertain" && { error: "no reply" }),
+      });
+      interrupt.check();
+      expect(interrupt.signal()).not.toBe(first);
+      expect(interrupt.signal().aborted).toBe(true);
+      expect(readyAtPublication).toBe(true);
+    } finally {
+      publish.mockRestore();
+      await interrupt.disarm();
     }
   });
 }
