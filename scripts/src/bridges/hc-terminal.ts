@@ -295,12 +295,14 @@ const turn = async (id: string, message: string, dispatch: Dispatch): Promise<vo
   const read = async (lines: number) => (await hc("read", name, "--lines", String(lines))).out;
   const response = await readAnswer(before.out, message, read, HISTORY_LINES);
   if (response !== "") emit({ type: "assistant", text: response });
+  let failure = waited.failed;
+  if (!dispatch.aborted && failure === undefined && !acceptsInput(waited.status)) {
+    const status = await statusOf(hc, name);
+    failure = `the agent stopped ${waited.status}: ${asText(status["msg"]) ?? ""}`;
+  }
   if (dispatch.aborted) emit({ type: "turn_ended", status: "interrupted", response });
-  else if (waited.failed !== undefined || !acceptsInput(waited.status)) {
-    const why =
-      waited.failed ??
-      `the agent stopped ${waited.status}: ${asText((await statusOf(hc, name))["msg"]) ?? ""}`;
-    emit({ type: "turn_ended", status: "error", error: why, response });
+  else if (failure !== undefined) {
+    emit({ type: "turn_ended", status: "error", error: failure, response });
   } else emit({ type: "turn_ended", status: "success", response });
 };
 

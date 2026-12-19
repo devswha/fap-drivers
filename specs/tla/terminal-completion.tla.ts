@@ -35,8 +35,11 @@ export function unknownReason() {
 export function unconfirmed() {
   if (phase === "waiting") phase = "received";
 }
+export function diagnose() {
+  if (phase === "received" && !ready && !aborted) phase = "diagnosing";
+}
 export function settle() {
-  if (phase !== "received") return;
+  if (phase !== "received" && phase !== "diagnosing") return;
   outcome = aborted ? "interrupted" : ready && !malformed && !lost ? "success" : "error";
   phase = "settled";
 }
