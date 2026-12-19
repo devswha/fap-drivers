@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 // Spills its uncommitted rows to the database file (a one-page cache), so the journal is hot,
-// says so, and waits to be killed.
+// says so, and stays alive on the parent pipe. A bare pending promise lets Bun exit with code 13.
 const KILLED_WRITER = `
 import { Database } from "bun:sqlite";
 const db = new Database(process.argv.at(-1) ?? "", { readwrite: true });
@@ -29,7 +29,9 @@ db.exec("BEGIN IMMEDIATE");
 const insert = db.query("INSERT INTO holders VALUES(?,?,?,?)");
 for (let row = 0; row < 500; row += 1) insert.run("threads/x", "killed-" + row, 1, "x".repeat(400));
 console.log("SPILLED");
-await new Promise(() => undefined);
+await Bun.stdin.text();
+db.exec("ROLLBACK");
+db.close();
 `;
 
 const exercise = async (ending: "crash" | "eof") => {
@@ -64,7 +66,6 @@ const exercise = async (ending: "crash" | "eof") => {
 };
 
 test("a writer killed inside its transaction leaves a ledger every reader still reads", () =>
-  exercise("crash"),
-);
+  exercise("crash"));
 
 test("losing the parent pipe rolls back the fixture without a crash", () => exercise("eof"));
