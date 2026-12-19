@@ -120,7 +120,8 @@ export const handoffWrites = (
           next_action: "Name a live thread by its id or name, as thread_list shows it.",
         });
       // After a handoff left two holders, handing it to one of them moves it from the other.
-      const holder = holders.find((record) => record.thread !== target.thread);
+      const sources = holders.filter((record) => record.thread !== target.thread);
+      const holder = sources[0];
       if (holder === undefined)
         throw new Refusal(
           "invalid_arguments",
@@ -130,6 +131,15 @@ export const handoffWrites = (
           },
         );
       refuseOthers(holder, caller.id, caller.machine);
+      // One transfer can remove only one source. Repair a split before moving it elsewhere.
+      if (sources.length > 1)
+        throw new Refusal("writes_held", `${resource} has multiple live writers.`, {
+          next_action:
+            holders.length === 2
+              ? "Call writes_handoff to one of the two holders first, then retry the transfer."
+              : "Close extra holders with thread_close until only two remain, then hand off to one of them.",
+          details: { reason: "handoff_partial", holders: holders.map((record) => record.thread) },
+        });
       // The writes scope already serializes handoffs. No other operation takes two record scopes.
       await withRecord(state, target.thread, async (recipient) =>
         withRecord(state, holder.thread, async (owner) => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import { connect, type Harness } from "../../sdk.ts";
 import { ThreadId } from "../core/primitives/ids.ts";
-import { loadRecords, threadPath } from "../core/thread-store/store.ts";
+import { loadRecords, saveRecord, threadPath, withRecord } from "../core/thread-store/store.ts";
 import { clientFor, ok, quietAll, testEnv } from "../../tests/support/client.ts";
 import { makeRig, type Rig } from "../../tests/support/rig.ts";
 
@@ -140,4 +140,53 @@ test("a handoff whose second save fails answers both holders and the repair, and
   const old = records.find((each) => each.thread === first);
   expect(old).toBeDefined();
   expect(old?.writes ?? []).toEqual([]);
+});
+
+const writers = async () =>
+  (await loadRecords(owner.settings.stateDir))
+    .filter((record) => record.closed_at === undefined && record.writes?.includes(PR))
+    .map((record) => record.thread)
+    .sort();
+
+test("a partial handoff cannot move to a third writer until repaired", async () => {
+  const { first, second } = await setUp();
+  const third = ok(await owner.thread_create({ harness: "echo", name: "third" })).thread.thread;
+  await failingSecondSave(first, () => owner.writes_handoff({ resource: PR, to: second }));
+  const both = [first, second].sort();
+  expect(await writers()).toEqual(both);
+  expect(await owner.writes_handoff({ resource: PR, to: third })).toMatchObject({
+    kind: "error",
+    error: {
+      code: "writes_held",
+      details: { reason: "handoff_partial", holders: expect.arrayContaining(both) },
+    },
+  });
+  expect(await writers()).toEqual(both);
+  ok(await owner.writes_handoff({ resource: PR, to: first }));
+  expect(await writers()).toEqual([first]);
+  ok(await owner.writes_handoff({ resource: PR, to: third }));
+  expect(await writers()).toEqual([third]);
+});
+
+test("a legacy three-holder record set cannot report a successful two-record repair", async () => {
+  const { first, second } = await setUp();
+  const third = ok(await owner.thread_create({ harness: "echo", name: "third" })).thread.thread;
+  const state = owner.settings.stateDir;
+  for (const id of [second, third]) {
+    await withRecord(state, ThreadId(id), (record) =>
+      saveRecord(state, { ...record, writes: [PR] }),
+    );
+  }
+  const all = [first, second, third].sort();
+  expect(await owner.writes_handoff({ resource: PR, to: second })).toMatchObject({
+    kind: "error",
+    error: {
+      code: "writes_held",
+      details: { reason: "handoff_partial", holders: expect.arrayContaining(all) },
+    },
+  });
+  expect(await writers()).toEqual(all);
+  ok(await owner.thread_close({ thread: third }));
+  ok(await owner.writes_handoff({ resource: PR, to: second }));
+  expect(await writers()).toEqual([second]);
 });
