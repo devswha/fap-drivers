@@ -44,6 +44,16 @@
       ]
     },
     {
+      "id": "acp-withdrawal",
+      "spec": "specs/tla/acp-withdrawal.tla.ts",
+      "watch": [
+        "scripts/src/wire/acp/peer.ts",
+        "scripts/src/wire/acp/jsonrpc.ts",
+        "scripts/src/core/requests/requests.ts",
+        "scripts/tests/acp-peer.test.ts"
+      ]
+    },
+    {
       "id": "fleet-current",
       "spec": "specs/tla/fleet-current.tla.ts",
       "watch": [
