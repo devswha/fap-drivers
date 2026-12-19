@@ -6,13 +6,14 @@ import { pipePair } from "./support/fault-pipe.ts";
 import { answer } from "./support/link-kit/by-hand.ts";
 import { virtualClock } from "./support/virtual-clock.ts";
 
-for (const phase of ["writing", "waiting"]) {
-  test(`return while ${phase} for subscribe cannot time out a sibling call`, async () => {
+for (const phase of ["writing", "waiting", "deadline queued"]) {
+  test(`return during subscribe (${phase}) cannot time out a sibling call`, async () => {
     const pair = pipePair();
     const time = virtualClock();
     const written = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const armed = Promise.withResolvers<void>();
+    const due = Promise.withResolvers<void>();
     const holds: boolean[] = [];
     const session = sessionOver(
       {
@@ -32,6 +33,7 @@ for (const phase of ["writing", "waiting"]) {
         ...time.clock,
         after: (ms, signal) => {
           if (ms === 100) armed.resolve();
+          if (ms === 100 && phase === "deadline queued") return due.promise;
           return time.clock.after(ms, signal);
         },
       },
@@ -49,10 +51,11 @@ for (const phase of ["writing", "waiting"]) {
     try {
       const first = stream.next();
       await written.promise;
-      if (phase === "waiting") {
+      if (phase !== "writing") {
         release.resolve();
         await armed.promise;
       }
+      if (phase === "deadline queued") due.resolve();
       await stream.return?.();
       expect((await first).done).toBe(true);
       const afterReturn = holds.slice();
