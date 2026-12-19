@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer, type Server, type Socket } from "node:net";
+import type { Server } from "node:net";
+import { disconnect, listenRpc as listen } from "./support/hc-rpc.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
@@ -29,6 +30,9 @@ import { makeRig, type Rig } from "./support/rig.ts";
 
 let rig: Rig;
 const servers: Server[] = [];
+const listenRpc = async (...args: Parameters<typeof listen>) => {
+  servers.push(await listen(...args));
+};
 
 beforeEach(() => {
   rig = makeRig();
@@ -44,60 +48,6 @@ afterEach(async () => {
   rig.release();
   rig.dispose();
 });
-
-const disconnect = Symbol("close without replying");
-
-type RpcHandler = (method: string, params: Record<string, unknown>) => unknown;
-
-const listenRpc = async (socketPath: string, handler: RpcHandler): Promise<Server> => {
-  const server = createServer((conn: Socket) => {
-    let buffer = "";
-    conn.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8");
-      let nl = buffer.indexOf("\n");
-      while (nl >= 0) {
-        const line = buffer.slice(0, nl);
-        buffer = buffer.slice(nl + 1);
-        if (line.trim() !== "") {
-          const parsed: unknown = JSON.parse(line);
-          if (isRecord(parsed)) {
-            const id = parsed["id"];
-            const method = typeof parsed["method"] === "string" ? parsed["method"] : "";
-            const params = isRecord(parsed["params"]) ? parsed["params"] : {};
-            (async () => handler(method, params))()
-              .then((result) => {
-                if (result === disconnect) {
-                  conn.end();
-                  return;
-                }
-                conn.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
-              })
-              .catch((error: unknown) => {
-                const payload =
-                  error instanceof HcRpcError
-                    ? { code: error.code, message: error.message, data: error.data }
-                    : {
-                        code: -32000,
-                        message: error instanceof Error ? error.message : String(error),
-                      };
-                conn.write(`${JSON.stringify({ jsonrpc: "2.0", id, error: payload })}\n`);
-              });
-          }
-        }
-        nl = buffer.indexOf("\n");
-      }
-    });
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(socketPath, () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  servers.push(server);
-  return server;
-};
 
 const barePath = (): string => {
   const emptyBin = join(rig.base, "empty-bin");
@@ -556,99 +506,3 @@ test.each([true, false])(
     expect(ok(await client.thread_read({ thread })).thread.terminal_ref).toBeUndefined();
   },
 );
-
-for (const interactive of [false, true]) {
-  for (const stage of ["read", "verify", "sent"] as const) {
-    test(`terminal abort at ${stage} honors the dispatch boundary (interactive=${interactive})`, async () => {
-      const sock = join(rig.base, "abort.sock");
-      const reached = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
-      let labels: unknown;
-      let reads = 0;
-      let checks = 0;
-      const actions: string[] = [];
-      const hold = async () => {
-        reached.resolve();
-        await release.promise;
-      };
-      await listenRpc(sock, async (method, params) => {
-        switch (method) {
-          case "terminal.run":
-            labels = params["labels"];
-            return { address: "t1", state: "live" };
-          case "terminal.get":
-            if (stage === "verify" && reads === 1 && ++checks === (interactive ? 2 : 1))
-              await hold();
-            return { address: "t1", labels, state: "live", status: { state: "idle" } };
-          case "terminal.read":
-            reads += 1;
-            if (stage === "read" && reads === 1) await hold();
-            return { text: "prompt>", complete: true };
-          case "terminal.send":
-            actions.push(String(params["text"]));
-            if (stage === "sent" && actions.length === 1) await hold();
-            return { wait: { ended: true, status: "idle" } };
-          case "terminal.interrupt":
-            actions.push("interrupt");
-            return { interrupted: true };
-          default:
-            return { ended: true, status: "idle" };
-        }
-      });
-      const bridge = join(import.meta.dir, "../src/bridges/hc-terminal.ts");
-      const child = Bun.spawn(
-        [process.execPath, bridge, ...(interactive ? ["--interactive"] : []), "--", "agent"],
-        {
-          env: { HOME: rig.base, PATH: barePath(), HC_SOCKET: sock, FAP_THREAD: "demo" },
-          stdin: "pipe",
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: 10000,
-        },
-      );
-      const write = async (frame: Json) => {
-        await child.stdin.write(JSON.stringify(frame) + "\n");
-        await child.stdin.flush();
-      };
-      const endings: Json[] = [];
-      try {
-        await write({ type: "hello", id: "h" });
-        let buffer = "";
-        const decoder = new TextDecoder();
-        for await (const chunk of child.stdout) {
-          buffer += decoder.decode(chunk, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) {
-            const event: unknown = JSON.parse(line);
-            if (!isRecord(event)) throw new Error("bad frame");
-            if (event["type"] === "ready") {
-              await write({ type: "prompt", id: "p1", message: "first" });
-              await reached.promise;
-              await write({ type: "abort" });
-              // A steer ack proves the bridge read the abort before the RPC completes.
-              await write({ type: "steer", id: "barrier" });
-            }
-            if (event["id"] === "barrier") release.resolve();
-            if (event["type"] === "turn_ended") {
-              endings.push(event);
-              if (endings.length === 1)
-                await write({ type: "prompt", id: "p2", message: "second" });
-              else await child.stdin.end();
-            }
-          }
-        }
-        expect(await child.exited).toBe(0);
-        expect(actions).toEqual(stage === "sent" ? ["first", "interrupt", "second"] : ["second"]);
-        expect(endings.map((e) => [e["status"], e["undispatched"]])).toEqual([
-          ["interrupted", stage === "sent" ? undefined : true],
-          ["success", undefined],
-        ]);
-      } finally {
-        release.resolve();
-        if (child.exitCode === null) child.kill();
-        await child.exited;
-      }
-    }, 15000);
-  }
-}

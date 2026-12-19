@@ -1,0 +1,57 @@
+// Prompt admission -> history read -> ownership verification -> transport.
+// The bridge may see an abort while either RPC is outstanding. Model two
+// prompts to check isolation across a carried first-message header.
+let phase = "reading";
+let next = false;
+let aborted = false;
+let sent = false;
+let stopping = false;
+let stops = 0;
+let header = true;
+let delivered = false;
+let crossed = false;
+export function read() {
+  if (phase !== "reading") return;
+  phase = aborted ? "draining" : "verifying";
+}
+export function verify() {
+  if (phase !== "verifying") return;
+  if (aborted) {
+    phase = "draining";
+    return;
+  }
+  if (aborted || header === delivered) crossed = true;
+  delivered = true;
+  sent = true;
+  phase = "running";
+}
+export function abort() {
+  if (phase === "ended" || aborted) return;
+  aborted = true;
+  if (phase === "running") {
+    stops += 1;
+    stopping = true;
+  }
+}
+export function stopped() {
+  stopping = false;
+}
+export function answered() {
+  if (phase === "running") phase = "draining";
+}
+export function finish() {
+  if (phase !== "draining" || stopping) return;
+  if (sent) header = false;
+  phase = "ended";
+}
+export function retry() {
+  if (phase !== "ended" || next) return;
+  next = true;
+  sent = false;
+  aborted = false;
+  stops = 0;
+  phase = "reading";
+}
+export const dispatchBoundary = () => !crossed;
+export const authorized = () => stops <= 1 && (stops === 0 || sent);
+export const isolated = () => phase !== "ended" || (!stopping && header !== delivered);

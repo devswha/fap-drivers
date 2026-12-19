@@ -11,6 +11,19 @@
       ]
     },
     {
+      "id": "terminal-dispatch",
+      "spec": "specs/tla/terminal-dispatch.tla.ts",
+      "watch": [
+        "scripts/src/bridges/hc-terminal.ts",
+        "scripts/src/bridges/terminal-owner.ts",
+        "scripts/src/driver-kit/fap.ts",
+        "scripts/src/driver-kit/context-first.ts",
+        "scripts/tests/terminal-dispatch.test.ts",
+        "scripts/tests/fap-late-frames.test.ts",
+        "scripts/tests/support/hc-rpc.ts"
+      ]
+    },
+    {
       "id": "fleet-current",
       "spec": "specs/tla/fleet-current.tla.ts",
       "watch": [
@@ -27,7 +40,8 @@
         "scripts/src/core/fleet/hc-client.ts",
         "scripts/src/core/fleet/hc-rpc.ts",
         "scripts/src/device/roster.ts",
-        "scripts/tests/hc-client.test.ts"
+        "scripts/tests/hc-client.test.ts",
+        "scripts/tests/support/hc-rpc.ts"
       ]
     },
     {
