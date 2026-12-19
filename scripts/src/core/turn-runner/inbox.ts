@@ -111,10 +111,20 @@ export const openInbox = (options: InboxOptions): Inbox => {
     changes.close();
     throw error;
   }
+  // Scans and receipt writes can fail long before the driver returns. Observe them
+  // immediately, but let close join every writer before publishing final receipts.
+  const failures: unknown[] = [];
+  const observe = async (operation: () => Promise<void>): Promise<void> => {
+    try {
+      await operation();
+    } catch (error) {
+      failures.push(error);
+    }
+  };
   const answer = (steer: SteerSlot, write: () => Promise<void>): void => {
     if ((closed && !draining) || answered.has(steer.slot)) return;
     answered.add(steer.slot);
-    writes.push(write());
+    writes.push(observe(write));
   };
   const offer = async (steer: SteerSlot): Promise<void> => {
     if (!(await takeSteer(threadDir, steer.slot))) return;
@@ -153,7 +163,7 @@ export const openInbox = (options: InboxOptions): Inbox => {
       await changes.next();
     }
   };
-  const scanning = scan();
+  const scanning = observe(scan);
   async function* steers(): AsyncGenerator<SteerOffer> {
     for (;;) {
       if (closed) return;
@@ -174,8 +184,8 @@ export const openInbox = (options: InboxOptions): Inbox => {
     close: async () => {
       closed = true;
       changes.close();
-      await unhang();
       wake?.();
+      await observe(unhang);
       await scanning;
       // An offer still queued never reached the harness: it becomes the next turn, as a refused
       // one does. Only an offer the harness took and never answered is `unknown`.
@@ -183,7 +193,9 @@ export const openInbox = (options: InboxOptions): Inbox => {
       for (const { offer: queued } of queue.splice(0)) queued.refuse();
       draining = false;
       await Promise.all(writes);
-      await settleSteers(threadDir, options.model);
+      await observe(() => settleSteers(threadDir, options.model));
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "Steer inbox failed");
     },
   };
 };
