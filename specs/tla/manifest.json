@@ -334,6 +334,15 @@
         "scripts/src/link/pipe.ts",
         "scripts/src/link/redial.ts"
       ]
+    },
+    {
+      "id": "exit-witness",
+      "spec": "specs/tla/exit-witness.tla.ts",
+      "watch": [
+        "scripts/tests/support/exit-witness.ts",
+        "scripts/tests/acp-v2-turn.test.ts",
+        "scripts/tests/exit-witness.test.ts"
+      ]
     }
   ]
 }
