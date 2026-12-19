@@ -18,8 +18,7 @@ export function flush() {
 export function consume() {
   if (read || last === "none") return;
   read = true;
-  if (last !== "frame") return;
-  delivered = true;
+  if (last === "frame") delivered = true;
   if (barrier === "waiting") barrier = "done";
 }
 export const noStrandedFlush = () => !read || barrier !== "waiting";
