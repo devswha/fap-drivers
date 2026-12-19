@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { driverFolder } from "../conformance.ts";
-import { openBench } from "../src/conformance/bench.ts";
+import { startServer } from "../src/conformance/bench-server.ts";
+import { gone, openBench } from "../src/conformance/bench.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
 
 // What the kit counts as a harness left running when a clause ends.
@@ -51,4 +52,49 @@ test("a fact the harness is still appending is read once its line ends, never pa
   appendFileSync(record, line.slice(cut));
   expect(bench.facts()).toHaveLength(2);
   expect(await bench.close()).toBeUndefined();
+});
+
+const server = {
+  argv: [
+    process.execPath,
+    "-e",
+    `Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+     await Bun.write(process.argv.at(-1), "ready");`,
+    "{home}/ready",
+  ],
+  ready: "{home}/ready",
+};
+
+for (const failure of ["release", "facts"]) {
+  test(`bench close reaps the server even when ${failure} fails`, async () => {
+    const bench = openBench(base, "echo", { binary: FAKE, state_dir: base, server });
+    const release = join(base, "release");
+    const facts = join(base, "facts.ndjson");
+    try {
+      await bench.serving;
+      if (failure === "release") mkdirSync(release);
+      else appendFileSync(facts, "{broken\n");
+      await expect(bench.close()).rejects.toThrow(failure === "release" ? /EISDIR/ : SyntaxError);
+      expect(existsSync(bench.server_home ?? "")).toBe(false);
+      expect(await gone(bench.server_pid ?? 0)).toBe(true);
+    } finally {
+      rmSync(release, { recursive: true, force: true });
+      rmSync(facts, { force: true });
+      await bench.close();
+    }
+  });
+}
+
+test("all stops share one server shutdown, including after exit", async () => {
+  const child = startServer(base, server, {});
+  try {
+    await child.serving;
+    const first = child.stop();
+    const second = child.stop();
+    await Promise.all([first, second]);
+    expect(second).toBe(first);
+    expect(child.stop()).toBe(first);
+  } finally {
+    await child.stop();
+  }
 });
