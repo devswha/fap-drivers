@@ -7,6 +7,7 @@ import { isThreadId, ThreadId } from "../primitives/ids.ts";
 import { targeted, withOperation } from "../receipts/operation.ts";
 import { Refusal } from "../primitives/result.ts";
 import { readRecord, threadPath } from "../thread-store/store.ts";
+import { controlHolder } from "../subagents/holder.ts";
 import { readTurns } from "../thread-store/turns.ts";
 
 const childOf = async (settings: Settings, parent: string, child: string): Promise<string> => {
@@ -49,7 +50,12 @@ export const cancelEntity = (settings: Settings, params: EntityParams): Promise<
       const running = turns.live
         ? turns.states.find((state) => state.status === "running")
         : undefined;
-      if (running === undefined)
+      const holder =
+        running &&
+        (params.entity === "subagent"
+          ? await controlHolder(settings.stateDir, record, running.request.turn_id)
+          : { dir, turn: running.request.turn_id });
+      if (holder === undefined)
         throw new Refusal("not_found", `Thread ${record.thread} has no running turn.`, {
           details: { reason: "no_running_turn" },
         });
@@ -57,7 +63,7 @@ export const cancelEntity = (settings: Settings, params: EntityParams): Promise<
       // A subagent is named by its thread id; the runner knows it by the harness's own id.
       const native =
         entity === "subagent" ? await childOf(settings, record.thread, entity_id) : entity_id;
-      const settled = await postControl(dir, running.request.turn_id, {
+      const settled = await postControl(holder.dir, holder.turn, {
         kind: "cancel_entity",
         entity,
         entity_id: native,

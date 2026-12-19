@@ -20,6 +20,19 @@
       ]
     },
     {
+      "id": "nested-routing",
+      "spec": "specs/tla/nested-routing.tla.ts",
+      "watch": [
+        "scripts/src/wire/acp/children.ts",
+        "scripts/src/core/subagents/subagents.ts",
+        "scripts/src/core/subagents/holder.ts",
+        "scripts/src/core/requests/request-answer.ts",
+        "scripts/src/core/calls/entity-cancel.ts",
+        "scripts/src/core/thread-store/subagent-link.ts",
+        "scripts/tests/acp-subagent.test.ts"
+      ]
+    },
+    {
       "id": "close-update",
       "spec": "specs/tla/close-update.tla.ts",
       "watch": [

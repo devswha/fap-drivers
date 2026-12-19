@@ -3,6 +3,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { resolveSettings } from "../src/core/env-secrets/env.ts";
+import { controlHolder } from "../src/core/subagents/holder.ts";
 import { openSubagents } from "../src/core/subagents/subagents.ts";
 import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
 import {
@@ -310,6 +311,7 @@ for (const [length, truncated, expected] of [
       { kind: "subagent", thread: "worker", state: "idle" },
       TurnId("t0001"),
     );
+    if (!child) throw new Error("missing child");
     const node = `${MACHINE}/${parent}`;
     const extension = {
       root: `${MACHINE}/a0`,
@@ -322,3 +324,15 @@ for (const [length, truncated, expected] of [
     expect(caller).toMatchObject({ ...extension, via: "hc" });
   });
 }
+
+test("a cyclic or missing subagent parent cannot receive controls", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const record = await readRecord(dir);
+  if (!record) throw new Error("missing record");
+  for (const parent_thread of [record.thread, "01900000-0000-7000-8000-000000000009"]) {
+    const subagent = { parent_thread, parent_turn_id: "t0001", native_id: "leaf" };
+    expect(
+      await controlHolder(stateDir(), { ...record, subagent }, TurnId("t0001")),
+    ).toBeUndefined();
+  }
+});

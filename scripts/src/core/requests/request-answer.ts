@@ -12,7 +12,7 @@ import { requestDigest } from "../events/request-digest.ts";
 import { heldRequests, readRequests, type PendingRequest } from "./request-log.ts";
 import { Refusal } from "../primitives/result.ts";
 import { threadPath } from "../thread-store/store.ts";
-import { holderDir } from "../thread-store/subagent-link.ts";
+import { controlHolder } from "../subagents/holder.ts";
 import { readTurns } from "../thread-store/turns.ts";
 
 export type AnswerParams = Parsed<Infer<typeof inputs.request_answer>>;
@@ -107,19 +107,13 @@ export const answerRequest = (settings: Settings, params: AnswerParams): Promise
           next_action: "Send the answer as a message in a new turn instead.",
           details: { request_id, turn_id: request.turn_id },
         });
-      // A subagent's request is held by its parent's runner, which reads the parent turn's controls.
-      const holder = holderDir(settings.stateDir, record);
-      const turn =
-        record.subagent === undefined
-          ? request.turn_id
-          : (await readTurns(holder)).states.find((state) => state.status === "running")?.request
-              .turn_id;
-      if (turn === undefined)
+      const holder = await controlHolder(settings.stateDir, record, request.turn_id);
+      if (holder === undefined)
         throw new Refusal("approval_unavailable", "No runner holds the turn that asked.", {
           next_action: "Send the answer to the parent thread in a new turn instead.",
           details: { request_id, turn_id: request.turn_id },
         });
-      const settled = await postControl(holder, turn, {
+      const settled = await postControl(holder.dir, holder.turn, {
         kind: "answer",
         request_id,
         ...(params.option_id === undefined ? {} : { option_id: params.option_id }),

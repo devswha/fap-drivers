@@ -369,6 +369,8 @@ for (const version of [1, 2] as const)
     client = spawning(version, [
       SCRIPT[0],
       announce("running"),
+      // A conflicting announcement must not move this session to another parent.
+      parent({ sessionUpdate: "subagent_update", sessionId: nested, title: "conflict" }),
       {
         send: {
           method: "session/update",
@@ -384,10 +386,14 @@ for (const version of [1, 2] as const)
       announce("idle"),
       SCRIPT.at(-1),
     ]);
-    const root = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread.thread;
+    const root = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+      .thread;
     ok(await client.thread_read({ thread: root, wait_ms: WAIT_MS }));
     const rootLines = await lines(root);
     expect(JSON.stringify(rootLines)).not.toContain("nested output");
+    expect(
+      rootLines.filter((row) => row["kind"] === "subagent").map((row) => row["native_id"]),
+    ).toEqual([CHILD, CHILD]);
     const direct = String(rootLines.find((row) => row["kind"] === "subagent")?.["thread"]);
     const directLines = await lines(direct);
     expect(JSON.stringify(directLines)).not.toContain("nested output");
@@ -404,3 +410,82 @@ for (const version of [1, 2] as const)
       response: "nested output",
     });
   }, 60_000);
+
+const nestedRunning = child({
+  sessionUpdate: "subagent_update",
+  sessionId: "leaf",
+  state: { state: "running" },
+  capabilities: { cancel: {} },
+});
+
+const childRow = async (thread: string, state: string) => {
+  for await (const event of client.events({ thread, replay: true, vocabulary: 2 })) {
+    const row = Object.fromEntries(Object.entries(event));
+    if (row["kind"] === "subagent" && row["state"] === state) return row;
+  }
+  throw new Error(`missing ${state} subagent`);
+};
+
+for (const version of [1, 2] as const) {
+  test(`nested permission is answered on the leaf via the root runner on ACP v${version}`, async () => {
+    client = spawning(version, [
+      runningChild,
+      nestedRunning,
+      {
+        send: {
+          id: "nested-ask",
+          method: "session/request_permission",
+          params: {
+            sessionId: "leaf",
+            toolCall: { toolCallId: "edit", title: "edit a.ts", kind: "edit" },
+            options: [{ optionId: "no", name: "Reject", kind: "reject_once" }],
+          },
+        },
+      },
+      child({ sessionUpdate: "subagent_update", sessionId: "leaf", state: { state: "idle" } }),
+      SCRIPT.at(-1),
+    ]);
+    const root = ok(
+      await client.thread_create({ harness: "spawning", prompt: "go", requests: "wait" }),
+    ).thread.thread;
+    const direct = String((await childRow(root, "running"))["thread"]);
+    const row = await childRow(direct, "requires_action");
+    const thread = String(row["thread"]);
+    const request_id = String(row["request_id"]);
+    expect(ok(await client.thread_read({ thread })).requests.map((r) => r.request_id)).toEqual([
+      request_id,
+    ]);
+    ok(await client.request_answer({ thread, request_id, option_id: "no" }));
+    ok(await client.thread_read({ thread: root, wait_ms: WAIT_MS }));
+    expect((await lines(thread)).map((r) => r["kind"])).toContain("request_resolved");
+    expect((await lines(root)).map((r) => r["state"])).not.toContain("requires_action");
+  }, 60_000);
+
+  test(`nested cancellation and interrupt settle leaves before their parent on ACP v${version}`, async () => {
+    rig.hold();
+    client = spawning(version, [runningChild, nestedRunning]);
+    try {
+      const root = ok(await client.thread_create({ harness: "spawning", prompt: "go" })).thread
+        .thread;
+      expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+      const direct = String((await childRow(root, "running"))["thread"]);
+      const leaf = String((await childRow(direct, "running"))["thread"]);
+      const cancel = { entity: "subagent", entity_id: leaf } as const;
+      expect(refusal(await client.entity_cancel({ thread: root, ...cancel })).reason).toBe(
+        "entity_unknown",
+      );
+      ok(await client.entity_cancel({ thread: direct, ...cancel }));
+      ok(await client.thread_interrupt({ thread: root }));
+      await lines(root);
+      expect((await lines(direct)).map((row) => row["state"] ?? row["kind"])).toEqual([
+        "turn_started",
+        "running",
+        "cancelled",
+        "turn_ended",
+      ]);
+      expect(ok(await client.thread_read({ thread: leaf })).turn?.status).toBe("canceled");
+    } finally {
+      rig.release();
+    }
+  }, 60_000);
+}

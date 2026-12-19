@@ -64,7 +64,7 @@ const OWNERS = [
   ],
   ["views", ["view-codec.ts", "views.ts"]],
   ["receipts", ["idempotency.ts", "keyed.ts", "operation.ts", "receipts.ts"]],
-  ["subagents", ["lineage.ts", "subagents.ts"]],
+  ["subagents", ["holder.ts", "lineage.ts", "subagents.ts"]],
   ["drivers", ["context.ts", "drivers.ts"]],
   ["requests", ["controls.ts", "request-log.ts"]],
   ["fleet", ["hc-client.ts", "hc-socket.ts"]],

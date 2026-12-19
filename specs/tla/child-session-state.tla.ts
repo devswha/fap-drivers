@@ -8,6 +8,11 @@ let results = 0;
 let reported = "idle";
 let outcome = "";
 let overwritten = false;
+// A cancellable descendant may outlive an idle parent, but not a root interrupt.
+let descendant = false;
+export function spawn() {
+  if (open) descendant = true;
+}
 export function childIdle() {
   active = false;
   if (!open) return;
@@ -25,6 +30,7 @@ export function parentSnapshot() {
   results += 1;
 }
 export function interrupt() {
+  descendant = false;
   if (!open) return;
   if (!active) overwritten = true;
   active = false;
@@ -46,3 +52,4 @@ export function resume() {
 export const synchronized = () => active === open && active === (reported === "running");
 export const balanced = () => open ? began === results + 1 : began === results;
 export const preserved = () => !overwritten && (reported !== "idle" || began === 0 || outcome === "success");
+export const interruptedTree = () => outcome !== "canceled" || !descendant;
