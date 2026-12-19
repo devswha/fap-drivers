@@ -139,6 +139,17 @@
         "scripts/src/ops/lane.ts",
         "scripts/src/lane/handoff.test.ts"
       ]
+    },
+    {
+      "id": "rpc-reap",
+      "spec": "specs/tla/rpc-reap.tla.ts",
+      "watch": [
+        "scripts/src/core/process/child.ts",
+        "scripts/src/driver-kit/rpc-child.ts",
+        "scripts/src/driver-kit/rpc-peer.ts",
+        "scripts/src/driver-kit/rpc-answers.ts",
+        "scripts/src/driver-kit/rpc.ts"
+      ]
     }
   ]
 }
