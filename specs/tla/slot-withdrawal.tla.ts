@@ -15,10 +15,10 @@ export function withdraw() {
   decision = "cancel";
   withdrawn = true;
 }
-export function removeSlot() {
+export function removePayload() {
   if (decision !== "cancel" || owner !== "first") return;
   owner = "absent";
-  decision = "free";
+  // The directory and decision outlive the payload.
 }
 export function replace() {
   if (owner !== "absent" || replaced) return;

@@ -91,16 +91,27 @@ export const takeSteer = async (threadDir: string, slot: TurnId): Promise<boolea
   }
 };
 
-/** Removes a slot no runner was started for, so nothing is left queued for one to run. */
+// A failed create may discard a thread containing only withdrawals. A new reservation
+// with no decision yet still belongs to its publisher, even before its payload appears.
+export const hasRetainedSlots = async (dir: string): Promise<boolean> =>
+  (await listSlots(dir)).some((slot) => {
+    const files = turnFiles(dir, slot);
+    if (!existsSync(files.claim) && !existsSync(files.dispatch)) return true;
+    return existsSync(files.request) || existsSync(files.steer);
+  });
+
+// Keep the reservation and winning decision. A runner can still be holding a snapshot
+// of this slot, and must not claim or promote it over a later message.
 export const withdrawSlot = async (threadDir: string, slot: TurnId): Promise<void> => {
   const files = turnFiles(threadDir, slot);
   if ([files.claim, files.result, files.steer_state, files.receipt].some(existsSync)) return;
   if (existsSync(files.steer)) {
     if (existsSync(files.request) || !(await createExclusive(files.dispatch, { taken: false })))
       return;
+    await rm(files.steer, { force: true });
   } else if (
-    !(await createExclusive(files.claim, { intent: "cancel", pid: process.pid, at: now() }))
-  )
-    return;
-  await rm(files.dir, { recursive: true, force: true });
+    await createExclusive(files.claim, { intent: "cancel", pid: process.pid, at: now() })
+  ) {
+    await rm(files.request, { force: true });
+  }
 };

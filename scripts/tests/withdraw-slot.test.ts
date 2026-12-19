@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TurnId } from "../src/core/primitives/ids.ts";
-import { withdrawSlot } from "../src/core/thread-store/slots.ts";
+import { hasRetainedSlots, reserveSlot, withdrawSlot } from "../src/core/thread-store/slots.ts";
 import { openSteer } from "../src/core/thread-store/steers.ts";
 import { claimTurn, openTurn, readTurns } from "../src/core/thread-store/turns.ts";
 import { promote } from "../src/core/turn-runner/inbox.ts";
@@ -48,4 +48,14 @@ test("withdrawal preserves a runner claim and a completed promotion", async () =
     first.turn_id,
     offered.slot,
   ]);
+});
+
+test("failed create cleanup ignores withdrawals but keeps unpublished reservations", async () => {
+  const first = await next();
+  await withdrawSlot(dir, first.turn_id);
+  const offered = await steer();
+  await withdrawSlot(dir, offered.slot);
+  expect(await hasRetainedSlots(dir)).toBe(false);
+  await reserveSlot(dir);
+  expect(await hasRetainedSlots(dir)).toBe(true);
 });
