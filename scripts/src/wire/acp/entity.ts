@@ -83,6 +83,12 @@ export const entityCanceller = (
       });
     }
   };
+  const stopChild = (id: string, track: ChildTrack): boolean => {
+    if (!track.active || !track.cancellable) return false;
+    track.active = false;
+    io.notify(notification("session/cancel", { sessionId: id }));
+    return true;
+  };
   const cancelChild = async (control: Extract<Control, { kind: "cancel_entity" }>) => {
     const track = children.get(control.entity_id);
     if (track?.cancellable !== true) {
@@ -97,16 +103,19 @@ export const entityCanceller = (
       });
       return;
     }
-    track.active = false;
-    io.notify(notification("session/cancel", { sessionId: control.entity_id }));
+    if (!stopChild(control.entity_id, track)) {
+      await control.settle({
+        ok: false,
+        code: "not_found",
+        message: `Subagent ${control.entity_id} has no active turn to cancel.`,
+        reason: "entity_inactive",
+      });
+      return;
+    }
     await control.settle({ ok: true, result: { cancelled: true } });
   };
   const cancelActiveChildren = (): void => {
-    for (const [childId, track] of children) {
-      if (!track.active || !track.cancellable) continue;
-      track.active = false;
-      io.notify(notification("session/cancel", { sessionId: childId }));
-    }
+    for (const [childId, track] of children) stopChild(childId, track);
   };
   const cancel = async (control: Extract<Control, { kind: "cancel_entity" }>): Promise<void> => {
     if (control.entity === "subagent") {
