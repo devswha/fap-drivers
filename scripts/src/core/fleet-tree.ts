@@ -1,7 +1,7 @@
 import { deviceKey } from "../device/roster.ts";
 import type { FleetExternal, FleetMachine, FleetNode, FleetSnapshot } from "./fleet.ts";
 import type { Alias } from "./lineage.ts";
-import { ANCESTORS_CAP } from "./origin.ts";
+import { ANCESTORS_CAP, cutKey, sameNode } from "./origin.ts";
 
 const byCreation = (a: { created_at: string }, b: { created_at: string }): number =>
   a.created_at.localeCompare(b.created_at);
@@ -14,15 +14,19 @@ type Chain = {
 
 // A parent named by a session id (`session:<id>`) or a bare thread id is the thread that ran
 // under that id. The alias its creating machine wrote at create time is authoritative; a live
-// node with that thread or session id is the answer only when no alias exists.
+// node with that thread or session id is the answer only when no alias exists. A node id written
+// under the id a skill from before #87 gave its machine is that machine's node of the same thread.
 const resolver = (nodes: readonly FleetNode[], aliases: Readonly<Record<string, Alias>>) => {
   const byId = new Map(nodes.map((node) => [node.id, node]));
+  const nodeOf = (id: string): FleetNode | undefined =>
+    byId.get(id) ?? nodes.find((node) => sameNode(id, node.id));
   return (id: string): { readonly id: string; readonly alias?: Alias } | undefined => {
-    if (byId.has(id)) return { id };
+    const found = nodeOf(id);
+    if (found !== undefined) return { id: found.id };
     const bare = id.startsWith("session:") ? id.slice("session:".length) : id;
     if (bare.includes(":") || bare.includes("/")) return undefined;
     const alias = aliases[bare];
-    if (alias !== undefined) return { id: alias.node, alias };
+    if (alias !== undefined) return { id: nodeOf(alias.node)?.id ?? alias.node, alias };
     const live = nodes.find((node) => node.thread === bare || node.session_id === bare);
     return live === undefined ? undefined : { id: live.id };
   };
@@ -116,9 +120,18 @@ export const assemble = (
   // A row counts the nodes whose home it is (the controller of a relay thread), from the node set
   // itself, so a count never drifts from the rows it describes. Homes are compared by machine id
   // (`deviceKey`), the key the rows were merged by, so any spelling of a machine counts on its row.
+  // A home no row has, which is the id a skill from before #87 cut one row's name to (`cutKey`),
+  // counts on that row.
+  const keys = new Set(machines.map((row) => deviceKey(row.machine)));
+  const homeOf = (machine: string): string => {
+    const key = deviceKey(machine);
+    if (keys.has(key)) return key;
+    const [row, ...more] = machines.filter((each) => cutKey(each.machine) === key);
+    return row !== undefined && more.length === 0 ? deviceKey(row.machine) : key;
+  };
   const homes = new Map<string, number>();
   for (const node of sorted) {
-    const key = deviceKey(node.controller ?? node.machine);
+    const key = homeOf(node.controller ?? node.machine);
     homes.set(key, (homes.get(key) ?? 0) + 1);
   }
   return {

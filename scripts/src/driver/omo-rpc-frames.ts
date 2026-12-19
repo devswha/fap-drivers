@@ -82,6 +82,12 @@ const resultText = (result: Frame): string => {
   return content.flatMap((part: unknown) => asText(fields(part)["text"]) ?? []).join("");
 };
 
+/** pi's bash tool (and omp's and omo's) ends a failed command's answer with its exit code. */
+export const piExitOf = (result: unknown): { readonly exit_code?: number } => {
+  const code = /Command exited with code (\d+)\s*$/.exec(resultText(fields(result)))?.[1];
+  return code === undefined ? {} : { exit_code: Number(code) };
+};
+
 const messageEnded = (state: Omo, message: Frame): Omo => {
   if (message["role"] !== "assistant") return state;
   switch (message["stopReason"]) {
@@ -127,6 +133,7 @@ export const reduce = (state: Omo, frame: Frame, probed: SessionRef | undefined)
             id: asText(frame["toolCallId"]) ?? "tool",
             output: resultText(fields(frame["result"])),
             failed: frame["isError"] === true,
+            ...(frame["isError"] === true ? piExitOf(frame["result"]) : {}),
           },
         ],
       ];

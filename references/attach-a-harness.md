@@ -144,6 +144,7 @@ The capability object is what `harnesses()` shows a caller, and every call check
 | `models` | `listed`: the driver has a `models` function and only those ids run. `free`: any name is passed through unchecked. |
 | `placement` | `local`: the harness runs as a process on the thread's machine. `relay`: the turns go through the account relay. |
 | `strict_schema` | Optional. `true` only when the harness enforces the schema as strict structured output (an object root without `anyOf`, every object closed with `additionalProperties: false`, every property required, none of `allOf`, `not`, `dependentRequired`, `dependentSchemas`, `if`, `then`, `else`); the core then refuses any other schema at create and send. |
+| `tool_calls_unreported` | Optional. `true` only when the harness never emits `tool_start` or `tool_end`; its turns then carry no `failures` instead of a count of zero. A driver that can tell a shell call's exit code sets `exit_code` on `tool_end`, so a grep-style "no match" is not counted as a failure. |
 | `message_on_argv` | Set to `true` only when the harness has no stdin form and the message travels on its argv, visible in the process list. |
 | `account` | Optional. `true` only with an `account` function on the surface: `harnesses({ account: true })` reads the sign-in from it without a turn. |
 | `live_reconfigure` | Optional. `true` when the runner applies a changed model and reasoning level to the conversation it holds at the next turn, without a new process or session. |
@@ -209,7 +210,7 @@ A thread on it is created and read like any other:
   expect(read.turn).toMatchObject({ status: "success", response: "echo: hello" });
 ```
 
-A thread records the driver file's real path and sha256. When the file changes, the next turn sent to an existing thread is refused with `driver_changed`: restore the file or create a new thread. To use the driver on another machine, install the file in that machine's drivers folder; `harness.device(name).harnesses()` answers from that machine's registry.
+A thread records the driver file's real path and sha256. When the file changes, the next turn sent to an existing thread is refused with `driver_changed`: restore the file or create a new thread. `thread_close` still closes such a thread; the driver's `close_thread` hook is skipped and the answer carries a `warning` saying so. To use the driver on another machine, install the file in that machine's drivers folder; `harness.device(name).harnesses()` answers from that machine's registry.
 
 To contribute the driver to this skill, move it to `scripts/src/drivers/<id>.ts` (a built-in may import the contract types from `scripts/src/driver/`), add the fake under `scripts/tests/support/`, the recorded wire under `scripts/tests/fixtures/wire/`, and a test that runs `runConformance` on it against the fake and expects no `fail`, as `scripts/tests/agy.test.ts` does.
 

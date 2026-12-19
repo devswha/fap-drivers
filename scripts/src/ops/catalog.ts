@@ -39,6 +39,8 @@ export function catalogOps() {
       name: "hello",
       description: "Report the link version and supported operations.",
       carries: "neither",
+      // The Link's handshake, asked by a caller's link before its first call: no face offers it.
+      internal: true,
       input: inputs.hello,
     },
     async ({ settings }): Promise<Hello> => {

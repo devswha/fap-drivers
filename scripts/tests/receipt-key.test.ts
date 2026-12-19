@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "../src/core/files.ts";
 import { processStart } from "../src/core/lock.ts";
+import * as tail from "../src/core/tail.ts";
 import { clientFor, ok, quiet } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
 
@@ -36,15 +37,31 @@ for (const changed of ["renamed", "reused", "closed"] as const) {
   });
 }
 
+// The replay must answer from the published slot without waiting for the live caller that holds
+// the key: a wait on the key folder is what blocking on that caller looks like, so the replay is
+// raced against the first such wait instead of a clock.
 test("a published slot repairs a still-live caller's incomplete index", async () => {
   const rig = makeRig();
   const client = clientFor(rig);
+  const index = join(client.settings.stateDir, "idempotency");
+  const blocked = Promise.withResolvers<"blocked on the caller's key">();
+  const watch = tail.watchPaths;
+  const spy = spyOn(tail, "watchPaths").mockImplementation((paths, ...rest) => {
+    const changes = watch(paths, ...rest);
+    if (!paths.includes(index)) return changes;
+    return {
+      ...changes,
+      next: () => {
+        blocked.resolve("blocked on the caller's key");
+        return changes.next();
+      },
+    };
+  });
   try {
     const { thread } = ok(await client.thread_create({ harness: "echo" })).thread;
     const params = { thread, message: "once", idempotency_key: "k" };
     const first = ok(await client.thread_send(params));
     await quiet(client, thread);
-    const index = join(client.settings.stateDir, "idempotency");
     const path = join(index, readdirSync(index)[0] ?? "");
     const complete = await readJson(path);
     await writeJson(path, {
@@ -53,18 +70,15 @@ test("a published slot repairs a still-live caller's incomplete index", async ()
       started_at: await processStart(process.pid),
     });
     const replay = client.thread_send(params);
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("published slot blocked on caller PID")), 2000);
-      });
-      expect(ok(await Promise.race([replay, deadline]))).toEqual(first);
+      const answered = await Promise.race([replay, blocked.promise]);
+      expect(answered === "blocked on the caller's key" ? answered : ok(answered)).toEqual(first);
     } finally {
-      clearTimeout(timer);
       await writeJson(path, complete);
       await replay;
     }
   } finally {
+    spy.mockRestore();
     rig.dispose();
   }
 });

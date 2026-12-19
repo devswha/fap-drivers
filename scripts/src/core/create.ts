@@ -1,7 +1,7 @@
 import { relayTarget } from "../device/machines.ts";
 import { mkdir } from "node:fs/promises";
 import type { Skipped } from "../handover/skills.ts";
-import { createOnDevice, type DeviceThread } from "../device/threads.ts";
+import { createOnDevice, type DeviceThread } from "../device/create-on-device.ts";
 import { createWithTools } from "../device/tools-create.ts";
 import type { ToolsCreated } from "../device/tools-port.ts";
 import {
@@ -32,6 +32,18 @@ import type { Receipt } from "./send.ts";
 import { withOperation } from "./operation.ts";
 import { threadPath } from "./store.ts";
 import type { ThreadView } from "./views.ts";
+import { admitWrites } from "./writes.ts";
+
+// Checks run where the thread's runner runs, beside its folder. A thread run by the caller's
+// thread tools has no runner of ours, and a relay thread's runner is not on the machine whose files
+// its checks would read: both are refused before anything is made.
+const refuseChecks = (input: CreateInput, where: string): void => {
+  if (input.checks === undefined) return;
+  throw new Refusal("unsupported", `A thread ${where} runs no checks.`, {
+    next_action: "Leave checks out and run the verify commands yourself.",
+    details: { reason: "checks_unsupported" },
+  });
+};
 
 export type Created = {
   readonly thread: ThreadView;
@@ -61,6 +73,7 @@ export const createThread = async (
     // The tools start the thread in the caller's own process, which this SDK hands nothing.
     const handed = handedNames(settings);
     if (handed.length > 0) throw relayRefusal(handed);
+    refuseChecks(input, "made through thread tools");
     return createWithTools(
       settings,
       settings.tools,
@@ -85,6 +98,7 @@ export const createThread = async (
       : device,
   );
   if (route.kind === "device") return createOnDevice(settings, input, route.device);
+  if (route.device !== undefined) refuseChecks(input, "on a relay harness");
   // A device create is checked on the device, which knows its own paths.
   checkDriver(settings, loaded.driver);
   const call = createCall(input, route.device);
@@ -128,16 +142,13 @@ export const createThread = async (
       try {
         if (prior && call) return await finishBuilt(settings, call, message, prior);
         if (call && claim?.kind === "mine" && claim.forking === true) throw forkIndeterminate(call);
-        return await build(
-          settings,
-          input,
-          { ...loaded, device: route.device },
-          thread,
-          call,
-          (created) =>
+        // The record naming its writes is saved inside the admission, so no rival passes it.
+        return await admitWrites(settings.stateDir, input.writes, () =>
+          build(settings, input, { ...loaded, device: route.device }, thread, call, (created) =>
             call === undefined
               ? Promise.resolve(created)
               : rememberCreated(settings, call, created),
+          ),
         );
       } catch (error) {
         return failed(error);

@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { CheckBoundary } from "./check-exec.ts";
 import { hasCode } from "./files.ts";
 import type { Driver, Env, SpawnCommand } from "../driver/contract.ts";
 import { signalGroup, spawnChild, type Spawned } from "./child.ts";
@@ -29,6 +30,8 @@ export type RunnerOptions = {
    * itself passes one (tests/support/gated-runner.ts); the shipped entry point never does.
    */
   readonly after_release?: () => Promise<void>;
+  /** What the thread's checks run in and are timed by; tests hand a fake executor and clock. */
+  readonly checks?: CheckBoundary;
 };
 
 // Everything one runner process holds for its thread: the lock it owns, the event log, the
@@ -41,6 +44,7 @@ export type Lifetime = {
   readonly driver: Driver;
   readonly log: EventLog;
   readonly killAfterMs: number;
+  readonly checks: CheckBoundary;
   readonly children: Set<Spawned>;
   /** The open turn, or undefined between turns. */
   turn: TurnId | undefined;

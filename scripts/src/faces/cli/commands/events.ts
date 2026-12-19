@@ -6,6 +6,8 @@ export const usage = `  cli.ts events <thread> [--from-seq <n>] [--from-turn <tu
 
 export const run = async ([thread, ...rest]: readonly string[]): Promise<boolean> => {
   if (thread === undefined) return false;
-  await events(thread, rest, rest.includes("--cursor"));
+  // Run by hand: a name, the start of an id or a whole id, with or without --cursor. Only a
+  // versioned stream asks by whole id, with `--selector exact` (commands/stream.ts).
+  await events(thread, rest, false);
   return true;
 };

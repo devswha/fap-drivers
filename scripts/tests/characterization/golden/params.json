@@ -27,7 +27,9 @@
         "memory",
         "parent",
         "origin",
-        "json_schema"
+        "json_schema",
+        "writes",
+        "checks"
       ]
     }
   },
@@ -59,7 +61,7 @@
   },
   "read/valid": {
     "thread": "sample",
-    "wait_ms": 0
+    "wait_ms": 1
   },
   "read/unknown": {
     "code": "invalid_arguments",
@@ -74,7 +76,7 @@
   },
   "read/wrong": {
     "code": "invalid_arguments",
-    "message": "wait_ms must be a number."
+    "message": "wait_ms must be an integer from 1 to 600000."
   },
   "send/valid": {
     "thread": "sample",

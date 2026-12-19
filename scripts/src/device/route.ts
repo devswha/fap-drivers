@@ -22,6 +22,13 @@ export type Route = {
   readonly pointer?: Pointer;
 };
 
+/** The device itself answered that no thread has the ID asked for: an absence, not a lost binding. */
+export const absentOnDevice = (error: unknown): boolean =>
+  error instanceof Refusal &&
+  error.body.code === "not_found" &&
+  error.body.details?.["reason"] === "no_thread" &&
+  error.body.details?.["answered_by"] === "device";
+
 // A refusal may mean the receiver could not bind the requested identity. It can
 // refresh the contact time, but cannot establish that the thread is gone.
 export const forward = async <T extends object>(
@@ -88,7 +95,7 @@ const forwardOwned = async <T extends object>(
   }
 };
 
-/** Closes a device thread; its pointer is removed once the device confirms, or when gone. */
+/** Closes a device thread; its pointer is removed once the device confirms, or says it is gone. */
 export const closeOnDevice = async (
   settings: Settings,
   route: Route,
@@ -114,12 +121,21 @@ const closeOwned = async (
 ): Promise<DeviceClosed> => {
   const { pointer } = route;
   const close = async (): Promise<DeviceClosed> => {
-    const closed = await forwardOwned(settings, route, "thread_close", params, (answer) =>
-      decodeAs("closed", route.device, answer),
-    );
-    if (pointer !== undefined && closed.closed)
-      return cached(closed, () => retirePointer(settings.stateDir, pointer));
-    return closed;
+    try {
+      const closed = await forwardOwned(settings, route, "thread_close", params, (answer) =>
+        decodeAs("closed", route.device, answer),
+      );
+      if (pointer !== undefined && closed.closed)
+        return cached(closed, () => retirePointer(settings.stateDir, pointer));
+      return closed;
+    } catch (error) {
+      // A pointer's close is asked by whole ID: a device without that thread has it closed already.
+      if (pointer === undefined || !absentOnDevice(error)) throw error;
+      const gone = { device: route.device, thread: route.thread, closed: true } as const;
+      return cached<DeviceClosed>({ ...gone, reason: "already_closed" }, () =>
+        retirePointer(settings.stateDir, pointer),
+      );
+    }
   };
   return pointer === undefined
     ? close()

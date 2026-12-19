@@ -1,12 +1,18 @@
-import { connect } from "../../../../sdk.ts";
+import { DEVICE_HELP, onMachine } from "../device.ts";
 import { print } from "../io.ts";
 
 export const usage = `  cli.ts harnesses [--account]
                             each harness with its surfaces; --account adds the sign-in state`;
 
-// Flags are read after the first word, as this command always read them, so its output stays as
-// it was: a lone `harnesses --account` lists no sign-in state.
-export const run = async ([, ...rest]: readonly string[]): Promise<boolean> => {
-  print(await connect().harnesses({ account: rest.includes("--account") }));
+const HELP = [
+  "cli.ts harnesses [--account] [--device <name>]: each harness with its surfaces, as JSON",
+  "",
+  "flags:",
+  `  ${"--account".padEnd(36)} Add each row's sign-in state.`,
+  DEVICE_HELP,
+].join("\n");
+
+export const run = onMachine(HELP, async (machine, words) => {
+  print(await machine.harnesses({ account: words.includes("--account") }));
   return true;
-};
+});

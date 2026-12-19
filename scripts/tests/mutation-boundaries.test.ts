@@ -71,6 +71,30 @@ test("a stop that reached the relay but lost its receipt is unknown", async () =
   }
 });
 
+test("a turn the thread does not have is refused alike by interrupt and retract", async () => {
+  const c = connect({ home: rig.base, env: testEnv(rig) });
+  const { thread } = ok(await c.thread_create({ harness: "echo", prompt: "first" })).thread;
+  await quiet(c, thread);
+
+  const answers = [];
+  for (const turn_id of ["nope", "t0009"]) {
+    answers.push(await c.thread_interrupt({ thread, turn_id }));
+    answers.push(await c.thread_retract({ thread, turn_id }));
+  }
+
+  expect(answers).toEqual(
+    Array.from({ length: 4 }, () =>
+      expect.objectContaining({
+        kind: "error",
+        error: expect.objectContaining({
+          code: "not_found",
+          details: expect.objectContaining({ reason: "no_turn" }),
+        }),
+      }),
+    ),
+  );
+});
+
 test("naming a queued turn leaves it queued and the running turn alone", async () => {
   rig.hold();
   const c = connect({ home: rig.base, env: testEnv(rig) });

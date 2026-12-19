@@ -1,5 +1,5 @@
-import { host } from "../../../../sdk.ts";
-import { option, reported } from "../io.ts";
+import { host, option } from "../../../../sdk.ts";
+import { reported } from "../io.ts";
 import { events, poll } from "../stream.ts";
 
 // Run only by a caller of this protocol, never by hand, so it is not listed.

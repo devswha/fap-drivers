@@ -4,9 +4,10 @@ import type { EventsParams } from "../core/follow.ts";
 import type { ThreadEvent } from "../core/progress.ts";
 import { Refusal, type Result } from "../core/result.ts";
 import { LOCAL } from "../device/reach.ts";
-import { execLink, type CallLimits } from "./exec.ts";
+import type { CallLimits } from "./exec.ts";
 import type { ExecClock } from "./gate.ts";
 import { localLink } from "./local.ts";
+import { selectedLink } from "./selected.ts";
 
 export type Subscribe = EventsParams & {
   readonly signal?: AbortSignal;
@@ -41,10 +42,11 @@ export function linkTo(
   options?: Parameters<typeof localLink>[1],
 ): ReturnType<typeof localLink>;
 export function linkTo(settings: Settings, device: string, options?: ExecClock): Link;
+/** This machine's link, or the link to another machine over the route its caller takes. */
 export function linkTo(
   settings: Settings,
   device: string,
   options?: Parameters<typeof localLink>[1] & ExecClock,
 ): Link {
-  return device === LOCAL ? localLink(settings, options) : execLink(settings, device, options);
+  return device === LOCAL ? localLink(settings, options) : selectedLink(settings, device, options);
 }

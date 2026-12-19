@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { Harness, ThreadEvent } from "../sdk.ts";
+import type { Harness } from "../sdk.ts";
 import type { FleetNode, FleetSnapshot } from "../src/core/fleet.ts";
-import { renderFleet } from "../src/faces/cli/fleet-render.ts";
 import { savePointer } from "../src/device/pointers.ts";
-import { waitForFile } from "../src/core/files.ts";
-import { clientFor, ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
-import { readUntil } from "./support/stream.ts";
+import { renderFleet } from "../src/faces/cli/fleet-render.ts";
+import { clientFor, ok, quietAll, testEnv } from "./support/client.ts";
+import { BUN, CLI, run } from "./support/cli-run.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-const CLI = join(import.meta.dir, "..", "cli.ts");
+// `cli.ts fleet`: the snapshot as JSON, or drawn as machine lines and creator trees.
 
 let rig: Rig;
 let client: Harness;
@@ -23,120 +22,6 @@ afterEach(async () => {
   rig.release();
   await quietAll(client);
   rig.dispose();
-});
-
-const bun = (): string => Bun.which("bun") ?? "bun";
-
-const run = async (argv: readonly string[], input = "") => {
-  const child = Bun.spawn([...argv], {
-    env: testEnv(rig),
-    stdin: new Blob([input]),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, exit_code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  return { stdout, exit_code, lines: stdout.trim().split("\n") };
-};
-
-test("call thread_create with JSON on stdin prints an ok result", async () => {
-  const { stdout } = await run(
-    [bun(), CLI, "call", "thread_create"],
-    '{"harness":"echo","prompt":"hi"}',
-  );
-
-  expect(JSON.parse(stdout)).toMatchObject({ kind: "ok", prompt: { turn_id: "t0001" } });
-});
-
-test("call thread_create with an unknown harness lists the harness ids", async () => {
-  const { stdout } = await run([bun(), CLI, "call", "thread_create"], '{"harness":"nope"}');
-
-  expect(JSON.parse(stdout)).toMatchObject({
-    kind: "error",
-    error: {
-      code: "invalid_arguments",
-      details: { harnesses: expect.arrayContaining(["agy", "echo"]) },
-    },
-  });
-});
-
-test("call thread_create with a device parameter is refused naming the key", async () => {
-  const input = '{"harness":"echo","device":"far-box"}';
-
-  const { stdout } = await run([bun(), CLI, "call", "thread_create"], input);
-
-  expect(JSON.parse(stdout)).toMatchObject({
-    kind: "error",
-    error: {
-      code: "invalid_arguments",
-      next_action: "Call device(name).thread_create.",
-      details: { unknown: ["device"] },
-    },
-  });
-  expect(ok(await client.thread_list()).threads).toEqual([]);
-});
-
-test("call with --device and no name is refused, not run on this machine", async () => {
-  const input = '{"harness":"echo"}';
-
-  const { stdout } = await run([bun(), CLI, "call", "thread_create", "--device"], input);
-
-  expect(JSON.parse(stdout)).toMatchObject({ kind: "error", error: { code: "invalid_arguments" } });
-  expect(ok(await client.thread_list()).threads).toEqual([]);
-});
-
-test("a watch started after the turn ended still prints its turn_ended line and exits", async () => {
-  const created = ok(await client.thread_create({ harness: "echo", prompt: "quick" }));
-  const receipt = created.prompt;
-  expect(await waitForFile(receipt?.result_path ?? "", WAIT_MS)).toBe(true);
-  await quiet(client, created.thread.thread);
-
-  const { lines, exit_code } = await run(["sh", "-c", receipt?.watch_command ?? ""]);
-
-  expect(exit_code).toBe(0);
-  expect(lines.some((line) => line.startsWith("turn_ended t0001 success echo: quick"))).toBe(true);
-  expect(lines.at(-1)).toBe("idle");
-});
-
-test("watch --all prints lines from two threads", async () => {
-  rig.hold();
-  client = clientFor(rig);
-  ok(await client.thread_create({ harness: "echo", name: "left", prompt: "a" }));
-  ok(await client.thread_create({ harness: "echo", name: "right", prompt: "b" }));
-  const watcher = Bun.spawn([bun(), CLI, "watch", "--all"], {
-    env: testEnv(rig),
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const both = (kind: string) => (text: string) =>
-    text.includes(`left ${kind} `) && text.includes(`right ${kind} `);
-
-  const started = await readUntil(watcher.stdout, both("turn_started"));
-  rig.release();
-  const ended = await readUntil(watcher.stdout, both("turn_ended"));
-  watcher.kill();
-  await watcher.exited;
-
-  expect(both("turn_started")(started)).toBe(true);
-  expect(both("turn_ended")(ended)).toBe(true);
-});
-
-test("events --replay --until-idle prints the SDK's events whole, seq included", async () => {
-  const prompt = "x".repeat(400);
-  const { thread } = ok(await client.thread_create({ harness: "echo", prompt })).thread;
-  await quiet(client, thread);
-  const expected: ThreadEvent[] = [];
-  for await (const event of client.events({ thread, replay: true, until_idle: true })) {
-    expected.push(event);
-  }
-
-  const { lines } = await run([bun(), CLI, "events", thread, "--replay", "--until-idle"]);
-
-  const printed: unknown[] = lines.map((line) => JSON.parse(line));
-  expect(printed).toEqual(expected);
-  expect(printed).toContainEqual(
-    expect.objectContaining({ kind: "assistant", text: `echo: ${prompt}` }),
-  );
 });
 
 const fleetNode = (
@@ -159,6 +44,7 @@ const fleetNode = (
     queued: 0,
     cost_usd: 0,
     tokens: 0,
+    watched: 0,
     origin: {
       by: { kind: "process", id: "process:1@build-box", machine: "build-box" },
       root: `${machine}/${thread}`,
@@ -240,7 +126,7 @@ test("fleet --json --local prints a snapshot with one node per thread", async ()
   ok(await client.thread_create({ harness: "echo", name: "one" }));
   ok(await client.thread_create({ harness: "echo", name: "two" }));
 
-  const { stdout, exit_code } = await run([bun(), CLI, "fleet", "--json", "--local"]);
+  const { stdout, exit_code } = await run(rig, [BUN, CLI, "fleet", "--json", "--local"]);
 
   expect(exit_code).toBe(0);
   const snapshot: unknown = JSON.parse(stdout);
@@ -249,7 +135,7 @@ test("fleet --json --local prints a snapshot with one node per thread", async ()
 });
 
 test("fleet --machines with no list exits 2 with the usage", async () => {
-  const child = Bun.spawn([bun(), CLI, "fleet", "--machines"], {
+  const child = Bun.spawn([BUN, CLI, "fleet", "--machines"], {
     env: testEnv(rig),
     stdout: "pipe",
     stderr: "pipe",
@@ -273,7 +159,7 @@ test("fleet --json without thread tools shows a tools thread as unknown, its unk
     thread: "th-7",
   });
 
-  const { stdout } = await run([bun(), CLI, "fleet", "--json", "--local"]);
+  const { stdout } = await run(rig, [BUN, CLI, "fleet", "--json", "--local"]);
 
   const snapshot: unknown = JSON.parse(stdout);
   expect(snapshot).toMatchObject({

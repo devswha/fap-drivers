@@ -37,14 +37,28 @@ export type Capabilities = {
    * and no unsupported composition keyword appears (core/strict-schema.ts). Absent for every other.
    */
   readonly strict_schema?: true;
+  /**
+   * The harness reports no tool calls (no tool_start or tool_end event), so its turns carry no
+   * `failures`. Absent for every harness that reports them.
+   */
+  readonly tool_calls_unreported?: true;
   /** Sign-in state is readable without a turn. Absent means false. */
   readonly account?: boolean;
   /** A model or reasoning change reaches a live conversation. Absent means false. */
   readonly live_reconfigure?: boolean;
 };
 
+/**
+ * The preset a create that names none runs with: `full-access` when the harness lists it, else
+ * the first preset it lists. A harness that lists none is left with `full-access`, which its
+ * preset check then refuses.
+ */
+export const defaultPreset = ({ presets }: Pick<Capabilities, "presets">): Preset =>
+  presets.includes("full-access") ? "full-access" : (presets[0] ?? "full-access");
+
 const FEATURES = ["steer", "resume", "fork"] as const;
 const OPTIONAL_FLAGS = ["account", "live_reconfigure"] as const;
+const TRUE_FLAGS = ["strict_schema", "tool_calls_unreported"] as const;
 type Feature = (typeof FEATURES)[number];
 
 export type Need =
@@ -106,7 +120,8 @@ export const requireCapability = (driver: Capable, need: Need): void => {
         kind: need.kind,
         wanted,
         supported,
-        ...(need.kind === "feature" ? { reason: `${need.feature}_unsupported` } : {}),
+        reason:
+          need.kind === "feature" ? `${need.feature}_unsupported` : `${need.kind}_unsupported`,
       },
     },
   );
@@ -141,9 +156,8 @@ export const capabilitiesProblem = (value: unknown): string | undefined => {
   if (value["message_on_argv"] !== undefined && value["message_on_argv"] !== true) {
     return "capabilities.message_on_argv is not absent or true";
   }
-  if (value["strict_schema"] !== undefined && value["strict_schema"] !== true) {
-    return "capabilities.strict_schema is not absent or true";
-  }
+  const marked = TRUE_FLAGS.find((name) => value[name] !== undefined && value[name] !== true);
+  if (marked !== undefined) return `capabilities.${marked} is not absent or true`;
   const optional = OPTIONAL_FLAGS.find(
     (name) => value[name] !== undefined && typeof value[name] !== "boolean",
   );

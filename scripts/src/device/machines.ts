@@ -19,8 +19,8 @@ import { reachRoster, relayRoster, type Relay, type RosterRow } from "./roster.t
 
 // One rule says which machine a name names, applied once where a call names its machine (the PR
 // body's design note); the Machine it returns is carried to every step after. The machines are
-// this one (its names, its roster rows, its own relay devices), the reach roster's (the rows of
-// one host are one machine) and the account relay's: a relay device joins the machine one of
+// this one (its names, its roster rows, its own relay devices), the reach roster's (a row's name
+// is its machine; its host is an alias only while no other row carries it) and the account relay's: a relay device joins the machine one of
 // whose whole names is its own; else a relay label's host joins, by its short form, the one
 // roster machine whose host has that short form and no relay device yet; else it is a machine of
 // its own. A name matches a machine whole (a machine id: ignoring case, a relay label's host, no
@@ -31,7 +31,7 @@ import { reachRoster, relayRoster, type Relay, type RosterRow } from "./roster.t
 
 export type Machine = {
   readonly kind: "here" | "device";
-  /** Its stable id: its relay device's id when it has one, else `here`, `host:<id>`, `row:<id>`. */
+  /** Its stable id: its relay device's id when it has one, else `here`, `row:<id>`. */
   readonly id: string;
   /** How it is shown: its roster row's name, else the name exactly as it was given. */
   readonly name: string;
@@ -44,7 +44,7 @@ export type Machine = {
   readonly relayOnline: boolean;
   /** Whether the relay's list was read when it was resolved. */
   readonly relayRead: boolean;
-  /** A host the reach reaches under the exact name of a relay device: one machine until shown. */
+  /** A host the reach reaches under the exact name of a relay device: asked what it is first. */
   readonly unverified?: true;
 };
 
@@ -118,6 +118,7 @@ export const machineIn = (sources: Sources, name: string, aliases = true): Machi
     names: new Set(sources.self.names),
     hosts: new Set(sources.self.hosts),
     rows: [],
+    cuts: new Set(sources.self.cuts),
   };
   const drafts = [
     here,
@@ -172,6 +173,25 @@ export const machineIn = (sources: Sources, name: string, aliases = true): Machi
   if (whole.includes(here)) return machineOf(here, name, sources);
   if (whole.length > 1) throw ambiguous(name, whole.map(draftName), "names more than one machine");
   if (whole[0] !== undefined) return machineOf(whole[0], name, sources);
+  const carrying = drafts.filter(
+    (draft) =>
+      draft.shared !== undefined &&
+      (draft.shared.has(id) || (aliases && !id.includes(".") && shortsOf(draft.shared).has(id))),
+  );
+  if (carrying.length > 1)
+    throw ambiguous(
+      name,
+      carrying.map(draftName),
+      "is a host more than one roster machine carries",
+    );
+  if (carrying[0] !== undefined) return machineOf(carrying[0], name, sources);
+  // An id a skill from before #87 cut a long machine name to (core/origin.ts cutKey), which the
+  // addresses that machine printed then carry, still names it: after its whole names and hosts,
+  // before a short name is read as an alias.
+  const cut = drafts.filter((draft) => draft.cuts?.has(id) === true);
+  if (cut.includes(here)) return machineOf(here, name, sources);
+  if (cut.length > 1) throw ambiguous(name, cut.map(draftName), "names more than one machine");
+  if (cut[0] !== undefined) return machineOf(cut[0], name, sources);
   const alias =
     !aliases || id.includes(".") ? [] : drafts.filter((draft) => shortsOf(draft.hosts).has(id));
   if (alias.length > 0 && typeof sources.reach === "string") {
@@ -229,7 +249,20 @@ export const resolveMachine = async (
     return machineIn({ self: ownNames(settings), reach: [], relay: "not read" }, LOCAL);
   // Every other name, this machine's own included, is resolved against both lists: a relay device
   // whose exact name it is may be another machine.
-  const machine = machineIn(await readSources(settings, signal), name);
+  return settled(settings, await readSources(settings, signal), name, signal);
+};
+
+/**
+ * The machine `name` names among lists already read, once a host the reach reaches under a relay
+ * device's name has said what it is (machine-probe.ts).
+ */
+export const settled = async (
+  settings: Settings,
+  sources: Sources,
+  name: string,
+  signal?: AbortSignal,
+): Promise<Machine> => {
+  const machine = machineIn(sources, name);
   return machine.unverified === true ? confirmed(settings, name, machine, signal) : machine;
 };
 

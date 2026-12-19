@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import type { Usage } from "../driver/contract.ts";
+import { storedReceipts, type CheckReceipt } from "./checks.ts";
 import { storedCheck, type EnvCheck } from "./env-check.ts";
+import { storedFailures, type Failures } from "./failures.ts";
 import {
   asNumber,
   asText,
@@ -52,6 +54,10 @@ export type TurnResult = {
   readonly cost_usd?: number;
   readonly duration_seconds?: number;
   readonly exit_code?: number;
+  /** Absent where the harness reports no tool calls (core/failures.ts). */
+  readonly failures?: Failures;
+  /** What the runner observed running the thread's checks once the turn ended (checks.ts). */
+  readonly checks?: readonly CheckReceipt[];
 };
 
 export type TurnState = {
@@ -112,6 +118,8 @@ const parseResult = (json: Json, path: string): TurnResult => {
   const cost_usd = asNumber(json["cost_usd"]);
   const duration_seconds = asNumber(json["duration_seconds"]);
   const exit_code = asNumber(json["exit_code"]);
+  const failures = storedFailures(json["failures"]);
+  const checks = storedReceipts(json["checks"]);
   return {
     turn_id: TurnId(turn),
     status,
@@ -128,6 +136,8 @@ const parseResult = (json: Json, path: string): TurnResult => {
     ...(cost_usd === undefined ? {} : { cost_usd }),
     ...(duration_seconds === undefined ? {} : { duration_seconds }),
     ...(exit_code === undefined ? {} : { exit_code }),
+    ...(failures === undefined ? {} : { failures }),
+    ...(checks === undefined ? {} : { checks }),
   };
 };
 

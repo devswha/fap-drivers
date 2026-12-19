@@ -30,4 +30,5 @@ export const confirmed = {
   close: { thread: view.thread, closed: true, reason: "closed" },
   rename: { thread: { ...view, name: "after" } },
   set_model: { thread: { ...view, model: "new" } },
+  set_reasoning: { thread: { ...view, reasoning: "high" } },
 };

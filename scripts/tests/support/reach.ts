@@ -17,7 +17,8 @@ const FAKE = join(import.meta.dir, "fake-reach.sh");
 
 export type ReachLine = {
   readonly program: string;
-  readonly kind: "call" | "poll" | "stream" | "terminal" | "roster";
+  /** `link`: a pipe opened to `link serve`; every other kind is the per-call route's. */
+  readonly kind: "call" | "poll" | "stream" | "terminal" | "roster" | "link";
   readonly pid: number;
 };
 
@@ -44,6 +45,17 @@ export type Reach = {
   readonly scripted: (name: Transport, body: string) => string;
 };
 
+/** The env that lifts the rig's pin on the per-call route: a call picks its route as a caller's does. */
+export const CHOOSING = { OMO_HARNESS_LINK: "" };
+
+/** The kinds of the starts a route made; herdr-core's roster lookup, which resolves a name, is none. */
+export const routeStarts = (reach: Reach): string[] =>
+  reach.starts().flatMap((line) => (line.kind === "roster" ? [] : [line.kind]));
+
+/** How many pipes the caller opened to `link serve`. */
+export const pipeOpens = (reach: Reach): number =>
+  reach.starts().filter((line) => line.kind === "link").length;
+
 const parseLine = (line: string): ReachLine | undefined => {
   const [program = "", kind, pid] = line.split(" ");
   switch (kind) {
@@ -52,6 +64,7 @@ const parseLine = (line: string): ReachLine | undefined => {
     case "stream":
     case "terminal":
     case "roster":
+    case "link":
       return { program, kind, pid: Number(pid) };
     case undefined:
     default:
@@ -70,10 +83,13 @@ export const makeReach = (rig: Rig, transport: Transport): Reach => {
   const skill = join(far, ".agents", "skills", "omo-harness");
   if (!existsSync(skill)) symlinkSync(REPOSITORY, skill);
   const base = testEnv(rig);
+  // The tests of this rig pin the per-call route they were written for; the route a caller picks
+  // is tested where it is chosen (link-select, mixed-version), with CHOOSING.
   const env = {
     ...base,
     PATH: `${bin}:${base["PATH"] ?? ""}`,
     OMO_HARNESS_TRANSPORT: transport,
+    OMO_HARNESS_LINK: "exec",
     FAKE_REMOTE_HOME: far,
     FAKE_REACH_LOG: log,
   };

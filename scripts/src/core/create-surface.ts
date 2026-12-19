@@ -1,3 +1,4 @@
+import { defaultPreset } from "../driver/capabilities.ts";
 import type { Driver, Surface } from "../driver/contract.ts";
 import { legacySurface, surfacesOf } from "../driver/surfaces.ts";
 import type { CreateInput } from "./create-params.ts";
@@ -7,7 +8,8 @@ import { Refusal } from "./result.ts";
 
 /** What a create needs of a surface, beyond being located and usable. */
 export type SurfaceNeeds = {
-  readonly preset: string;
+  /** The preset the call named; without one each surface is judged by its own default. */
+  readonly preset?: string;
   readonly reasoning?: string;
   readonly fork: boolean;
   /** The create carries a first message, so it must run now on a surface that can. */
@@ -23,7 +25,7 @@ export type SurfaceReason = {
 };
 
 export const needsOf = (input: CreateInput, wanted: string | undefined): SurfaceNeeds => ({
-  preset: input.permission_preset ?? "full-access",
+  ...(input.permission_preset === undefined ? {} : { preset: input.permission_preset }),
   fork: input.fork_from !== undefined,
   prompted: input.prompt !== undefined,
   ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
@@ -32,7 +34,8 @@ export const needsOf = (input: CreateInput, wanted: string | undefined): Surface
 
 const lacking = (surface: Surface, needs: SurfaceNeeds): string | undefined => {
   const { capabilities } = surface;
-  if (!capabilities.presets.some((preset) => preset === needs.preset)) return "preset_unsupported";
+  const wanted = needs.preset ?? defaultPreset(capabilities);
+  if (!capabilities.presets.some((preset) => preset === wanted)) return "preset_unsupported";
   if (
     needs.reasoning !== undefined &&
     !capabilities.reasoning.some((level) => level === needs.reasoning)

@@ -7,6 +7,7 @@ export const addressedOp = (op: string) =>
     "thread_read",
     "thread_send",
     "thread_interrupt",
+    "thread_retract",
     "thread_close",
     "thread_rename",
     "thread_set_model",

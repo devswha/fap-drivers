@@ -48,6 +48,8 @@ const supports = (
         : capabilities.reasoning.length > 0;
 
 const CITED = /\b(?:references|scripts|src|tests)\/[A-Za-z0-9_./-]+/g;
+// What a spec row may wait on: a section of a pull request, or a call by its name.
+const WAITED_ON = /^(?:#\d+ section \d+|[a-z][a-z_]*)$/;
 
 const resolveCited = (path: string): string =>
   path.startsWith("tests/") ? resolve(scripts, path) : resolve(root, path);
@@ -78,6 +80,20 @@ const checkWorks = (id: string, verdict: Works): string => {
   return `\`${op}\` on ${verdict.surfaces.join(", ")}${live}; [proof](../scripts/${proof})`;
 };
 
+const checkSpec = (id: string, waits: readonly string[], topic: string): string => {
+  const odd = waits.find((each) => !WAITED_ON.test(each));
+  if (waits.length === 0 || odd !== undefined)
+    throw new Error(`${id}: ${odd ?? "nothing"} is neither a pull request section nor a call`);
+  const named = waits.map((each) => (each.startsWith("#") ? each : `\`${each}\``));
+  return `waits on ${named.join(", ")} — ${topic}`;
+};
+
+const checkPlanned = (id: string, slice: string, call: string, note?: string): string => {
+  if (!slices.some((each) => each.id === slice))
+    throw new Error(`${id}: slice ${slice} is not in the legend`);
+  return `slice ${slice}, \`${call}\`${note === undefined ? "" : `: ${note}`}`;
+};
+
 const detailOf = (id: string, verdict: Row["verdict"]): string => {
   const detail =
     verdict.kind === "works"
@@ -85,9 +101,9 @@ const detailOf = (id: string, verdict: Row["verdict"]): string => {
       : verdict.kind === "partial"
         ? verdict.detail
         : verdict.kind === "spec"
-          ? `issue #38 — ${verdict.topic}`
+          ? checkSpec(id, verdict.waits, verdict.topic)
           : verdict.kind === "planned"
-            ? `slice ${verdict.slice}${verdict.note === undefined ? "" : `: ${verdict.note}`}`
+            ? checkPlanned(id, verdict.slice, verdict.call, verdict.note)
             : verdict.reason;
   for (const match of detail.matchAll(CITED)) {
     const cited = match[0];
@@ -112,7 +128,7 @@ export function render(table: readonly InputRow[] = rows): string {
     `t3code coverage: ${table.length} rows, ${totals}, unclassified 0`,
     "",
     `Source: \`${source.repo}\` at \`${source.revision}\`, \`${source.adapter}\` and the \`t3_*\` tools.`,
-    "Spec rows wait on the event-vocabulary tracking issue #38. Planned rows cite the slices in the legend below.",
+    "Spec rows name what they wait on: a section of the event-vocabulary pull request #39, or a call the design specifies. Planned rows name their slice in the legend below and the call it adds.",
     "",
     "| ID | t3code names | Meaning | Verdict | Evidence or dependency |",
     "| --- | --- | --- | --- | --- |",

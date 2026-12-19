@@ -63,7 +63,9 @@
           "memory",
           "parent",
           "origin",
-          "json_schema"
+          "json_schema",
+          "writes",
+          "checks"
         ]
       }
     }

@@ -1,5 +1,5 @@
-import { connect, host } from "../../../sdk.ts";
-import { option, print, reported } from "./io.ts";
+import { connect, host, option } from "../../../sdk.ts";
+import { print, reported } from "./io.ts";
 
 // `events` and `poll` as another machine asks for them, answered by the SDK's host, and `events`
 // by hand, which follows a thread wherever it lives.
@@ -13,9 +13,11 @@ const fromFlags = (args: readonly string[]) => {
   };
 };
 
+// A versioned stream (`stream`, with --protocol) says its scope. An older machine's `poll` and
+// `events --cursor`, and a person running `events`, cannot: they follow every workspace, as before.
 const streamOf = (thread: string, args: readonly string[]) => ({
   thread,
-  all_scope: args.includes("--all-scope"),
+  all_scope: !args.includes("--protocol") || args.includes("--all-scope"),
   until_idle: args.includes("--until-idle"),
   replay: args.includes("--replay"),
   ...fromFlags(args),

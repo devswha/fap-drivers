@@ -171,20 +171,20 @@ Default model `gpt-6-astra` on every surface; a server whose `model/list` lacks 
 oh-my-pi in its line RPC mode. One process per runner.
 
 ```text
-omp --mode rpc [--model <model>] [--thinking <level>] --approval-mode yolo [--add-dir <dir>]...
+omp --mode rpc [--model <model>] [--thinking <level>] --approval-mode yolo|always-ask [--add-dir <dir>]...
     [--append-system-prompt <context>] [--resume <session file or id>] [extra_args]
 ```
 
 - The message is a `prompt` frame on stdin; a steer is a `steer` frame.
 - omp names its session only in replies to `get_state` and `get_session_stats`, so the driver asks `get_state` when the child is ready and again as each turn finishes. Resume is by session file, because an id prefix is looked up only in omp's default session folder.
 - Context: `index`, through `--append-system-prompt` on every launch.
-- Only `full-access` is offered: without a UI omp refuses every approval request, and this SDK answers none.
+- Presets: `full-access` runs under `--approval-mode yolo`. The others run under `always-ask`, where omp asks before each tool call with a `select` titled `Allow tool: <tool>` (Approve, Approve <tool> for this session, Deny); the runner answers it by the approval table: `write`, `edit`, `multiedit`, `patch` and `notebook_edit` are a `file_change`, any other tool a `command`, and any other dialog a `question`, which is cancelled. omp raises no `permission` or `other` request, so the kit's approve clause (C17) is not claimed.
 - A turn ends on `prompt_result` once the session settles. omp before version 18 sends `agent_end` instead, which also ends the turn. A prompt omp answers itself (`agentInvoked: false`) ends without a `prompt_result`.
 - Structured output is prompted (see `references/prompting.md`). Model names go to omp's own fuzzy match.
 
 | steer | resume | structured_output | usage | presets | reasoning | handover | models | placement |
 |---|---|---|---|---|---|---|---|---|
-| yes | yes | prompted | tokens+cost | full-access | off to max | index | free | local |
+| yes | yes | prompted | tokens+cost | all four | off to max | index | free | local |
 
 Default model `anthropic/claude-opus-5-5`.
 
@@ -236,7 +236,7 @@ omo --mode rpc --model <model> [--thinking <level>] --permission-preset <preset>
 |---|---|---|---|---|---|---|---|---|
 | yes | yes | prompted | tokens+cost | full-access, auto, accept-edits | off to max | native | free | local |
 
-Default model `anthropic/claude-opus-5-5`.
+No fixed default model. With no `model`, the child runs that machine's own omo default: `defaultProvider/defaultModel` from `settings.json` in the agent dir `<binary> config agent-dir --json` names, read with the child's scrubbed environment. When either is unset (or the binary has no `config agent-dir`), create refuses `invalid_arguments` with reason `model_required`; pass `model` as `provider/id`. `models({ harness: "omo-compatible" })` lists `<binary> --list-models` as `provider/id`.
 
 ## Signing in without a browser
 

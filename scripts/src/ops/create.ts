@@ -1,7 +1,9 @@
+import { checkList } from "../core/check-spec.ts";
 import type { Json } from "../core/files.ts";
 import { parseOrigin } from "../core/origin.ts";
 import { Refusal } from "../core/result.ts";
 import { selecting } from "../core/writers.ts";
+import { normalWrite } from "../core/writes.ts";
 import { define } from "./define.ts";
 import { inputs } from "./fields.ts";
 import { accepted, parseInput } from "./parse.ts";
@@ -15,8 +17,24 @@ const createParams = (json: Json) => {
       details: { unknown: ["device"], accepted: accepted(inputs.thread_create) },
     });
   }
-  const params = parseInput(inputs.thread_create, json);
-  return params.origin === undefined ? params : { ...params, origin: parseOrigin(params.origin) };
+  const { writes, ...params } = parseInput(inputs.thread_create, json);
+  if (params.checks !== undefined) checkList(params.checks);
+  const parsed =
+    params.origin === undefined ? params : { ...params, origin: parseOrigin(params.origin) };
+  return writes === undefined || writes.length === 0
+    ? parsed
+    : { ...parsed, writes: normalWrites(writes) };
+};
+
+// Resources are compared as normalWrite spells them; one that is empty after that names nothing.
+const normalWrites = (writes: readonly string[]): string[] => {
+  const normal = writes.map(normalWrite);
+  if (normal.includes("")) {
+    throw new Refusal("invalid_arguments", "writes must name resources, not empty strings.", {
+      next_action: "Pass each PR ref, branch or file path as a non-empty string.",
+    });
+  }
+  return [...new Set(normal)];
 };
 
 export const createOp = () =>

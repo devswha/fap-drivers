@@ -67,6 +67,16 @@ const SHAPES = {
       status: opt(STATUS),
     },
   },
+  retracted: {
+    fields: {
+      device: DEVICE,
+      thread: "text",
+      turn_id: "text",
+      retracted: "flag",
+      reason: ["retracted", "too_late"],
+      status: STATUS,
+    },
+  },
   closed: {
     fields: {
       device: DEVICE,
@@ -81,7 +91,10 @@ const SHAPES = {
 
 type Shapes = typeof SHAPES;
 export type DeviceThreadView = Out<typeof THREAD>;
-export type DeviceCreated = Out<Shapes["created"]>;
+/** A device create, its first message's receipt addressed as a send's is (`decodeSent`). */
+export type DeviceCreated = Omit<Out<Shapes["created"]>, "prompt"> & {
+  readonly prompt?: Out<Shapes["receipt"]> & { readonly address: string };
+};
 export type DeviceRead = Out<Shapes["read"]> & { readonly address: string };
 export type DeviceSent = (
   | Out<Shapes["receipt"]>
@@ -89,6 +102,7 @@ export type DeviceSent = (
   | Out<Shapes["failed"]>
 ) & { readonly address: string };
 export type DeviceInterrupted = Out<Shapes["interrupted"]>;
+export type DeviceRetracted = Out<Shapes["retracted"]>;
 export type DeviceClosed = Out<Shapes["closed"]>;
 export type DeviceUpdated = Out<Shapes["updated"]>;
 

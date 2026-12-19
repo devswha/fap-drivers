@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { connect } from "../sdk.ts";
+import { ThreadId } from "../src/core/ids.ts";
+import { threadPath } from "../src/core/store.ts";
 import { loadPointers, savePointer } from "../src/device/pointers.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
@@ -90,3 +94,49 @@ test("a reach identity refusal is not a close receipt on a second attempt", asyn
     rig.dispose();
   }
 });
+
+for (const route of ["reach", "tools"] as const)
+  test(`a by-id close the device answers not_found retires its gone pointer (${route})`, async () => {
+    const rig = makeRig();
+    try {
+      const reach = makeReach(rig, "hc");
+      const PATH = reach.program("omo", `echo '[{"id":"${A}","name":"station","online":true}]'`);
+      const asked: unknown[] = [];
+      const client =
+        route === "reach"
+          ? reach.client()
+          : connect({
+              env: { ...reach.env, PATH },
+              home: rig.base,
+              tools: {
+                ...toolsWith([]),
+                thread_create: async () => ({
+                  details: { result: { kind: "ok", thread: { device: A, thread: U } } },
+                }),
+                callById: async (args) => {
+                  asked.push(args["op"]);
+                  const error = { code: "not_found", message: `No thread has ID ${U}.` };
+                  return { details: { result: { kind: "error", error } } };
+                },
+              },
+            });
+      const far = join(reach.far, ".local", "state", "omo-harness");
+      if (route === "tools")
+        ok(await client.device(A).thread_create({ harness: "omo", name: "x" }));
+      else ok(await client.device("peer").thread_create({ harness: "echo", name: "x" }));
+      const [pointer] = await loadPointers(client.settings.stateDir);
+      if (pointer?.thread === undefined) throw new Error("missing pointer");
+      // The device no longer holds the thread, and a full thread_list marked its pointer gone.
+      if (route === "reach") rmSync(threadPath(far, ThreadId(pointer.thread)), { recursive: true });
+      await savePointer(client.settings.stateDir, { ...pointer, state: "gone" });
+      expect(await client.thread_close({ thread: pointer.id })).toMatchObject({
+        kind: "ok",
+        closed: true,
+        reason: "already_closed",
+      });
+      expect(await loadPointers(client.settings.stateDir)).toEqual([]);
+      expect(asked).toEqual(route === "tools" ? ["thread_close"] : []);
+    } finally {
+      rig.dispose();
+    }
+  });

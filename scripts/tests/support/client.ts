@@ -102,10 +102,26 @@ export const ok = <T>(result: Result<T>): T => {
   throw new Error(`expected ok, got ${result.error.code}: ${result.error.message}`);
 };
 
-/** Resolves once no runner holds the thread, after every event it wrote. */
-export const quiet = async (client: Harness, thread: string): Promise<string[]> => {
+/** An answer as a test compares it: a refusal's code and the reason its details give, or `ok`. */
+export const refusal = (result: Result<object>) =>
+  result.kind === "error"
+    ? { code: result.error.code, reason: result.error.details?.["reason"] }
+    : { code: result.kind };
+
+/** Resolves once no runner holds the thread, after every event it wrote, or once `signal` fires. */
+export const quiet = async (
+  client: Harness,
+  thread: string,
+  signal?: AbortSignal,
+): Promise<string[]> => {
   const kinds: string[] = [];
-  for await (const event of client.events({ thread, until_idle: true, all_scope: true })) {
+  const stops = signal === undefined ? {} : { signal };
+  for await (const event of client.events({
+    thread,
+    until_idle: true,
+    all_scope: true,
+    ...stops,
+  })) {
     kinds.push(event.kind);
   }
   return kinds;

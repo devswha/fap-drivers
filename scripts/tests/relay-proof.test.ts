@@ -4,23 +4,26 @@ import { join } from "node:path";
 import { makeRig } from "./support/rig.ts";
 import { makeReach } from "./support/reach.ts";
 import { toolsWith } from "./support/thread-tools.ts";
+import { ok } from "./support/client.ts";
 const ID = "00000000000040008000000000000002";
 const U = "01a21400-0000-7000-8000-0000000000a1";
 const WIRE = JSON.stringify([{ id: ID, name: "station", online: true }]);
+// A host the reach could not ask is unavailable, never ambiguous: only one that names other relay
+// devices as its own is another machine (device/machine-probe.ts).
 for (const [reason, exit, result] of [
   ["ssh: Could not resolve hostname station: Name or service not known", 255, "match"],
   [
     "ssh: Could not resolve hostname jump.invalid: Name or service not known",
     255,
-    "ambiguous_target",
+    "device_unavailable",
   ],
   [
     "ssh: Could not resolve hostname station: Temporary failure in name resolution",
     255,
-    "ambiguous_target",
+    "device_unavailable",
   ],
-  ["Permission denied (publickey)", 255, "ambiguous_target"],
-  ["missing skill", 1, "ambiguous_target"],
+  ["Permission denied (publickey)", 255, "device_unavailable"],
+  ["missing skill", 1, "device_unavailable"],
 ] as const)
   test(`pairing evidence: ${reason}`, async () => {
     const rig = makeRig();
@@ -49,10 +52,14 @@ for (const [reason, exit, result] of [
       } else {
         expect(read).toMatchObject({
           kind: "error",
-          error: { code: result, details: { reason: "device_ambiguous" } },
+          error: { code: result, details: { reason: "hello_failed" } },
         });
         expect(calls).toEqual([]);
       }
+      // The fleet answers either way, listing that machine through the relay alone.
+      expect(ok(await client.fleet({ machines: ["station"] })).machines).toEqual([
+        expect.objectContaining({ freshness: "cached", error: "relay_only" }),
+      ]);
     } finally {
       rig.dispose();
     }

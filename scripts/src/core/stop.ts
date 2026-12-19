@@ -1,17 +1,21 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { Infer } from "../../vendor/surface/index.ts";
+import type { inputs } from "../ops/fields.ts";
+import type { Parsed } from "../ops/parse.ts";
 import type { Driver } from "../driver/contract.ts";
 import { deliveryUnknown } from "../device/omo-outcome.ts";
 import { partialClose, stopForClose } from "./close-partial.ts";
 import { closeCache } from "./close-cache.ts";
-import { hookContext, requireSharedEnv, threadDriver } from "./drivers.ts";
+import { hookContext, pinnedSurface, requireSharedEnv, threadDriver } from "./drivers.ts";
 import { hookOutcome } from "./handed.ts";
 import { handedHost, type Settings } from "./env.ts";
 import { asText, now, readJson, writeJson } from "./files.ts";
-import type { ThreadId, TurnId } from "./ids.ts";
+import { isTurnId, type ThreadId, type TurnId } from "./ids.ts";
 import { claimLock, processStart, releaseLock, type RunnerLock } from "./lock.ts";
 import { finalizeReceipt, cachedRefusal, persistenceWarning, Refusal } from "./result.ts";
+import { noTurn } from "./retract.ts";
 import { readRecord, readSession, saveRecord, threadPath, type ThreadRecord } from "./store.ts";
 import { watchPaths } from "./tail.ts";
 import { waitUntilQuiet } from "./turn-wait.ts";
@@ -28,11 +32,8 @@ const addressOf = (params: { readonly thread: string; readonly all_scope?: boole
 const CLOSE_WAIT_MS = 30_000;
 const GUARD_WAIT_MS = 30_000;
 
-export type InterruptParams = {
-  readonly thread: string;
-  readonly turn_id?: string;
-  readonly all_scope?: boolean;
-};
+/** thread_interrupt's input as its parser hands it over (`ops/fields.ts`). */
+export type InterruptParams = Parsed<Infer<typeof inputs.thread_interrupt>>;
 
 export type Interrupted = {
   readonly thread: ThreadId;
@@ -42,21 +43,15 @@ export type Interrupted = {
   readonly status?: TurnStatus;
 };
 
-export type CloseParams = {
-  readonly thread: string;
-  /** Stop a running turn and drop queued ones instead of refusing. */
-  readonly force?: boolean;
-  /** Wait for the running turn to end instead of refusing. */
-  readonly graceful?: boolean;
-  readonly wait_ms?: number;
-  readonly all_scope?: boolean;
-};
+/** thread_close's input as its parser hands it over (`ops/fields.ts`). */
+export type CloseParams = Parsed<Infer<typeof inputs.thread_close>>;
 
 export type Closed = {
   readonly thread: ThreadId;
   readonly closed: boolean;
   readonly reason: "closed" | "already_closed" | "turn_running";
   readonly canceled_turns?: readonly TurnId[];
+  readonly warning?: string;
 };
 
 type Hook = "interrupt_idle" | "close_thread";
@@ -134,6 +129,13 @@ export const interruptThread = async (
         state.status === "running" &&
         (params.turn_id === undefined || state.request.turn_id === params.turn_id),
     );
+    const named = params.turn_id;
+    if (
+      named !== undefined &&
+      !turns.states.some((state) => state.request.turn_id === named) &&
+      !(isTurnId(named) && existsSync(turnFiles(dir, named).steer))
+    )
+      throw noTurn(record.thread, named);
     if (target === undefined) return { thread: record.thread, interrupted: idle };
     const turn_id = target.request.turn_id;
     if (
@@ -220,14 +222,27 @@ const closeGuarded = async (settings: Settings, found: ThreadRecord): Promise<Cl
   }
   // A close that died after claiming a queued turn left its cancellation half done.
   const evidence = await stopForClose(dir, stopRunning);
-  const driver = await threadDriver(record);
+  // Only the close_thread hook needs the driver. One whose pinned file changed or is gone cannot be
+  // asked, so the thread closes without it and the answer says the hook was skipped.
+  const pinned = await pinnedSurface(record);
+  if (!("driver" in pinned)) {
+    await cache.finalize();
+    return {
+      thread,
+      closed: true,
+      reason: "closed",
+      ...evidence,
+      warning: `The ${record.harness} driver cannot be loaded (${pinned.reason}), so its close_thread hook, if it has one, was not called.`,
+    };
+  }
+  const { driver } = pinned;
   const remote = driver.close_thread !== undefined && (await readSession(dir)) !== undefined;
   try {
     await callHook(settings, record, driver, "close_thread");
   } catch (error) {
     // The harness answered the close without closing its side (it declined, or did not say it
     // closed): the thread stays usable, its stopped turns stopped. A failure before the harness
-    // was asked (a changed driver) leaves it closing, finished by calling close again.
+    // was asked leaves it closing, finished by calling close again.
     const reason = error instanceof Refusal ? error.body.details?.["reason"] : undefined;
     if (
       (reason === "close_declined" || reason === "delivery_unknown") &&
@@ -256,13 +271,13 @@ const closeGuarded = async (settings: Settings, found: ThreadRecord): Promise<Cl
 // `turn_running`. This closer's own start time may be unreadable too; its guard then holds
 // while its pid lives.
 export const closeThread = async (settings: Settings, params: CloseParams): Promise<Closed> => {
+  const wait_ms = params.wait_ms ?? CLOSE_WAIT_MS;
   return withOperation(settings, { thread: addressOf(params) }, async (located) => {
     const { record } = targeted(located);
     const thread = record.thread;
     if (record.closed_at !== undefined) return { thread, closed: true, reason: "already_closed" };
     const dir = threadPath(settings.stateDir, thread);
-    if (params.graceful === true)
-      await waitUntilQuiet(settings, dir, params.wait_ms ?? CLOSE_WAIT_MS);
+    if (params.graceful === true) await waitUntilQuiet(settings, dir, wait_ms);
     const turns = await readTurns(dir);
     if (turns.live && turns.states.some(isOpen) && params.force !== true) {
       return { thread, closed: false, reason: "turn_running" };

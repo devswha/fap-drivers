@@ -3,13 +3,15 @@ import { startTerminal, type Hc } from "../src/bridges/terminal-start.ts";
 
 // A stand-in for herdr-core holding one terminal: `get` reports its state, `interrupt` and
 // `wait` are logged, and `idleAfter` waits pass before the agent reads idle.
-const terminal = (initial: string, idleAfter: number) => {
+// A `null` state is an agent herdr-core reports no status for, as `hc get` shows it.
+const terminal = (initial: string | null, idleAfter: number) => {
   const log: string[] = [];
   let state = initial;
   let waits = 0;
   const hc: Hc = (verb = "") => {
     if (verb === "get") {
-      return Promise.resolve({ code: 0, out: JSON.stringify({ status: { state } }) });
+      const status = state === null ? null : { state };
+      return Promise.resolve({ code: 0, out: JSON.stringify({ status }) });
     }
     log.push(verb);
     if (verb === "wait") {
@@ -42,6 +44,16 @@ test("a terminal that is still working after the interrupt is refused, not sent 
   expect(failed).toContain("still working");
   expect(log[0]).toBe("interrupt");
   expect(log.filter((verb) => verb === "wait").length).toBeGreaterThan(0);
+});
+
+test("an agent herdr-core reports no status for is refused, so no turn waits on it", async () => {
+  const { log, hc, pause } = terminal(null, 1);
+
+  const failed = await startTerminal("fap-t1", ["cat"], "/repo", { hc, pause });
+
+  expect(failed).toContain("herdr-core reports no status");
+  expect(failed).toContain("cat");
+  expect(log).toEqual([]);
 });
 
 test("an idle terminal is taken as it is", async () => {

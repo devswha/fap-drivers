@@ -2,16 +2,24 @@ import type { Settings } from "../core/env.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal, type Result } from "../core/result.ts";
 import { runOn, transportOf } from "../device/reach.ts";
-import { CALL_TIMEOUT_S, REMOTE_CALL, TOOL_PATH, unavailable, type CallLimits } from "./exec.ts";
+import { CALL_TIMEOUT_S, REMOTE_CALL, TOOL_PATH, type CallLimits } from "./exec.ts";
 import type { Hello } from "./link.ts";
-import { fresh, learn, recordOf, unsupportedOp, type LinkRecord } from "./record.ts";
+import { linkFailure } from "./outcome.ts";
+import type { Clock } from "./pipe.ts";
+import { fresh, learn, learnRevision, recordOf, unsupportedOp, type LinkRecord } from "./record.ts";
 
 // The caller's record gate (link/record.ts). A call on a device is sent only once what the
 // caller learned about it agrees: a stale record costs one hello before the call, a fresh one
 // none, and an op the host's last handshake did not list is refused before anything is sent.
 
-/** The clock a record's freshness is judged by; a test injects its own. */
-export type ExecClock = { readonly clock?: { readonly now?: () => number } };
+/**
+ * The clock a record's freshness is judged by, and route selection waits by (link/select.ts); a
+ * test injects its own, either half or both.
+ */
+export type ExecClock = { readonly clock?: Partial<Clock> };
+
+/** One more call to the same device, on the route the call being answered took. */
+type Ask = (op: string) => Promise<Result<Json>>;
 
 /** The hello a host answered, or undefined when the answer is not one this caller speaks. */
 export const helloOf = (body: Json): Hello | undefined => {
@@ -40,8 +48,10 @@ export const helloOf = (body: Json): Hello | undefined => {
 export const gateOf = (settings: Settings, device: string, clock: () => number) => {
   // A hello that brought no answer back (the reach failed, or what came back is not a JSON
   // object) ends the call here: nothing else is sent and nothing is learned, so the refusal says
-  // the call was never delivered (omo-outcome.ts) and the next call asks again.
-  const failed = (output: string): Refusal => unavailable(device, output, "hello_failed");
+  // the call was never delivered (omo-outcome.ts), as the pipe route's failed hello does, and the
+  // next call asks again.
+  const failed = (output: string): Refusal =>
+    linkFailure(device, "not_reached", "hello_failed", output, "exec");
   // The handshake is beneath the call layer: it carries no op envelope and crosses no op-level
   // fault, so it asks the far's CLI directly rather than through callOn.
   const probe = async (limits: CallLimits): Promise<Json> => {
@@ -67,20 +77,22 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
   };
   const handshake = async (limits: CallLimits): Promise<Hello | { readonly legacy: true }> => {
     const body = await probe(limits);
+    // An answer confirms the machine, and the record keeps the per-call route as the one chosen.
+    const rode = { kind: "exec", via: transportOf(settings) } as const;
     const hello = body["kind"] === "ok" ? helloOf(body) : undefined;
     if (hello !== undefined) {
       // Refuses here, leaving the record untouched, when the host behind the name changed.
-      await learn(settings, device, hello, clock);
+      await learn(settings, device, hello, clock, rode);
       return hello;
     }
     // Any other answer is a skill from before the handshake speaking today's plain protocol:
     // its calls are sent and its own answers speak, and no op list is recorded for it.
-    await learn(settings, device, { legacy: true }, clock);
+    await learn(settings, device, { legacy: true }, clock, rode);
     return { legacy: true };
   };
   const refuses = (op: string, record: LinkRecord | undefined): Result<Json> | undefined =>
     record?.ops !== undefined && record.legacy !== true && !record.ops.includes(op)
-      ? { kind: "error", error: unsupportedOp(device, op, record).body }
+      ? { kind: "error", error: unsupportedOp(device, op, record.skill_head).body }
       : undefined;
   // A host that never learned the handshake has no op list to check, so its calls are sent and
   // its own answers speak; a fresh one is trusted for ten minutes, then asked again.
@@ -98,14 +110,20 @@ export const gateOf = (settings: Settings, device: string, clock: () => number) 
   };
   // A host too old for the handshake answers a call it cannot dispatch with its usage refusal;
   // the caller reads that as the `unsupported` a known op list would have refused with earlier.
-  const dispatched = async (op: string, reply: Result<Json>): Promise<Result<Json>> => {
+  // Such a host reported no revision in a hello, so the refusal names the one its fleet_local
+  // reports, which skills from before the handshake answer, kept in the record until its next
+  // handshake so the next op it lacks asks no more; one that lacks fleet_local itself has just
+  // said so, and is not asked again.
+  const dispatched = async (op: string, reply: Result<Json>, ask: Ask): Promise<Result<Json>> => {
     if (reply.kind !== "error") return reply;
     const { code, message } = reply.error;
     if (code !== "invalid_arguments" || message !== `Unknown call "${op}".`) return reply;
-    return {
-      kind: "error",
-      error: unsupportedOp(device, op, await recordOf(settings.stateDir, device)).body,
-    };
+    const known = (await recordOf(settings.stateDir, device))?.skill_head;
+    const asking = known === undefined && op !== "fleet_local";
+    const local = asking ? await ask("fleet_local") : undefined;
+    const learned = local?.kind === "ok" ? asText(local["skill_head"]) : undefined;
+    if (learned !== undefined) await learnRevision(settings, device, learned);
+    return { kind: "error", error: unsupportedOp(device, op, known ?? learned).body };
   };
   return { gate, handshake, dispatched };
 };

@@ -4,25 +4,33 @@ import { deliveredOf } from "../device/subscription.ts";
 import type { SubscribeParams } from "./frames.ts";
 import type { Delivered, Subscribe } from "./link.ts";
 import { linkFailure, type Phase } from "./outcome.ts";
+import type { Clock } from "./pipe.ts";
+import { redials } from "./redial.ts";
 import type { Listener, Session } from "./session.ts";
 
 // One subscription on the pipe route, as the caller iterates it. The host sends at most the
 // credit this end granted: a window of 64 values, topped up when 32 are left as the consumer
 // takes them, so a consumer that stops pulling holds back its own subscription and no other. A
-// pipe that dies under it is redialled once per loss, from the `seq` after the last value handed
-// over, so no value comes twice and none is skipped. A pipe that died after the request went out
-// and before the start (the cursor) came back cannot be resumed when where it starts depends on
-// when it is asked: it ends with `cursor_unknown` rather than start again later without a word.
+// pipe that dies under it is redialled, from the `seq` after the last value handed over, so no
+// value comes twice and none is skipped, a bounded number of times (redial.ts). A pipe that died
+// after the request went out and before the start (the cursor) came back cannot be resumed when
+// where it starts depends on when it is asked: it ends with `cursor_unknown` rather than start
+// again later without a word.
 
-export const WINDOW = 64;
+const WINDOW = 64;
 const LOW = 32;
 
-/** How a subscription reaches the pipe it rides, and whether its link was closed. */
-export type Dial = {
+/** How a subscription reaches the pipe it rides, whether its link was closed, and its clock. */
+type Dial = {
   readonly device: string;
   readonly open: () => Promise<{ readonly session: Session }>;
+  /**
+   * Its own link's close alone: a pipe another link of the caller ended is lost as a pipe that died
+   * is, and a redial that cannot open one ends with that refusal, never as done.
+   */
   readonly closed: () => boolean;
   readonly deadline_ms: number;
+  readonly clock: Clock;
 };
 
 type Feed = { readonly session: Session; sub: number; granted: number; taken: number };
@@ -53,10 +61,9 @@ export const pipeSubscription = (
   // The seq the first cursor said events start after, and the seq of the last value handed over.
   let start: number | undefined;
   let handed: number | undefined;
-  // A redial that has not heard its own cursor yet: losing it too ends the subscription.
-  let resuming = false;
-  const replayable =
-    asked.from_seq !== undefined || asked.from_turn !== undefined || asked.replay === true;
+  const resume = redials(asked, dial.clock.now);
+  // Aborted once the subscription ended, so a redial's pause is not waited out.
+  const stopping = new AbortController();
 
   const frameOf = (options: FollowOptions): SubscribeParams => ({
     thread: asked.thread,
@@ -107,6 +114,7 @@ export const pipeSubscription = (
   const finish = (error?: unknown): void => {
     if (ended !== undefined) return;
     ended = error === undefined ? {} : { error };
+    stopping.abort();
     signal?.removeEventListener("abort", close);
     feed?.session.unlisten(feed.sub);
     feed = undefined;
@@ -117,23 +125,28 @@ export const pipeSubscription = (
     feed = undefined;
     if (ended !== undefined) return;
     if (dial.closed()) return finish();
-    if (resuming) return finish(linkFailure(dial.device, phase));
-    const from = handed ?? start;
-    if (from === undefined && phase === "unanswered" && !replayable)
+    const next = resume.lost(handed ?? start, phase);
+    if (next === "lost") return finish(linkFailure(dial.device, phase));
+    if (next === "cursor_unknown")
       return finish(linkFailure(dial.device, "unanswered", "cursor_unknown"));
     // What was buffered past what the consumer took is asked for again; a start it has not taken
     // yet stays first in line.
     queue.splice(0, queue.length, ...queue.filter((entry) => entry.value.kind === "cursor"));
-    resuming = true;
-    const until = asked.until_idle === undefined ? {} : { until_idle: asked.until_idle };
-    void run(from === undefined ? asked : { ...until, from_seq: from + 1 });
+    void redial(next.options, next.pause_ms);
+  };
+
+  const redial = async (options: FollowOptions, pause_ms: number): Promise<void> => {
+    if (pause_ms > 0) await dial.clock.after(pause_ms, stopping.signal);
+    if (ended !== undefined) return;
+    if (dial.closed()) return finish();
+    await run(options);
   };
 
   const listen = (own: Feed): Listener => ({
     event: (json) => {
       if (feed !== own) return;
       const value = deliveredOf(JSON.stringify(json));
-      if (value?.kind === "cursor") resuming = false;
+      if (value !== undefined) resume.heard(value);
       // A value the caller cannot read, or the start of a redial, whose own start the consumer
       // already has, is never handed over and frees its credit all the same.
       if (value === undefined || (value.kind === "cursor" && start !== undefined)) {
@@ -182,6 +195,7 @@ export const pipeSubscription = (
     feed = undefined;
     queue.splice(0);
     if (ended === undefined) ended = {};
+    stopping.abort();
     signal?.removeEventListener("abort", close);
     if (own !== undefined) {
       own.session.unlisten(own.sub);

@@ -57,10 +57,23 @@ export const checkHanded = async (
 const characters = (value: string): number => [...new Intl.Segmenter().segment(value)].length;
 
 /**
- * Refuses, before anything is posted, what no child can be handed safely: names of omo's own
- * namespaces (an omo child loses them), and values too short to keep out of what is stored.
+ * Refuses, before anything is posted, what no child can be handed safely: values that are not
+ * strings, names of omo's own namespaces (an omo child loses them), and values too short to keep
+ * out of what is stored.
  */
 const refuseUnhandable = (settings: Settings): void => {
+  const names = settings.not_strings;
+  if (names.length > 0) {
+    throw new Refusal(
+      "invalid_arguments",
+      `connect({ env }) set ${names.join(", ")} to a value that is not a string, which no environment can hold.`,
+      {
+        next_action:
+          "Hand string values only (the one field of a vault entry that is the credential), or connect without them.",
+        details: { reason: "env_not_string", names: [...names] },
+      },
+    );
+  }
   const reserved = reservedNames(settings);
   if (reserved.length > 0) {
     throw refuseEnv(

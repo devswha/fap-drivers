@@ -9,32 +9,9 @@ export type Need = "steer" | "fork" | "reasoning";
 
 export type Slice = { readonly id: string; readonly line: string };
 
-/** The design slices planned rows wait on, in plain words. */
+/** The design's slices planned rows wait on, by the ids coverage-acp.md uses for them too. */
 export const slices: readonly Slice[] = [
-  {
-    id: "compaction",
-    line: "asking a running thread to compact its own context; designed, not built",
-  },
-  {
-    id: "continuation",
-    line: "continuing an interrupted turn without a new message; designed, not built",
-  },
-  {
-    id: "queue",
-    line: "editing, reordering or promoting messages that wait for a turn; designed, not built",
-  },
-  {
-    id: "background",
-    line: "showing which background work the agent still waits for; designed, not built",
-  },
-  {
-    id: "handoff",
-    line: "moving a thread to another provider by carrying a summary; designed, not built",
-  },
-  {
-    id: "output",
-    line: "submitting schema-checked output as a tool call of the thread; designed, not built",
-  },
+  { id: "A4", line: "the new calls that fill the empty rows; designed, not built" },
 ];
 
 export type Works = {
@@ -52,8 +29,10 @@ export type Works = {
 type Verdict =
   | Works
   | { kind: "partial"; detail: string }
-  | { kind: "spec"; topic: string }
-  | { kind: "planned"; slice: string; note?: string }
+  /** `waits`: a section of the event-vocabulary pull request (`#39 section 6`) or a designed call. */
+  | { kind: "spec"; waits: readonly string[]; topic: string }
+  /** `call`: the call the slice adds for the row. */
+  | { kind: "planned"; slice: string; call: string; note?: string }
   | { kind: "outside"; reason: string };
 export type Row = { id: string; names: string; meaning: string; verdict: Verdict };
 
@@ -70,9 +49,12 @@ const works = (
   extra: { needs?: Need; proofMark?: string; live?: readonly string[] } = {},
 ): Works => ({ kind: "works", op, surfaces, proof, ...extra });
 const partial = (detail: string): Verdict => ({ kind: "partial", detail });
-const spec = (topic: string): Verdict => ({ kind: "spec", topic });
-const planned = (slice: string, note?: string): Verdict =>
-  note === undefined ? { kind: "planned", slice } : { kind: "planned", slice, note };
+const spec = (waits: readonly string[], topic: string): Verdict => ({ kind: "spec", waits, topic });
+// Every planned row of this table waits on slice A4, the calls of design sections 5.3 and 5.5.
+const planned = (call: string, note?: string): Verdict =>
+  note === undefined
+    ? { kind: "planned", slice: "A4", call }
+    : { kind: "planned", slice: "A4", call, note };
 const outside = (reason: string): Verdict => ({ kind: "outside", reason });
 
 const fork = ["claude/sdk", "codex/app-server", "codex/app-server-own"];
@@ -141,73 +123,91 @@ export const rows: Row[] = [
     "requests",
     "respondToRuntimeRequest, t3_pending_request",
     "Answer approvals and questions.",
-    spec("approvals and questions answered through request events"),
+    spec(
+      ["#39 section 6", "request_answer"],
+      "approvals and questions answered through request events",
+    ),
   ),
-  row("permission-mode", "permission mode", "Change the permission mode after creation.", {
-    kind: "spec",
-    topic: "a config option for the permission mode, fixed at creation today",
-  }),
-  row("configuration", "t3_thread_configure", "Set provider options beyond model and reasoning.", {
-    kind: "spec",
-    topic: "config events carrying provider options",
-  }),
-  row("attachments", "t3_thread_send_attachments", "Send attachments along with text.", {
-    kind: "spec",
-    topic: "content blocks carrying attachments with a message",
-  }),
-  row("entities", "plans, todos, subagents, background tasks", "Show work within the turn.", {
-    kind: "spec",
-    topic: "event kinds for plans, todos, subagents and background tasks",
-  }),
+  row(
+    "permission-mode",
+    "permission mode",
+    "Change the permission mode after creation.",
+    spec(["thread_config_set"], "a config option for the permission mode, fixed at creation today"),
+  ),
+  row(
+    "configuration",
+    "t3_thread_configure",
+    "Set provider options beyond model and reasoning.",
+    spec(["thread_config_set"], "config events carrying provider options"),
+  ),
+  row(
+    "attachments",
+    "t3_thread_send_attachments",
+    "Send attachments along with text.",
+    spec(["#39 section 4"], "content blocks carrying attachments with a message"),
+  ),
+  row(
+    "entities",
+    "plans, todos, subagents, background tasks",
+    "Show work within the turn.",
+    spec(["#39 section 3"], "event kinds for plans, todos, subagents and background tasks"),
+  ),
   row(
     "cancel-entity",
     "stopTask, stopSubagent",
     "Stop one task or subagent without stopping the turn.",
-    spec("cancelling one tool call or subagent without stopping the turn"),
+    spec(["entity_cancel"], "cancelling one tool call or subagent without stopping the turn"),
   ),
-  row("rewind", "rollbackThread", "Restore the conversation to an earlier point.", {
-    kind: "spec",
-    topic: "turn boundaries an operation could rewind to",
-  }),
-  row("sessions", "acpSessionManagement", "List or delete provider sessions and sign out.", {
-    kind: "spec",
-    topic: "session listing, deletion and sign-out beyond imported conversations",
-  }),
+  row(
+    "rewind",
+    "rollbackThread",
+    "Restore the conversation to an earlier point.",
+    spec(["thread_rewind"], "turn boundaries an operation could rewind to"),
+  ),
+  row(
+    "sessions",
+    "acpSessionManagement",
+    "List or delete provider sessions and sign out.",
+    spec(
+      ["sessions", "thread_delete", "account_logout"],
+      "session listing, deletion and sign-out beyond imported conversations",
+    ),
+  ),
   row(
     "compact",
     "compactThread",
     "Request context compaction.",
-    planned("compaction", "a compaction event reports one; it cannot request one"),
+    planned("thread_compact", "a compaction event reports one; it cannot request one"),
   ),
   row(
     "continue",
     "resumeTurn",
     "Continue an interrupted turn without a new message.",
-    planned("continuation"),
+    planned("thread_continue"),
   ),
   row(
     "queue",
     "t3_queue",
     "Edit, reorder or promote queued messages.",
-    planned("queue", "a waiting message can only wait or be canceled today"),
+    planned("thread_queue", "a waiting message can only wait or be canceled today"),
   ),
   row(
     "background-wait",
     "awaitBackgroundTasks, t3_background_wait",
     "Show the work the agent is waiting for.",
-    planned("background"),
+    planned("background_await"),
   ),
   row(
     "handoff",
     "injectHistory, provider.switch",
-    "Move work to another provider.",
-    planned("handoff"),
+    "Move work to another provider by carrying a summary to a new thread.",
+    planned("thread_handoff"),
   ),
   row(
     "output",
     "t3_submit_output",
     "Submit schema-checked output as a tool call.",
-    planned("output", "output today is native or prompted"),
+    planned("submit_output", "on the thread's MCP server; output today is native or prompted"),
   ),
   row(
     "merge-back",

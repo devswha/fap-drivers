@@ -9,7 +9,7 @@ import { ENV_CARRIED, HANDED_OPS, op_list } from "../../../src/ops/index.ts";
 import { ok, WAIT_MS } from "../client.ts";
 import { pipePair, type PipePair } from "../fault-pipe.ts";
 import { answer, framesOn, handCaller } from "./by-hand.ts";
-import { helloBody, type Kit } from "./kit.ts";
+import { helloBody, ROUTES, type Kit, type Route } from "./kit.ts";
 
 // L19 to L21: what a call carries across, whose handed values it runs with, and which pipe may
 // carry them at all.
@@ -41,51 +41,53 @@ const createdThread = (frame: HostFrame): string => {
 const sha256 = (value: string): string =>
   new Bun.CryptoHasher("sha256").update(value).digest("hex");
 
-export const envelopeClauses = (kit: () => Kit) => {
-  test("L19 [pipe] a call frame carries env_given and env exactly where the registry says, and a handed value nowhere else", async () => {
-    const { reach, piped } = kit();
-    const route = piped({ client: reach.client({ [TOKEN]: VALUE }), host: answeringAll });
-    for (const op of OPS) await route.link.call(op, {});
-    const matrix: Record<string, boolean[]> = {};
-    const leaks: string[] = [];
-    for (const line of route.opened.flatMap((pair) => pair.sent())) {
-      const frame = callerFrame(line);
-      if (frame === undefined || !("id" in frame) || frame.method !== "call") {
-        if (line.includes(VALUE)) leaks.push(line);
-        continue;
+export const envelopeClauses = (kit: () => Kit, routes: readonly Route[] = ROUTES) => {
+  if (routes.includes("pipe"))
+    test("L19 [pipe] a call frame carries env_given and env exactly where the registry says, and a handed value nowhere else", async () => {
+      const { reach, piped } = kit();
+      const route = piped({ client: reach.client({ [TOKEN]: VALUE }), host: answeringAll });
+      for (const op of OPS) await route.link.call(op, {});
+      const matrix: Record<string, boolean[]> = {};
+      const leaks: string[] = [];
+      for (const line of route.opened.flatMap((pair) => pair.sent())) {
+        const frame = callerFrame(line);
+        if (frame === undefined || !("id" in frame) || frame.method !== "call") {
+          if (line.includes(VALUE)) leaks.push(line);
+          continue;
+        }
+        const { env, ...carried } = frame.params;
+        matrix[frame.params.op] = ["env_given" in frame.params, env !== undefined];
+        if (encode({ ...frame, params: carried }).includes(VALUE)) leaks.push(line);
       }
-      const { env, ...carried } = frame.params;
-      matrix[frame.params.op] = ["env_given" in frame.params, env !== undefined];
-      if (encode({ ...frame, params: carried }).includes(VALUE)) leaks.push(line);
-    }
 
-    expect({ matrix, leaks }).toEqual({ matrix: MATRIX, leaks: [] });
-  });
+      expect({ matrix, leaks }).toEqual({ matrix: MATRIX, leaks: [] });
+    });
 
-  test("L19 [exec] a call's stdin carries env_given and env exactly where the registry says, and no argv holds a handed value", async () => {
-    const { rig, reach } = kit();
-    const log = join(rig.base, "envelopes");
-    mkdirSync(log);
-    const record = `n=$(ls "${log}" | grep -c argv)\nprintf '%s' "$*" >"${log}/$n.argv"\ncat >"${log}/$n.stdin"\necho '{"kind":"ok"}'`;
-    const PATH = reach.program("ssh", record);
-    const link = linkTo(reach.client({ PATH, [TOKEN]: VALUE }).settings, "peer");
-    for (const op of OPS) await link.call(op, {});
-    await link.close();
-    const matrix: Record<string, boolean[]> = {};
-    const leaks: string[] = [];
-    for (let at = 0; at < readdirSync(log).length / 2; at += 1) {
-      const argv = readFileSync(join(log, `${at}.argv`), "utf8");
-      const input: unknown = JSON.parse(readFileSync(join(log, `${at}.stdin`), "utf8") || "{}");
-      const enveloped = argv.includes("--envelope") && isRecord(input);
-      const params: Json =
-        enveloped && isRecord(input["params"]) ? input["params"] : isRecord(input) ? input : {};
-      const op = / sh '?([a-z_]+)'?$/.exec(argv)?.[1] ?? argv;
-      matrix[op] = ["env_given" in params, enveloped && isRecord(input) && "env" in input];
-      if (argv.includes(VALUE) || JSON.stringify(params).includes(VALUE)) leaks.push(argv);
-    }
+  if (routes.includes("exec"))
+    test("L19 [exec] a call's stdin carries env_given and env exactly where the registry says, and no argv holds a handed value", async () => {
+      const { rig, reach } = kit();
+      const log = join(rig.base, "envelopes");
+      mkdirSync(log);
+      const record = `n=$(ls "${log}" | grep -c argv)\nprintf '%s' "$*" >"${log}/$n.argv"\ncat >"${log}/$n.stdin"\necho '{"kind":"ok"}'`;
+      const PATH = reach.program("ssh", record);
+      const link = linkTo(reach.client({ PATH, [TOKEN]: VALUE }).settings, "peer");
+      for (const op of OPS) await link.call(op, {});
+      await link.close();
+      const matrix: Record<string, boolean[]> = {};
+      const leaks: string[] = [];
+      for (let at = 0; at < readdirSync(log).length / 2; at += 1) {
+        const argv = readFileSync(join(log, `${at}.argv`), "utf8");
+        const input: unknown = JSON.parse(readFileSync(join(log, `${at}.stdin`), "utf8") || "{}");
+        const enveloped = argv.includes("--envelope") && isRecord(input);
+        const params: Json =
+          enveloped && isRecord(input["params"]) ? input["params"] : isRecord(input) ? input : {};
+        const op = / sh '?([a-z_]+)'?$/.exec(argv)?.[1] ?? argv;
+        matrix[op] = ["env_given" in params, enveloped && isRecord(input) && "env" in input];
+        if (argv.includes(VALUE) || JSON.stringify(params).includes(VALUE)) leaks.push(argv);
+      }
 
-    expect({ matrix, leaks }).toEqual({ matrix: MATRIX, leaks: [] });
-  });
+      expect({ matrix, leaks }).toEqual({ matrix: MATRIX, leaks: [] });
+    });
 
   test("L20 [pipe] two interleaved calls with different handed maps each run with their own, and the server's process.env is unchanged", async () => {
     const { clock, there } = kit();

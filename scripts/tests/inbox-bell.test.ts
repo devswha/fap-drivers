@@ -44,11 +44,13 @@ const cycle = async (thread: string): Promise<void> => {
 
 test("fifty inboxes that hear a ring and close leave no descriptor and no bell behind", async () => {
   // The first cycle may open what the runtime keeps for itself (its event poll); the rest open none.
+  // The count is the whole process's, which an earlier file's late cleanup can still lower while
+  // this runs, so a leak shows as growth, never as a smaller count.
   await cycle(dir);
   const before = openDescriptors();
   for (let round = 0; round < 50; round += 1) await cycle(dir);
 
-  expect(openDescriptors()).toBe(before);
+  expect(openDescriptors()).toBeLessThanOrEqual(before);
   expect(readdirSync(join(dir, "turns"))).toEqual([]);
 }, 20_000);
 

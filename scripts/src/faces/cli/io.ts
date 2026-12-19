@@ -4,11 +4,6 @@ export const print = (value: unknown): void => {
   console.log(JSON.stringify(value));
 };
 
-export const option = (args: readonly string[], name: string): string | undefined => {
-  const at = args.indexOf(name);
-  return at === -1 ? undefined : args[at + 1];
-};
-
 // A watch or an event stream that cannot find its thread says so on stderr and exits 1.
 export const reported = async (run: () => Promise<void>): Promise<void> => {
   try {

@@ -1,6 +1,7 @@
 import { s } from "../../vendor/surface/index.ts";
+import type { CheckSpec } from "../core/check-spec.ts";
 import type { Origin } from "../core/origin.ts";
-import type { InstallParams } from "../device/install.ts";
+import { MAX_BYTES } from "../core/transcript.ts";
 import { LEVELS, PRESETS } from "../driver/capabilities.ts";
 import type { Parent } from "../handover/context.ts";
 import type { Memory } from "../handover/memory.ts";
@@ -32,12 +33,23 @@ export const expected_turn_id = s.string({ description: "The running turn the me
 export const summary = s.string({ description: "A short label the turn is shown with." });
 
 export const cursor = s.string({ description: "An earlier read's next_cursor: older items." });
-export const max_bytes = s.number({ description: "Default 131072, at most 1048576." });
-export const wait_ms = s.number({
-  description: "Wait for the running turn first; at most 600000.",
+/** The longest a read or a graceful close waits for a thread's turns, in ms. */
+const MAX_WAIT_MS = 600_000;
+export const max_bytes = s.integer({
+  minimum: 1,
+  maximum: MAX_BYTES,
+  description: `Default 131072, at most ${MAX_BYTES}.`,
+});
+export const wait_ms = s.integer({
+  minimum: 1,
+  maximum: MAX_WAIT_MS,
+  description: `Wait for the running turn first; at most ${MAX_WAIT_MS}.`,
 });
 
 export const turn_id = s.string({ description: "Stop only this turn, if it is running." });
+export const queued_turn = s.string({
+  description: "The queued turn to withdraw, as thread_send answered it.",
+});
 export const force = s.boolean({ description: "Stop the running turn and drop queued ones." });
 export const graceful = s.boolean({ description: "Wait for the running turn to end." });
 
@@ -100,6 +112,26 @@ export const parent = s.json<Parent | "auto" | "none">({
 // Typed as what thread_create makes of it: it reads an origin with parseOrigin (core/origin.ts).
 export const origin = s.json<Origin>({ type: "object", description: "Who creates the thread." });
 export const json_schema = s.record(s.unknown(), { description: "What each answer satisfies." });
+export const writes = s.array(s.string(), {
+  description: "PR refs, branches or files no other live thread may write.",
+});
+// An open object, like a handover's: a name a check does not declare is dropped.
+export const checks = s.json<readonly CheckSpec[]>({
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      id: s.string({ description: "Unique among the thread's checks." }).json,
+      command: s.string({ description: "Run with /bin/sh -c." }).json,
+      cwd: s.string({ description: "Against the thread's cwd. Default: it." }).json,
+      inputs: s.array(s.string(), { description: "Files, folders or globs hashed before." }).json,
+      artifacts: s.array(s.string(), { description: "Files, folders or globs hashed after." }).json,
+      timeout_ms: s.integer({ description: "Default 600000, at most 3600000." }).json,
+    },
+    required: ["id", "command"],
+  },
+  description: "Commands the runner runs after every turn; receipts in turn.checks.",
+});
 
 export const machines = s.json<"all" | "local" | readonly string[]>({
   anyOf: [s.enum(["all", "local"]).json, strings.json],
@@ -111,9 +143,18 @@ export const timeout_ms = s.number({ description: "Per machine. Default 20000." 
 export const until_idle = s.boolean({ description: "End once no runner holds the thread." });
 export const replay = s.boolean({ description: "Also yield the turns already ended." });
 export const from_turn = s.string({ description: "Yield from this turn's start on." });
-export const from_seq = s.number({ description: "Yield every event from this seq on." });
+export const from_seq = s.integer({
+  minimum: 0,
+  description: "Yield every event from this seq on.",
+});
 
 export const ref = s.string({ description: "What to check out. Default: origin/main." });
+export const shipped = s.string({
+  description: "The whole commit id bundle carries; install checks out exactly it.",
+});
+export const bundle = s.string({
+  description: "A base64 git bundle of shipped, for a machine whose git cannot reach GitHub.",
+});
 
 const address = { thread, all_scope: s.optional(all_scope) };
 const keyed = { ...address, idempotency_key: s.optional(idempotency_key) };
@@ -143,6 +184,8 @@ export const inputs = {
     parent: s.optional(parent),
     origin: s.optional(origin),
     json_schema: s.optional(json_schema),
+    writes: s.optional(writes),
+    checks: s.optional(checks),
   }),
   thread_list: s.object({ all_scope: s.optional(all_scope), state: s.optional(state) }),
   thread_read: s.object({
@@ -160,6 +203,7 @@ export const inputs = {
     idempotency_key: s.optional(idempotency_key),
   }),
   thread_interrupt: s.object({ ...address, turn_id: s.optional(turn_id) }),
+  thread_retract: s.object({ ...keyed, turn_id: queued_turn }),
   thread_close: s.object({
     ...address,
     force: s.optional(force),
@@ -171,7 +215,10 @@ export const inputs = {
   thread_set_reasoning: s.object({ ...keyed, level, scope: s.optional(scope) }),
   // Free-form: another machine asks with { op, params, thread? } and the lookup reads it itself.
   thread_receipt: s.record(s.unknown(), { description: "The original keyed call." }),
-  install: s.json<InstallParams>({ type: "object", properties: { ref: ref.json } }),
+  install: s.json<{ readonly ref?: string; readonly shipped?: string; readonly bundle?: string }>({
+    type: "object",
+    properties: { ref: ref.json, shipped: shipped.json, bundle: bundle.json },
+  }),
   fleet_local: s.object({ include_archived: s.optional(include_archived) }),
   fleet: s.object({
     machines: s.optional(machines),

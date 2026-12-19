@@ -60,11 +60,17 @@ await tool.monitor({
 })
 ```
 
-Each line is `<thread name> <event line>`; a device thread's name is `<device>/<name>`. The watch covers every thread of the state folder, including threads created after it started (shown from their first event), and one subscription per open device thread this machine created. It never prints `idle` and never exits by itself: stop it with `kill_bash` when the work is done. On SIGTERM or SIGINT it ends its device subscriptions before it exits. A device subscription that drops is started again at the next pointer change or rescan, from the `seq` it had reached. The device reports that `seq` before any event, so a turn that both started and ended while the subscription was down is still shown. A subscription this machine could not start or keep (a spawn failing with `EMFILE` or `EAGAIN`) prints `<device>/<name> notice <text>` and is started again the same way; any other error ends the watch.
+Each line is `<thread name> <event line>`; a device thread's name is `<device>/<name>`. The watch covers every thread of the state folder, including threads created after it started (shown from their first event), and one subscription per open device thread this machine created. It never prints `idle` and never exits by itself: stop it with `kill_bash` when the work is done. On SIGTERM or SIGINT it ends its device subscriptions before it exits. A device subscription that drops is started again at the next pointer change or rescan, from the `seq` it had reached. The device reports that `seq` before any event, so a turn that both started and ended while the subscription was down is still shown. A subscription this machine could not start or keep (a spawn failing with `EMFILE` or `EAGAIN`) prints `<device>/<name> notice <text>` and is started again the same way; any other error ends the watch. A subscription whose pipe dropped before the device reported that `seq` (`cursor_unknown`, `references/link.md` section 6) prints `<device>/<name> notice subscription dropped before its start was known, events in between may be missing; ...` and is started again the same way.
 
 ## Device threads
 
-A device receipt's `watch_command` is the device's own watch wrapped in the reach, for example `hc run --on build-box --rm --no-notify --timeout 86400 '<watch line>'`, or `ssh -o BatchMode=yes build-box '<watch line>'`. Arm it exactly like a local one. Its lines are the device's lines.
+A device receipt's `watch_command` runs on the caller's machine, with this machine's state folder and skill:
+
+```sh
+OMO_HARNESS_STATE='<state dir>' bun '<skill>/scripts/cli.ts' watch '<device>/<thread id>' --from '<turn id>'
+```
+
+It follows the thread through the Link (`references/link.md`), so it is the same command whether the device is reached over herdr-core, ssh or a pipe, and it needs no shell of its own on the device. Arm it exactly like a local one. Its lines are the device's events, in the formats above.
 
 A device receipt has `remote_result_path` and `remote_events_path`, which are files on that machine. A path monitor here can never see them.
 
@@ -90,11 +96,13 @@ await tool.monitor({ description: "omo review turn", type: "rpc", target: made.m
 
 ## Waiting instead
 
-When there is truly nothing else to do, `thread_read({ thread, wait_ms })` waits up to `wait_ms` (at most 600000) for the thread's turns to end and then reads. The answer's `wait.ended` says whether they did. A wait on a device is a series of calls of at most 45 s each.
+When there is truly nothing else to do, `thread_read({ thread, wait_ms })` waits up to `wait_ms` (at most 600000) for the thread's turns to end and then reads. The answer's `wait.ended` says whether they did. A wait on a device reached over the per-call route is a series of calls of at most 45 s each; on the pipe route it is one call.
+
+While a watch runs, the thread's fleet row counts it in `watched` (`references/fleet.md`); a watch that is stopped, ends or dies stops counting.
 
 ## When a watch ends
 
 - Exit after `idle`: the turn is over. Read the thread, verify, and arm a new watch with the next receipt.
 - Exit 1 with `not_found: ...` on stderr: the thread is not in that state folder; check the `thread` value and the state folder.
-- A device watch that exits without `idle`: the reach dropped. Read the thread with `thread_read`; if it answers `device_unavailable`, the thread is kept and `devices()` shows the machine's state.
+- A device watch that exits 1 with a refusal on stderr, such as `device_unavailable: ...`: the link to the device dropped and could not be resumed. Read the thread with `thread_read`; if it answers `device_unavailable`, the thread is kept and `devices()` shows the machine's state.
 - `turn_ended` with `lost`: the runner died and could not recover the turn. Send the message again.

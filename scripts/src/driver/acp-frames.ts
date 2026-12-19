@@ -6,11 +6,21 @@ import type { Answered, Ask, Frame, Step } from "./specs.ts";
 // is one `session/prompt` request; while it runs the agent sends `session/update` notifications,
 // and the request's reply, carrying `stopReason`, is the turn's last frame.
 
+// agy acp reports a failure of its model backend (a refused request, an exhausted quota) not as
+// an error but as one message chunk of its own, `\n⚠ <message>\n`, and then ends the prompt
+// `end_turn`. Such a chunk closing the turn is the backend's failure; one the agent goes on past
+// is only text.
+const NOTICE = /^\n\u26a0 (.+)\n$/su;
+
+type Notice = { readonly at: number; readonly message: string };
+
 export type AcpTurn = {
   readonly id: string;
   readonly text: string;
   readonly result?: Frame;
   readonly failure?: string;
+  /** agy's failure notice, while it is the last thing the turn said. */
+  readonly notice?: Notice | undefined;
 };
 
 export const request = (id: string, method: string, params: Frame): Frame => ({
@@ -93,8 +103,12 @@ export const reduceAcp = (state: AcpTurn, frame: Frame): Step<AcpTurn> => {
   if (frame["method"] !== "session/update" || !isRecord(params)) return [state, []];
   const update = isRecord(params["update"]) ? params["update"] : {};
   const events = updateEvents(update);
+  if (events.length === 0) return [state, events];
   const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
-  return [{ ...state, text: state.text + text }, events];
+  const message =
+    update["sessionUpdate"] === "agent_message_chunk" ? NOTICE.exec(text)?.[1] : undefined;
+  const notice = message === undefined ? undefined : { at: state.text.length, message };
+  return [{ ...state, text: state.text + text, notice }, events];
 };
 
 export const settledAcp = (state: AcpTurn): boolean =>
@@ -121,12 +135,16 @@ const statusOf = (stop: string | undefined): TurnOutcome["status"] => {
 
 export const acpOutcome = (state: AcpTurn): TurnOutcome => {
   const stop = asText(state.result?.["stopReason"]);
-  const status = state.failure === undefined ? statusOf(stop) : "error";
+  const notice = stop === "end_turn" ? state.notice : undefined;
+  const status = state.failure === undefined && notice === undefined ? statusOf(stop) : "error";
   const usage = usageOf(state.result?.["usage"]);
-  const error = state.failure ?? (status === "error" ? `the agent stopped: ${stop}` : undefined);
+  const error =
+    state.failure ??
+    notice?.message ??
+    (status === "error" ? `the agent stopped: ${stop}` : undefined);
   return {
     status,
-    response: state.text,
+    response: notice === undefined ? state.text : state.text.slice(0, notice.at),
     ...(stop === undefined ? {} : { harness_status: stop }),
     ...(error === undefined ? {} : { error }),
     ...(usage === undefined ? {} : { usage }),

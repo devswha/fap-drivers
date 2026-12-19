@@ -1,0 +1,13 @@
+{
+  "receipt keys": [
+    "address",
+    "delivery",
+    "device",
+    "kind",
+    "remote_events_path",
+    "remote_result_path",
+    "thread",
+    "turn_id",
+    "watch_command"
+  ]
+}

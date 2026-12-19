@@ -15,20 +15,23 @@ const LOG_WAIT_MS = 15_000;
  * Resolves once the thread's event log holds its `turn_ended` event. A runner writes the
  * turn's result before it appends that event, so a golden that pins a seq or a cursor may only
  * be captured after this. The stream is the product's own reader and watcher, bounded by one
- * timer, never by a sleep or a poll.
+ * timer that is cleared once the event came, never by a sleep or a poll.
  */
 export const logComplete = async (client: Harness, thread: string): Promise<void> => {
+  const late = Promise.withResolvers<never>();
+  const bound = setTimeout(() => {
+    late.reject(new Error(`turn_ended never reached the event log of ${thread}`));
+  }, LOG_WAIT_MS);
   const ended = (async () => {
     for await (const event of client.events({ thread, all_scope: true, replay: true })) {
       if (event.kind === "turn_ended") return;
     }
   })();
-  await Promise.race([
-    ended,
-    Bun.sleep(LOG_WAIT_MS).then(() => {
-      throw new Error(`turn_ended never reached the event log of ${thread}`);
-    }),
-  ]);
+  try {
+    await Promise.race([ended, late.promise]);
+  } finally {
+    clearTimeout(bound);
+  }
 };
 
 export const baseline = () => {

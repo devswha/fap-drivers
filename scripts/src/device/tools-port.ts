@@ -120,6 +120,13 @@ export type ToolsUpdated = {
   readonly thread: ToolsThreadView;
 };
 
+/**
+ * Whether the port offers `callById`. Asked with `in`, never by reading it: omo's eval `tool` is a
+ * proxy that reads a function for every name, and reports none to `in`.
+ */
+export const bindsById = (tools: ThreadTools | undefined): boolean =>
+  tools !== undefined && "callById" in tools && typeof tools.callById === "function";
+
 export const requireTools = (tools: ThreadTools | undefined): ThreadTools => {
   if (tools !== undefined) return tools;
   throw new Refusal(

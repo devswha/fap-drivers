@@ -104,6 +104,7 @@ export const earlier = async <D extends object, T extends object>(
         throw new Refusal(
           "scope_denied",
           "The receipt has no thread to authorize in this workspace.",
+          { details: { reason: "receipt_unscoped" } },
         );
       await relayCall(
         settings,

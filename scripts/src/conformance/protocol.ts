@@ -51,6 +51,9 @@
 //                                     other) during the turn, waits for each answer, records it,
 //                                     and then answers as usual.
 //   HARNESS_KIT_HOLD    The release file of `hold` and `hold_reply`.
+//   HARNESS_KIT_PROTOCOL  The absolute path of this module, so a stand-in kept anywhere imports it
+//                       (`await import(process.env.HARNESS_KIT_PROTOCOL)`): the kit gives the
+//                       binary a HOME of its own, so no path spelled from HOME reaches it.
 // Every answer reports KIT_USAGE as its token counts.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -62,6 +65,7 @@ export const KIT_ENV = {
   record: "HARNESS_KIT_RECORD",
   mode: "HARNESS_KIT_MODE",
   hold: "HARNESS_KIT_HOLD",
+  protocol: "HARNESS_KIT_PROTOCOL",
 } as const;
 
 export const MODES = [

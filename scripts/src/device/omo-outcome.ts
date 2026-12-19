@@ -20,6 +20,7 @@ export type Outcome = "not_delivered" | "unknown" | "opened";
 export type Op =
   | "send"
   | "interrupt"
+  | "retract"
   | "close"
   | "rename"
   | "set_model"
@@ -81,6 +82,8 @@ const BEFORE_OP: Readonly<Record<Op, readonly string[]>> = {
     "expected_turn_mismatch",
   ],
   interrupt: [...UNADMITTED, "no_active_turn"],
+  // omo has no retract: a receiver refuses one at admission, before anything is withdrawn.
+  retract: UNADMITTED,
   close: UNADMITTED,
   rename: [...UNADMITTED, "name_conflict"],
   // A level a model does not take is refused after the model was switched (and switched back).
@@ -106,7 +109,16 @@ const HARNESS_BEFORE = [
   "env_missing",
   "no_transport",
   "program_missing",
+  // A capability the harness lacks (driver/capabilities.ts requireCapability): refused before the
+  // call is admitted, so nothing was queued, opened or set.
   "fork_unsupported",
+  // A create through thread tools naming writes (tools-create.ts): nothing was asked of omo.
+  "writes_unsupported",
+  "steer_unsupported",
+  // A route that cannot withdraw a queued message (the thread tools): refused before asking.
+  "retract_unsupported",
+  "preset_unsupported",
+  "reasoning_unsupported",
   // The caller's thread tools were not passed, or lack the op: nothing was asked.
   "tools_missing",
   // A thread on a shared server surface a client given env may not reach: refused before asking.
@@ -125,6 +137,13 @@ const HARNESS_BEFORE = [
   "device_skill_outdated",
   // The link's hello before the call failed (link/gate.ts): the call itself was never sent.
   "hello_failed",
+  // Refused while the route to the device was chosen, before any call was written on it
+  // (link/select.ts, link/line.ts, link/stdio.ts, link/providers.ts).
+  "link_serve_missing",
+  "no_pipe",
+  "links_invalid",
+  "link_version",
+  "env_not_private",
   "workspace_scope",
   "identity_unbound",
   "session_only",

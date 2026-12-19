@@ -78,7 +78,10 @@ export const resume: Check = async (kit) => {
   required(await bench.result(thread, "t0001"), "the first turn");
   const restarted = await bench.idle(thread);
   const session = required(await readSession(bench.dir(thread)), "a stored session ref");
-  expectOk(await bench.client.thread_send({ thread, message: probe("resume two") }), "send");
+  expectOk(
+    await bench.client.thread_send({ thread, message: probe("resume two"), delivery: "follow_up" }),
+    "send",
+  );
   const second = required(await bench.result(thread, "t0002"), "the second turn");
   const started = launches(bench.facts());
   const carries = (arg: string): boolean =>

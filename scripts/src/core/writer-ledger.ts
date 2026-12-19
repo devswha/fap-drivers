@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import { Database, SQLiteError } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -7,15 +7,32 @@ export const ledgerPath = (dir: string): string => join(dirname(dirname(dir)), "
 const key = (dir: string) => join(basename(dirname(dir)), basename(dir));
 export class StaleObservation extends Error {}
 type Holder = { readonly token: string; readonly pid: number; readonly start: string | null };
-const readLedger = <T>(dir: string, empty: T, read: (db: Database) => T): T => {
-  const path = ledgerPath(dir);
-  if (!existsSync(path)) return empty;
-  const db = new Database(path, { readonly: true });
+const readWith = <T>(
+  path: string,
+  mode: "readonly" | "readwrite",
+  empty: T,
+  read: (db: Database) => T,
+) => {
+  const db = new Database(path, mode === "readonly" ? { readonly: true } : { readwrite: true });
   try {
     db.exec("PRAGMA busy_timeout=10000");
     return db.query("SELECT 1 FROM sqlite_master WHERE name='holders'").get() ? read(db) : empty;
   } finally {
     db.close();
+  }
+};
+// A writer killed inside its transaction leaves a hot rollback journal, which only a connection
+// that may write can roll back: a read-only one answers SQLITE_READONLY_ROLLBACK for as long as
+// the journal stays. That read is made once more read-write, so SQLite rolls the journal back
+// (the killed writer's change never happened) and every reader after it reads the ledger again.
+const readLedger = <T>(dir: string, empty: T, read: (db: Database) => T): T => {
+  const path = ledgerPath(dir);
+  if (!existsSync(path)) return empty;
+  try {
+    return readWith(path, "readonly", empty, read);
+  } catch (error) {
+    if (!(error instanceof SQLiteError) || error.code !== "SQLITE_READONLY_ROLLBACK") throw error;
+    return readWith(path, "readwrite", empty, read);
   }
 };
 const epoch = (db: Database, dir: string): number =>

@@ -17,6 +17,7 @@ import {
   type Versions,
 } from "./harness-surfaces.ts";
 import { LOCAL } from "./reach.ts";
+import type { Params } from "./client-types.ts";
 import { answered, linkTo } from "../link/link.ts";
 import { unavailable } from "./remote.ts";
 import { onlineOnRelay, relayRoster } from "./roster.ts";
@@ -27,10 +28,8 @@ export type HarnessRoute = (typeof ROUTES)[number];
 
 export type { SurfaceRow } from "./harness-surfaces.ts";
 
-export type HarnessesParams = {
-  /** Adds each row's sign-in state, read from its first available surface without a turn. */
-  readonly account?: boolean;
-};
+/** harnesses' input as its schema types it: `account` adds each row's sign-in state. */
+export type HarnessesParams = Params<"harnesses">;
 
 export type HarnessRow = {
   readonly id: string;

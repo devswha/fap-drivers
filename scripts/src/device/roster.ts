@@ -3,7 +3,8 @@ import { asText, isRecord, type Json } from "../core/files.ts";
 import { deviceKey, LABEL_HOST } from "../core/origin.ts";
 import { Refusal } from "../core/result.ts";
 export { deviceKey } from "../core/origin.ts";
-import { plainOf } from "./machine-drafts.ts";
+import { recordOf, type RouteChoice } from "../link/record.ts";
+import { plainOf, rosterSpellings } from "./machine-drafts.ts";
 import { capture, LOCAL, transportOf, type Transport } from "./reach.ts";
 
 /** A machine the account relay knows: an `omo` thread can run there with nothing installed. */
@@ -20,6 +21,13 @@ export type Device = {
   readonly local: boolean;
   /** The relay's devices of the same name (one machine can be listed more than once). */
   readonly relay: readonly RelayDevice[];
+  /**
+   * The route this caller chose to the machine, as its link record keeps it (link/select.ts): a
+   * pipe, or the per-call route because the skill there has no `link serve` (`reason: "old_skill"`).
+   * Absent where it chose none: before its first call there, over herdr-core with no pipe
+   * configured, and while OMO_HARNESS_LINK=exec keeps every call on the per-call route.
+   */
+  readonly route?: RouteChoice;
 };
 
 export type Devices = {
@@ -162,7 +170,26 @@ export const listDevices = async (settings: Settings, signal?: AbortSignal): Pro
     reachRoster(settings, signal),
     relayRoster(settings, signal),
   ]);
-  return devicesFrom(transport, roster, relay);
+  const listed = devicesFrom(transport, roster, relay);
+  const chosen = settings.env["OMO_HARNESS_LINK"] !== "exec";
+  const devices = await Promise.all(
+    listed.devices.map(async (device) => {
+      const route = device.local || !chosen ? undefined : await routeTo(settings, device.name);
+      return route === undefined ? device : { ...device, route };
+    }),
+  );
+  return { ...listed, devices };
+};
+
+// The route this caller's link record keeps for `name`. A name the reach does not take (a relay
+// label) has no record: recordOf refuses it, and that machine has no route of this caller's.
+const routeTo = async (settings: Settings, name: string): Promise<RouteChoice | undefined> => {
+  try {
+    return (await recordOf(settings.stateDir, name))?.route;
+  } catch (error) {
+    if (error instanceof Refusal) return undefined;
+    throw error;
+  }
 };
 
 export const devicesFrom = (
@@ -182,9 +209,9 @@ export const devicesFrom = (
     local: true,
     relay: rows.filter((row) => row.self).map(strip),
   };
-  const known = new Set(
-    reached.flatMap((machine) => [plainOf(machine.name), plainOf(machine.host ?? machine.name)]),
-  );
+  const spelled = rosterSpellings(reached);
+  const plainNames = (machine: RosterRow): string[] => spelled(machine).written.map(plainOf);
+  const known = new Set(reached.flatMap(plainNames));
   const relayOnly = [...new Set(others.map((row) => keyOf(row.name)))].filter(
     (key) => !known.has(key),
   );
@@ -193,11 +220,7 @@ export const devicesFrom = (
     ...reached.map((machine) => ({
       ...machine,
       local: false,
-      relay: others
-        .filter((row) =>
-          [plainOf(machine.name), plainOf(machine.host ?? machine.name)].includes(keyOf(row.name)),
-        )
-        .map(strip),
+      relay: others.filter((row) => plainNames(machine).includes(keyOf(row.name))).map(strip),
     })),
     ...relayOnly.map((key) => {
       const relayed = of(key);

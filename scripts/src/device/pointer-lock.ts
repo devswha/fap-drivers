@@ -6,7 +6,7 @@ import { watchPaths } from "../core/tail.ts";
 
 // Every change of a pointer record, and its removal, holds this lock: an answer that started
 // before a close can then never write the record back once the close removed it. A lock whose
-// holder died is taken over.
+// holder died is taken over. A link record's update takes one the same way (link/record.ts).
 // The locks live in a folder of their own: a watch on the pointer folder (`watch --all`) sees a
 // pointer change, never a lock taken or given back.
 // This process's start time, looked up once: every lock it takes names it.
@@ -17,10 +17,11 @@ const locksDir = (stateDir: string): string => join(stateDir, "remotes", "locks"
 
 export const takePointerLock = async (stateDir: string, id: string) => {
   await mkdir(locksDir(stateDir), { recursive: true });
-  return acquire(locksDir(stateDir), id);
+  return takeLock(locksDir(stateDir), id);
 };
 
-const acquire = async (locks: string, id: string) => {
+/** Takes the lock `id` in the existing folder `locks`, once its holder gives it back or died. */
+export const takeLock = async (locks: string, id: string) => {
   const lock = join(locks, id);
   const changes = watchPaths([locks], 50);
   try {
@@ -68,7 +69,7 @@ export const withExistingLock = async (stateDir: string, id: string, run: () => 
     if (hasCode(error, "ENOENT")) return;
     if (!hasCode(error, "EEXIST")) throw error;
   }
-  const release = await acquire(locksDir(stateDir), id);
+  const release = await takeLock(locksDir(stateDir), id);
   try {
     await run();
   } finally {

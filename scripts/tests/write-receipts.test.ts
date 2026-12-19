@@ -154,7 +154,8 @@ test("an interrupt naming a turn that does not run stops nothing", async () => {
   const { client, t } = await finishedRelay();
   const session = await outsideTurn();
 
-  const stopped = ok(await client.thread_interrupt({ thread: t, turn_id: "t9999" }));
+  // t0001 has ended: a turn the thread has but does not run. A turn it never had is not_found.
+  const stopped = ok(await client.thread_interrupt({ thread: t, turn_id: "t0001" }));
 
   expect(stopped).toMatchObject({ interrupted: false });
   expect(session().interrupted).toBe(false);

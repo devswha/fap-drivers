@@ -1,12 +1,16 @@
 import { pollThread } from "../../src/core/follow.ts";
 import { runThread } from "../../src/core/runner.ts";
 import { asWriter } from "../../src/core/writers.ts";
+import { helloOf } from "../../src/link/gate.ts";
+import { dropVolatile, learn } from "../../src/link/record.ts";
 import { connect } from "../../sdk.ts";
 import { isRecord } from "../../src/core/files.ts";
 
 // One SDK call in a process of its own, so a test can pause it (pause-at.ts) while other
 // processes work the thread: `writer-call.ts <home> <op> <params json>`, env from this process.
-// It prints the call's result as JSON.
+// It prints the call's result as JSON. `learn` is no SDK call: it writes what a hello taught about
+// a device into the caller's link record (link/record.ts), from `{ device, hello, at }`; nor is
+// `dropVolatile`, which keeps only the host id of that record, as an install does, from `{ device }`.
 
 const [home, op, params] = process.argv.slice(2);
 if (home === undefined || op === undefined || params === undefined) {
@@ -36,6 +40,18 @@ if (op === "poll") {
       await pollThread(client.settings, { thread, until_idle: true, replay: true }, 0),
     ),
   );
+  process.exit(0);
+}
+if (op === "learn") {
+  const hello = isRecord(args) && isRecord(args["hello"]) ? helloOf(args["hello"]) : undefined;
+  if (!isRecord(args) || hello === undefined)
+    throw new TypeError("learn takes { device, hello, at }");
+  const at = Date.parse(String(args["at"]));
+  await learn(client.settings, String(args["device"]), hello, () => at);
+  process.exit(0);
+}
+if (op === "dropVolatile") {
+  await dropVolatile(client.settings, String(isRecord(args) ? args["device"] : ""));
   process.exit(0);
 }
 if (op !== "events" && typeof call !== "function") throw new TypeError(`no call ${op}`);

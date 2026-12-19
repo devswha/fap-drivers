@@ -1,7 +1,8 @@
-import { existsSync, watch } from "node:fs";
+import { existsSync } from "node:fs";
 import { link, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { storedJson, type RecordFormat } from "./publication.ts";
+import { RESCAN_MS, systemWatching, watchPaths, type Watching } from "./tail.ts";
 
 export type Json = Readonly<Record<string, unknown>>;
 
@@ -88,33 +89,32 @@ export const createExclusive = async (path: string, value: unknown): Promise<boo
   }
 };
 
-export const waitForFile = (path: string, ms: number): Promise<boolean> => {
-  if (existsSync(path)) return Promise.resolve(true);
+/**
+ * Resolves true once `path` exists, false once `ms` have passed without it. A watch on its folder
+ * wakes the wait at once, and the core's rescan (tail.ts) looks again every RESCAN_MS whatever the
+ * watch reported, so a change the watch never reports (macOS drops one under load) costs one
+ * rescan, never the whole budget. A folder of the path that does not exist yet is waited for first.
+ */
+export const waitForFile = async (
+  path: string,
+  ms: number,
+  watching: Watching = systemWatching,
+): Promise<boolean> => {
+  if (existsSync(path)) return true;
+  const deadline = watching.now() + ms;
   const parent = dirname(path);
-  if (!existsSync(parent)) {
-    const deadline = Date.now() + ms;
-    return waitForFile(parent, ms).then((found) =>
-      found ? waitForFile(path, Math.max(0, deadline - Date.now())) : false,
-    );
-  }
-  return new Promise<boolean>((resolve, reject) => {
-    const watcher = watch(parent);
-    const timer = setTimeout(() => {
-      finish(existsSync(path));
-    }, ms);
-    function finish(found: boolean): void {
-      clearTimeout(timer);
-      watcher.close();
-      resolve(found);
+  if (!existsSync(parent) && !(await waitForFile(parent, ms, watching))) return false;
+  const changes = watchPaths([parent], RESCAN_MS, watching);
+  try {
+    for (;;) {
+      if (existsSync(path)) return true;
+      const left = deadline - watching.now();
+      if (left <= 0) return false;
+      const budget = new AbortController();
+      await Promise.race([changes.next(), watching.after(left, budget.signal)]);
+      budget.abort();
     }
-    watcher.on("change", () => {
-      if (existsSync(path)) finish(true);
-    });
-    watcher.on("error", (error) => {
-      clearTimeout(timer);
-      watcher.close();
-      reject(error);
-    });
-    if (existsSync(path)) finish(true);
-  });
+  } finally {
+    changes.close();
+  }
 };

@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   "device_unavailable",
   "expected_turn_mismatch",
   "driver_changed",
+  "writes_held",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

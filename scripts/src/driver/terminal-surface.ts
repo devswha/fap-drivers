@@ -1,14 +1,13 @@
-import { bunBinary, childEnv } from "../core/env.ts";
+import { childEnv } from "../core/env.ts";
 import { hasCode } from "../core/files.ts";
 import { FAP_VERSION } from "./fap-spec.ts";
 import { fapDriver } from "./fap.ts";
-import type { Capabilities } from "./capabilities.ts";
 import type { Driver, Host, Surface, Usable } from "./contract.ts";
 import { kit } from "./kit.ts";
 
 // A harness CLI run in a herdr-core terminal through the FAP terminal bridge. The thread's binary
-// is the harness's own (so a caller's `bins` entry still names it); the bridge that drives it is
-// a bun script, run by the bun on PATH as the turn runner is.
+// is the harness's own (so a caller's `bins` entry still names it); the terminal wire runs the
+// bridge with the bun on PATH, as the turn runner is run.
 const bridged = (argv: readonly string[], label: string): Driver =>
   fapDriver({ fap: FAP_VERSION, id: "terminal", label, wire: "terminal", command: argv }, kit);
 
@@ -81,23 +80,17 @@ const usableWith =
  * never starts without the flags of `command`.
  */
 export const terminalSurface = (command: TerminalCommand, label: string): Surface => {
-  const [program, ...flags] = command.argv;
+  const [program] = command.argv;
   const shape = bridged(command.argv, label);
-  const { close_thread } = shape;
-  // The bridge starts the CLI with fixed flags and passes it no reasoning level, so none is offered.
-  const capabilities: Capabilities = {
-    ...shape.capabilities,
-    presets: ["full-access"],
-    reasoning: [],
-  };
+  // The terminal wire offers only full-access and no reasoning level (fapDriver).
+  const { close_thread, capabilities } = shape;
   return {
     id: "terminal",
     label: `${label} in a herdr-core terminal`,
     capabilities,
     locate: (host) => host.which(program),
     usable: usableWith(command),
-    open: (thread) =>
-      bridged([thread.binary, ...flags], label).open({ ...thread, binary: bunBinary() }),
+    open: shape.open,
     ...(close_thread === undefined ? {} : { close_thread }),
   };
 };

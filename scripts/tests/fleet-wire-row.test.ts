@@ -45,4 +45,8 @@ test("a device row keeps its fleet fields and loses anything else it carries", (
   expect(decoded.nodes[0]).toMatchObject({ id: "far-box/a", cost_usd: 0.1, last: turn });
   expect(decoded.nodes[0]?.runner).toEqual({ live: true, pid: 7 });
   expect(JSON.stringify(decoded)).not.toContain("LEAKED");
+  expect(decoded.nodes[0]?.watched).toBeNull();
+
+  const watched = decodeLocal("far-box", { nodes: [{ ...row, watched: 2 }] });
+  expect(watched.nodes[0]?.watched).toBe(2);
 });

@@ -25,6 +25,9 @@ import { asText, isRecord, type Json } from "../../src/core/files.ts";
 // `select` dialog until an `extension_ui_response` answers it. With HARNESS_FAKE_START_DIALOG set,
 // an extension asks a `confirm` while the session starts and does not wait for it, as one that
 // asks from a background task does; its answer is read once the session is ready.
+// `config agent-dir --json` names HARNESS_FAKE_AGENT_DIR, else tests/fixtures/omo-agent, and
+// `--list-models` prints the recorded table (tests/fixtures/wire/omo-list-models.txt); neither
+// starts a session, so neither is recorded as a launch.
 const IDENTITY = new Set(["OMO_HARNESS_THREAD", "OMO_HARNESS_MACHINE"]);
 const RECORDED_SESSION = "00000000-0000-4000-8000-000000000003";
 const RECORDED_ANSWER = "pong";
@@ -42,6 +45,19 @@ const flag = (name: string): string | undefined => {
 const emit = (frame: Json): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`);
 };
+
+const FIXTURES = join(import.meta.dir, "..", "fixtures");
+if (args[0] === "config" && args[1] === "agent-dir") {
+  const dir = env["HARNESS_FAKE_AGENT_DIR"] ?? join(FIXTURES, "omo-agent");
+  process.stdout.write(
+    `${JSON.stringify({ version: 1, ok: true, dir, source: "home", rule: "default" })}\n`,
+  );
+  process.exit(0);
+}
+if (args[0] === "--list-models") {
+  process.stdout.write(readFileSync(join(FIXTURES, "wire", "omo-list-models.txt"), "utf8"));
+  process.exit(0);
+}
 
 recordLaunch(env, args);
 const inherited = Object.keys(env).filter(

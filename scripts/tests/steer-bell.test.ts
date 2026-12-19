@@ -15,9 +15,9 @@ let deaf = false;
 let forwarded: readonly string[] = [];
 await mock.module("../src/core/tail.ts", () => ({
   ...tail,
-  watchPaths: (paths: readonly string[], rescan?: number) => {
+  watchPaths: (...[paths, ...rest]: Parameters<typeof realWatch>) => {
     forwarded = deaf ? paths.filter((path) => !path.endsWith("/turns")) : paths;
-    return realWatch(forwarded, rescan);
+    return realWatch(forwarded, ...rest);
   },
 }));
 const { connect } = await import("../sdk.ts");

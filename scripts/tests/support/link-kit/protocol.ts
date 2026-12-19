@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { isRecord } from "../../../src/core/files.ts";
 import type { Result } from "../../../src/core/result.ts";
 import { answerCall } from "../../../src/link/answer.ts";
-import { callerFrame, encode, hostFrame } from "../../../src/link/frames.ts";
+import { callerFrame, encode, ERROR_REPLY, hostFrame } from "../../../src/link/frames.ts";
 import { serveLink, type Answer } from "../../../src/link/serve.ts";
 import { callerFrames, pipePair, type PipePair } from "../fault-pipe.ts";
-import { answer, framesOn } from "./by-hand.ts";
+import { answer, framesOn, handCaller } from "./by-hand.ts";
 import { helloBody, type Kit } from "./kit.ts";
 
-// L01 to L07: the frames, how the host admits them, and the handshake.
+// L01 to L07, L37 and L38: the frames, how the host admits them, and the handshake.
 
 const FIXTURE = join(import.meta.dir, "..", "..", "fixtures", "link", "frames.ndjson");
 const KINDS = ["hello", "call", "subscribe", "close", "credit", "cancel"];
@@ -138,6 +138,76 @@ export const protocolClauses = (kit: () => Kit) => {
     expect(seen).toEqual(Array.from({ length: 3 }, () => ({ dispatched: 0, closed: true })));
   });
 
+  test("L37 [pipe] a hello offering no version the host speaks is refused with the host's versions, and nothing after it is dispatched", async () => {
+    const pair = pipePair();
+    let dispatched = 0;
+    const counting: Answer = (op, ...rest) => {
+      dispatched += 1;
+      return answerCall(op, ...rest);
+    };
+    const serving = serveLink(pair.far, kit().clock.clock, counting);
+    const caller = handCaller(pair.near);
+
+    const replied = await caller.request({ method: "hello", params: { versions: [2, 7] } });
+    await pair.near
+      .write(encode({ id: 2, method: "call", params: { op: "thread_list", params: {} } }))
+      .catch(() => undefined);
+    await serving;
+    const refusing = kit().piped({
+      host: async (far) => {
+        for await (const frame of framesOn(far.far))
+          if ("id" in frame && frame.method === "hello")
+            await answer(far.far, {
+              id: frame.id,
+              error: { code: ERROR_REPLY.link_version, message: "no", data: { versions: [2] } },
+            });
+      },
+    });
+    const answered = await refusing.link.call("thread_list", {});
+
+    expect({ replied, dispatched }).toEqual({
+      replied: {
+        id: 1,
+        error: {
+          code: ERROR_REPLY.link_version,
+          message: expect.any(String),
+          data: { versions: [1] },
+        },
+      },
+      dispatched: 0,
+    });
+    expect({ answered: detailsOf(answered), calls: callsIn(refusing.opened).length }).toMatchObject(
+      {
+        answered: { code: "unsupported", reason: "link_version", link: "2" },
+        calls: 0,
+      },
+    );
+  });
+
+  test("L38 [pipe] a thread call without selector is invalid_arguments naming the field, not a version gap", async () => {
+    const pair = pipePair();
+    const serving = serveLink(pair.far, kit().clock.clock);
+    const caller = handCaller(pair.near);
+
+    await caller.request({ method: "hello", params: { versions: [1] } });
+    const replied = await caller.request({
+      method: "call",
+      params: { op: "thread_read", params: { thread: "nothing" } },
+    });
+    await caller.request({ method: "close", params: {} });
+    await serving;
+
+    expect(replied).toMatchObject({
+      result: {
+        kind: "error",
+        error: {
+          code: "invalid_arguments",
+          details: { reason: "missing_field", field: "selector" },
+        },
+      },
+    });
+  });
+
   test("L04 [pipe] two concurrent first calls send exactly one hello", async () => {
     const route = kit().piped();
 
@@ -172,8 +242,13 @@ export const protocolClauses = (kit: () => Kit) => {
     });
   });
 
-  test("L07 [pipe] a usage exit 2 with empty stdout is old_skill; another early exit or the hello deadline is not_reached, with no fallback", async () => {
+  test("L07 [pipe] a usage exit 2 with empty stdout is old_skill, on any line of stderr; another early exit or the hello deadline is not_reached, with no fallback", async () => {
     const usage = { code: 2, stdout_bytes: 0, stderr: "usage:\n  cli.ts call <op>\n" };
+    // ssh writes its own warnings on the same stderr, ahead of the far end's words.
+    const warned = {
+      ...usage,
+      stderr: `Warning: Permanently added 'piped' to the list of known hosts.\n${usage.stderr}`,
+    };
     const crash = { code: 1, stdout_bytes: 0, stderr: "error: cannot find module\n" };
     const ending = async (pair: PipePair) => {
       for await (const frame of framesOn(pair.far)) if ("id" in frame) pair.cut();
@@ -188,12 +263,14 @@ export const protocolClauses = (kit: () => Kit) => {
 
     const seen = [
       await verdict(kit().piped({ pair: () => ({ exit: usage }), host: ending })),
+      await verdict(kit().piped({ pair: () => ({ exit: warned }), host: ending })),
       await verdict(kit().piped({ pair: () => ({ exit: crash }), host: ending })),
       await verdict(kit().piped({ host: async () => undefined }), true),
     ];
 
     expect({ seen, reached: kit().reach.starts().length }).toEqual({
       seen: [
+        { reason: "old_skill", phase: "not_reached", opened: 1 },
         { reason: "old_skill", phase: "not_reached", opened: 1 },
         { reason: "hello_failed", phase: "not_reached", opened: 1 },
         { reason: "hello_failed", phase: "not_reached", opened: 1 },

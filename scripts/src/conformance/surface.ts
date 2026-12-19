@@ -44,7 +44,11 @@ const forkRefused = async (kit: Kit, bench: Bench, thread: string): Promise<bool
 
 const steerRefused = async (bench: Bench, thread: string): Promise<boolean> =>
   refused(
-    await bench.client.thread_send({ thread, message: probe("pin steer"), delivery: "steer" }),
+    await bench.client.thread_send({
+      thread,
+      message: probe("pin steer"),
+      delivery: "steer",
+    }),
   );
 
 const createRefused = async (kit: Kit, bench: Bench, extra: object): Promise<boolean> =>
@@ -95,7 +99,7 @@ export const pin: Check = async (kit) => {
   const first = required(await bench.result(thread, "t0001"), "the first turn");
   const quiet = await bench.idle(thread);
   const created = await surfaceOf(bench, thread);
-  expectOk(await bench.client.thread_send({ thread, message: two }), "send");
+  expectOk(await bench.client.thread_send({ thread, message: two, delivery: "follow_up" }), "send");
   const second = required(await bench.result(thread, "t0002"), "the second turn");
   await bench.idle(thread);
   const kept = await surfaceOf(bench, thread);
@@ -196,7 +200,14 @@ export const fork: Check = async (kit) => {
   const before = await readSession(bench.dir(source));
   const copy = await startThread(kit, bench, { fork_from: source });
   const forked = await readSession(bench.dir(copy));
-  expectOk(await bench.client.thread_send({ thread: copy, message: probe("fork copy") }), "send");
+  expectOk(
+    await bench.client.thread_send({
+      thread: copy,
+      message: probe("fork copy"),
+      delivery: "follow_up",
+    }),
+    "send",
+  );
   const result = required(await bench.result(copy, "t0001"), "the fork's turn");
   await bench.idle(copy);
   const after = await readSession(bench.dir(source));
@@ -321,7 +332,7 @@ export const reconf: Check = async (kit): Promise<Judged> => {
   const model = await otherModel(kit, bench, record.model);
   // Queued first, changed after: the turn must run what the thread says when it starts.
   const two = probe("reconf two");
-  expectOk(await bench.client.thread_send({ thread, message: two }), "send");
+  expectOk(await bench.client.thread_send({ thread, message: two, delivery: "follow_up" }), "send");
   expectOk(await bench.client.thread_set_model({ thread, model }), "set model");
   expectOk(await bench.client.thread_set_reasoning({ thread, level: to }), "set reasoning");
   bench.release();

@@ -1,3 +1,4 @@
+import { option } from "../core/args.ts";
 import type { Created } from "../core/create.ts";
 import { resolveSettings } from "../core/env.ts";
 import { Refusal, settle } from "../core/result.ts";
@@ -8,7 +9,7 @@ import { forwardedCreate, unwrap } from "../device/forwarded.ts";
 import { addressedOp, PROTOCOL, outdatedSkill } from "../device/protocol.ts";
 import { LOCAL } from "../device/reach.ts";
 import { ENV_CARRIED } from "../device/remote.ts";
-import type { DeviceThread } from "../device/threads.ts";
+import type { DeviceThread } from "../device/create-on-device.ts";
 import { unknownCall } from "../ops/index.ts";
 
 type Calls = DeviceCalls<Created | DeviceThread>;
@@ -19,12 +20,6 @@ type Calls = DeviceCalls<Created | DeviceThread>;
  * `forward` (protocol 5, which names the thread by its selector).
  */
 export type Received = "call" | "call-forwarded" | "forward";
-
-// The value after a flag of the command line another machine ran, as that machine wrote it.
-const option = (args: readonly string[], name: string): string | undefined => {
-  const at = args.indexOf(name);
-  return at === -1 ? undefined : args[at + 1];
-};
 
 // Without the flag the calls are the top-level ones. A flag with no name after it must not fall
 // back to them without saying so.
@@ -78,11 +73,18 @@ export const answerCall = async (
   // The fleet spans every machine, so it is a top-level call and never runs on one device.
   const result = await settle(async () => {
     const selector = option(args, "--selector");
-    if (
-      versioned &&
-      (option(args, "--protocol") !== PROTOCOL || (selector !== "bare" && selector !== "exact"))
-    )
-      throw outdatedSkill(LOCAL);
+    if (versioned && option(args, "--protocol") !== PROTOCOL) throw outdatedSkill(LOCAL);
+    // Every caller that speaks this protocol names the selector, so its absence is a malformed
+    // call, never a version gap.
+    if (versioned && selector !== "bare" && selector !== "exact") {
+      throw new Refusal(
+        "invalid_arguments",
+        `A forwarded ${op} must name its selector: "exact" or "bare".`,
+        {
+          details: { reason: "missing_field", field: "selector" },
+        },
+      );
+    }
     const mode = versioned && selector === "bare" ? "bare" : "exact";
     if (outdated) {
       throw new Refusal(

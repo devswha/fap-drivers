@@ -110,16 +110,29 @@ const assistantEvent = (block: unknown): HarnessEvent[] => {
   }
 };
 
+// Claude Code 2.1 names a failed command's exit code on a line of its own: last, after the
+// command's output, on its Bash path, and first, before stderr and stdout, when the shell threw.
+const EXIT_LINE = /^(?:Error: )?Exit code (\d+)$/;
+const exitOf = (content: unknown): { readonly exit_code?: number } => {
+  const first = Array.isArray(content) && isRecord(content[0]) ? content[0]["text"] : content;
+  if (typeof first !== "string") return {};
+  const lines = first.trim().split("\n");
+  const code = (EXIT_LINE.exec(lines.at(-1) ?? "") ?? EXIT_LINE.exec(lines[0] ?? ""))?.[1];
+  return code === undefined ? {} : { exit_code: Number(code) };
+};
+
 // A tool's answer comes back as a user message holding a `tool_result` block.
 const toolEnd = (block: unknown): HarnessEvent[] => {
   if (!isRecord(block) || block["type"] !== "tool_result") return [];
   const content = block["content"];
+  const failed = block["is_error"] === true;
   return [
     {
       type: "tool_end",
       id: asText(block["tool_use_id"]) ?? "tool",
       output: typeof content === "string" ? content : JSON.stringify(content ?? ""),
-      failed: block["is_error"] === true,
+      failed,
+      ...(failed ? exitOf(content) : {}),
     },
   ];
 };

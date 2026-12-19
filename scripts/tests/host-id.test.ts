@@ -1,26 +1,43 @@
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { waitForFile } from "../src/core/files.ts";
 import { hostId } from "../src/core/host-id.ts";
 import { decodeLocal } from "../src/device/fleet-decode.ts";
 import { linkTo } from "../src/link/link.ts";
 import { recordOf } from "../src/link/record.ts";
-import { ok } from "./support/client.ts";
+import { ok, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 const CLI = join(import.meta.dir, "..");
+const PAUSE = join(import.meta.dir, "support", "pause-at.ts");
 
-// The CLI is the real surface a first caller goes through: a child process with its own state
-// folder is exactly the two first callers that race on an empty folder.
-const callHello = (rig: Rig, state: string, extra: Record<string, string> = {}) => {
-  const child = Bun.spawn([process.execPath, "cli.ts", "call", "hello"], {
+type Caller = {
+  readonly state: string;
+  readonly env?: Record<string, string>;
+  /** A gate file: the caller is held at its create of host.json until the file exists. */
+  readonly held?: string;
+};
+
+// The CLI is the real surface a first caller goes through, a child process with its own view of
+// the state folder. A held one preloads pause-at.ts, which stops it at the exclusive create of
+// host.json (files.ts createExclusive), after its read found no id, and writes `<gate>.reached`.
+const callHello = (rig: Rig, { state, env = {}, held }: Caller) => {
+  const pause = held === undefined ? [] : ["--preload", PAUSE];
+  const gate =
+    held === undefined
+      ? {}
+      : { PAUSE_AT: "files.ts:createExclusive", PAUSE_MATCH: "host.json", PAUSE_GATE: held };
+  const child = Bun.spawn([process.execPath, ...pause, "cli.ts", "call", "hello"], {
     cwd: CLI,
     env: {
       PATH: process.env["PATH"] ?? "",
       HOME: rig.base,
       TMPDIR: process.env["TMPDIR"] ?? "",
       OMO_HARNESS_STATE: state,
-      ...extra,
+      ...gate,
+      ...env,
     },
     stdin: new Blob(["{}"]),
     stdout: "pipe",
@@ -31,12 +48,25 @@ const callHello = (rig: Rig, state: string, extra: Record<string, string> = {}) 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-test("two processes started together on an empty state folder print the same host_id", async () => {
+test("two first callers, both held at the create after finding the state folder empty, print the one host_id the create let win", async () => {
   const rig = makeRig();
   try {
     const state = join(rig.base, "state");
-    const started = [callHello(rig, state), callHello(rig, state)];
-    const [first, second] = await Promise.all(started);
+    const callers = ["first", "second"].map((name) => {
+      const gate = join(rig.base, `gate-${name}`);
+      return { gate, answer: callHello(rig, { state, held: gate }) };
+    });
+    // Neither may create before both have read the empty folder: each stands at its create, or
+    // answered without ever reaching it.
+    const reached = await Promise.all(
+      callers.map(({ gate, answer }) =>
+        Promise.race([waitForFile(`${gate}.reached`, WAIT_MS), answer.then(() => false)]),
+      ),
+    );
+    for (const { gate } of callers) writeFileSync(gate, "");
+    const [first, second] = await Promise.all(callers.map(({ answer }) => answer));
+
+    expect(reached).toEqual([true, true]);
     expect(first["kind"]).toBe("ok");
     expect(second["kind"]).toBe("ok");
     expect(first["host_id"]).toMatch(UUID);
@@ -50,9 +80,9 @@ test("a second run, and one with OMO_HARNESS_MACHINE set, answer the same host_i
   const rig = makeRig();
   try {
     const state = join(rig.base, "state");
-    const first = await callHello(rig, state);
-    const second = await callHello(rig, state);
-    const renamed = await callHello(rig, state, { OMO_HARNESS_MACHINE: "other-box" });
+    const first = await callHello(rig, { state });
+    const second = await callHello(rig, { state });
+    const renamed = await callHello(rig, { state, env: { OMO_HARNESS_MACHINE: "other-box" } });
     expect(second["host_id"]).toBe(first["host_id"]);
     expect(renamed["host_id"]).toBe(first["host_id"]);
   } finally {
@@ -92,14 +122,13 @@ test("fleet_local and the machine row carry the host id, this machine's and a de
   const reach: Reach = makeReach(rig, "ssh");
   try {
     const client = reach.client({ OMO_HARNESS_MACHINE: "here-box" });
-    const local = ok(await client.fleet_local());
-    expect(local.host_id).toBe(await hostId(client.settings));
+    const local = ok(await client.call("fleet_local", {}));
+    const here = await hostId(client.settings);
+    expect(local).toMatchObject({ host_id: here });
     const snapshot = ok(await client.fleet({ machines: "local" }));
-    expect(snapshot.machines.find((row) => row.machine === "here-box")?.host_id).toBe(
-      local.host_id,
-    );
-    const far = ok(await client.device("peer").fleet_local());
-    expect(far.host_id).toBe(await hostId(reach.there.settings));
+    expect(snapshot.machines.find((row) => row.machine === "here-box")?.host_id).toBe(here);
+    const far = ok(await client.device("peer").call("fleet_local", {}));
+    expect(far).toMatchObject({ host_id: await hostId(reach.there.settings) });
   } finally {
     rig.dispose();
   }

@@ -53,6 +53,7 @@ test("the omp driver fails no clause and passes both steer clauses", async () =>
   const results = await runConformance(driver, {
     binary: FAKE_OMP,
     state_dir: join(rig.base, "kit"),
+    surface: "default",
   });
 
   const verdict = (clause: string) => results.find((result) => result.clause === clause)?.verdict;
@@ -63,6 +64,27 @@ test("the omp driver fails no clause and passes both steer clauses", async () =>
     "pass",
   ]);
 }, 240_000);
+
+test.each([
+  ["full-access", "yolo", ""],
+  ["accept-edits", "always-ask", " write Approve bash Deny"],
+  ["auto", "always-ask", " write Deny bash Deny"],
+  ["read-only", "always-ask", " write Deny bash Deny"],
+] as const)(
+  "a %s thread runs omp under %s and answers its tool approvals by the preset",
+  async (preset, mode, tools) => {
+    const client = clientWith();
+    const { thread } = ok(
+      await client.thread_create({ harness: "omp", prompt: "go", permission_preset: preset }),
+    ).thread;
+    await quiet(client, thread);
+    const turn = ok(await client.thread_read({ thread })).turn;
+
+    expect(flagOf(launches().at(-1)?.argv, "--approval-mode")).toBe(mode);
+    expect(turn).toMatchObject({ status: "success" });
+    expect(turn?.response?.endsWith(tools)).toBe(true);
+  },
+);
 
 test("a second runner lifetime resumes the session file with the same prompt appendix", async () => {
   const client = clientWith();

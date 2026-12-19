@@ -1,5 +1,6 @@
 import { listThreads, renameThread, setModel, setReasoning } from "../core/manage.ts";
 import { readThread } from "../core/reading.ts";
+import { retractTurn } from "../core/retract.ts";
 import { sendMessage } from "../core/send.ts";
 import { closeThread, interruptThread } from "../core/stop.ts";
 import { parseAddress } from "../core/target.ts";
@@ -12,7 +13,7 @@ import {
   readWithTools,
   sendWithTools,
 } from "../device/tools-calls.ts";
-import { unlessLost } from "../device/tools-route.ts";
+import { refuseRetract, unlessLost } from "../device/tools-route.ts";
 import {
   renameWithTools,
   setModelWithTools,
@@ -119,6 +120,28 @@ export function threadOps() {
         input,
       ),
   );
+  const thread_retract = operation(
+    {
+      ...write,
+      name: "thread_retract",
+      description: "Withdraw a queued message before its turn starts.",
+      input: inputs.thread_retract,
+      mutation: "retract",
+      carries: "neither",
+    },
+    ({ settings, name, bound, runtime }, parse, input) =>
+      runtime.routesFor(settings, name, bound)(
+        parse,
+        (p, place) => retractTurn(place, p),
+        (r, p) =>
+          runtime.forward(settings, r, "thread_retract", p, (a) =>
+            runtime.decodeAs("retracted", r.device, a),
+          ),
+        (r) => refuseRetract(r),
+        runtime.retractPolicy,
+        input,
+      ),
+  );
   const thread_close = operation(
     {
       ...write,
@@ -197,7 +220,7 @@ export function threadOps() {
         (p, place) => setReasoning(place, p),
         updated(ctx, "thread_set_reasoning"),
         (r, p) => unlessLost("set_reasoning", () => setReasoningWithTools(ctx.settings, r, p)),
-        undefined,
+        ctx.runtime.updatePolicy("thread_set_reasoning"),
         input,
       ),
   );
@@ -206,6 +229,7 @@ export function threadOps() {
     thread_create: createOp(),
     thread_send,
     thread_interrupt,
+    thread_retract,
     thread_set_model,
     thread_set_reasoning,
     thread_close,

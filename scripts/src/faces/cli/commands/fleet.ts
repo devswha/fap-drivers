@@ -1,11 +1,12 @@
 import {
   apply_fleet_event,
   connect,
+  option,
   type FleetParams,
   type FleetSnapshot,
 } from "../../../../sdk.ts";
 import { renderFleet } from "../fleet-render.ts";
-import { option, print, reported, stopSignal } from "../io.ts";
+import { print, reported, stopSignal } from "../io.ts";
 
 export const usage = `  cli.ts fleet [--json] [--local | --machines <a,b>] [--archived]
                             every harness thread on every reachable machine as a tree, or the

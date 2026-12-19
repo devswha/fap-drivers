@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Subprocess } from "bun";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
+import { signalGroup } from "../src/core/child.ts";
 import type { Transport } from "../src/device/reach.ts";
 import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
@@ -8,6 +10,9 @@ import { readUntil } from "./support/stream.ts";
 
 let rig: Rig;
 let reach: Reach | undefined;
+// Each watch a test started. One still running when its test ends (an assertion failed before it
+// exited) is stopped with everything it started, the way a person stops a watch.
+const watches: Subprocess[] = [];
 
 beforeEach(() => {
   rig = makeRig();
@@ -15,6 +20,10 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  for (const child of watches.splice(0)) {
+    if (child.exitCode === null && child.signalCode === null) signalGroup(child.pid, "SIGTERM");
+    await child.exited;
+  }
   rig.release();
   if (reach !== undefined) await quietAll(reach.there);
   // A device thread's pointer is followed through the reach, so the client that has one asks.
@@ -31,12 +40,22 @@ const over = (transport: Transport): Reach => {
 // passing it on as the word it is.
 const STRICT_SHELL = ["bash", "-O", "failglob", "-c"] as const;
 
-// A watch command is a line for the caller's own shell, so the tests run it as one process.
+// A watch command is a line for the caller's own shell, so the tests run it as one process, the
+// leader of its own group.
 const watchChild = (
   env: Record<string, string>,
   line: string,
   shell: readonly string[] = ["sh", "-c"],
-) => Bun.spawn([...shell, line], { env, stdout: "pipe", stderr: "pipe" });
+) => {
+  const child = Bun.spawn([...shell, line], {
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+    detached: true,
+  });
+  watches.push(child);
+  return child;
+};
 
 const runWatch = async (env: Record<string, string>, line: string, shell?: readonly string[]) => {
   const child = watchChild(env, line, shell);

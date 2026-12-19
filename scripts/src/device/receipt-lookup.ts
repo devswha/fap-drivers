@@ -39,7 +39,12 @@ export const lookupReceipt = async (settings: Settings, json: Json): Promise<obj
       ...(made.turn_id && { prompt: replayReceipt(settings, record, made.turn_id) }),
     };
   }
-  const keyed = op === "thread_send" || op === "thread_rename" || op === "thread_set_model";
+  const keyed =
+    op === "thread_send" ||
+    op === "thread_rename" ||
+    op === "thread_set_model" ||
+    op === "thread_set_reasoning" ||
+    op === "thread_retract";
   const parsed = keyed ? ops[op].parse(params) : undefined;
   const call = parsed && typeof op === "string" && addressedCall(op, parsed);
   if (!call || !parsed) throw new Refusal("invalid_arguments", "Expected a keyed mutation.");

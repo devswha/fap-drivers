@@ -1,6 +1,12 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+// Fails when a file of vendor/surface differs from the sha256 its SOURCE.json recorded when it was
+// copied (`bun <skill-creator>/surface/vendor.ts vendor/surface`), or is missing or extra. Only
+// `files` is checked. SOURCE.json's `revision` is informational: the agent-skills commit the copy
+// was taken from, written by hand beside what vendor.ts writes. This check runs without the
+// library's source, so it cannot tell whether that commit holds these files, and does not read it.
+
 const name = "vendor/surface";
 const dir = join(import.meta.dir, "..", name);
 const manifest: { files: Record<string, string> } = await Bun.file(join(dir, "SOURCE.json")).json();

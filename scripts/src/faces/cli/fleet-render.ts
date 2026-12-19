@@ -5,7 +5,7 @@ import {
   type FleetSnapshot,
 } from "../../../sdk.ts";
 
-export type RenderOptions = { readonly width?: number; readonly now: number };
+type RenderOptions = { readonly width?: number; readonly now: number };
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
@@ -61,6 +61,7 @@ const nodeLine = (node: FleetNode, above: string | undefined, now: number): stri
     running,
     `age ${elapsed(node.created_at, now)}`,
     ...lastOf(node),
+    ...(node.watched !== null && node.watched > 0 ? [`watched ${node.watched}`] : []),
     ...(sameMachine(node.machine, above) ? [] : [`@${node.machine}`]),
   ].join("  ");
 };

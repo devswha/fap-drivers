@@ -78,6 +78,8 @@ export type HarnessEvent =
       readonly id: string;
       readonly output?: string;
       readonly failed?: boolean;
+      /** A shell call's exit code, where the harness reports one (core/failures.ts reads it). */
+      readonly exit_code?: number;
     }
   | { readonly type: "usage"; readonly usage: Usage; readonly cost_usd?: number }
   | { readonly type: "notice"; readonly text: string };
@@ -204,6 +206,8 @@ export type Prepared = {
   readonly cwd_local: boolean;
   /** What `device` resolved to (a relay's device id); the thread stores this one. */
   readonly device?: string;
+  /** The model the harness itself defaults to, read when the create named none. */
+  readonly model?: string;
 };
 
 export type Reconfigure =

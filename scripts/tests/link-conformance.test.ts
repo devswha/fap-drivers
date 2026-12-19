@@ -1,24 +1,24 @@
-import { mock } from "bun:test";
-import type { Link } from "../src/link/link.ts";
+import { useKit } from "./support/link-kit/kit.ts";
+import { closingClauses } from "./support/link-kit/closing.ts";
+import { envelopeClauses } from "./support/link-kit/envelope.ts";
+import { failureClauses } from "./support/link-kit/failures.ts";
+import { parityClauses } from "./support/link-kit/parity.ts";
+import { protocolClauses } from "./support/link-kit/protocol.ts";
+import { redialClauses } from "./support/link-kit/redials.ts";
+import { serverClauses } from "./support/link-kit/server.ts";
+import { sharedPipeClauses } from "./support/link-kit/shared-pipe.ts";
+import { streamClauses } from "./support/link-kit/streams.ts";
 
-// The Link conformance kit: clauses L01 to L25, each with one observable, on every route it
+// The Link conformance kit: clauses L01 to L38, each with one observable, on every route it
 // applies to (local, exec, pipe), driven by a fault pipe and a virtual clock (tests/support).
-// `watch --all` reaches a device thread through linkTo, which does not choose the pipe route yet;
-// the kit hands linkTo the pipe link of each device name it routes and leaves every other name to
-// the real choice, captured before the module is replaced.
 
-const linking = await import("../src/link/link.ts");
-const chosen = linking.linkTo;
-const routed = new Map<string, Link>();
-await mock.module("../src/link/link.ts", () => ({
-  ...linking,
-  linkTo: (...args: Parameters<typeof chosen>) => routed.get(args[1]) ?? chosen(...args),
-}));
-
-const kit = (await import("./support/link-kit/kit.ts")).useKit();
-(await import("./support/link-kit/protocol.ts")).protocolClauses(kit);
-(await import("./support/link-kit/failures.ts")).failureClauses(kit);
-(await import("./support/link-kit/streams.ts")).streamClauses(kit, routed);
-(await import("./support/link-kit/envelope.ts")).envelopeClauses(kit);
-(await import("./support/link-kit/parity.ts")).parityClauses(kit);
-(await import("./support/link-kit/server.ts")).serverClauses(kit);
+const kit = useKit();
+protocolClauses(kit);
+failureClauses(kit);
+streamClauses(kit);
+envelopeClauses(kit);
+parityClauses(kit);
+serverClauses(kit);
+sharedPipeClauses(kit);
+redialClauses(kit);
+closingClauses(kit);

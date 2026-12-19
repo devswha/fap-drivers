@@ -18,7 +18,7 @@ Who the creator is, first match wins:
 
 A thread created by a `process` is a root: it has no `parent` and its `root` is its own node id. Every other thread's `parent` is the creator's id. When the creator is a harness thread whose record lives in the same state folder, the chain continues through it: `ancestors` is that thread's ancestors plus that thread, and `root` is that thread's root. Otherwise the chain starts at the creator.
 
-A create on another machine works the creator out on the calling machine (the device cannot see the caller's environment) and hands it over as the `origin` parameter of `thread_create`; `via` says how the create arrived. A device whose skill predates origins refuses the parameter, and the create is repeated without it.
+A create on another machine works the creator out on the calling machine (the device cannot see the caller's environment) and hands it over as the `origin` parameter of `thread_create`. Its `via` names the caller's transport, `hc` or `ssh`, and `ssh` on a caller that has neither, never the route that carried the create (`references/link.md` section 5). A device whose skill predates origins refuses the parameter, and the create is repeated without it.
 
 ### Sessions and lineage aliases
 
@@ -39,7 +39,7 @@ A child that creates a thread of its own, through this SDK on any machine, is th
 
 ### Machine id and node id
 
-Use the complete `nodes[].id` from `fleet --json` as `thread` for `thread_read` and `thread_send`. A machine ID is the normalized `OMO_HARNESS_MACHINE` or whole hostname (lowercase, without a final `.local`); an internal dot is retained.
+Use the complete `nodes[].id` from `fleet --json` as `thread` for `thread_read` and `thread_send`. A machine ID is the normalized `OMO_HARNESS_MACHINE` or whole hostname (lowercase, without a final `.local`); an internal dot is retained. A name longer than 63 characters, the most an address carries, keeps its first 54 characters and ends in `-` and 8 hex digits of its SHA-256 (`references/link.md` section 7). A skill from before that rule cut such a name to its first 63 characters, and that ID still names the machine: an address with it reaches the machine, a parent recorded with it is that machine's node of the same thread, and a node an older skill reports under it counts on the machine's row.
 
 For a process thread and a CLI-controlled `omo` thread, the fleet address is `<controller-machine>/<harness-UUID>`. Both select the record and turn history on the controller. For the latter, `machine` identifies the execution device and `session_id` identifies the upstream OmO session. `<relay-device-ID>/<session_id>` addresses that session **directly** with a receiver-bound tools port; `<relay-device-ID>/<controller-harness-UUID>` is not its address. A direct session write is not a new controller turn. For a thread opened through `connect({ tools })`, the fleet address uses the original receiver's device ID and whole thread ID, not a placement label that may have moved.
 
@@ -52,7 +52,7 @@ For a process thread and a CLI-controlled `omo` thread, the fleet address is `<c
 | `root` | The id at the top of the chain |
 | `ancestors` | Ids from the oldest to the parent, at most 32, the newest kept |
 | `truncated` | True when older ancestors were cut |
-| `via` | `local`, `hc`, `ssh`, `relay` or `tools` |
+| `via` | `local` for a create on this machine, `relay` through the account relay, `tools` through the caller's thread tools; for a create on another machine, the caller's transport, `hc` or `ssh` (`ssh` on a caller that has neither), whatever route carried it |
 | `recorded_at` | When the create recorded it |
 
 ## 2. A fleet row
@@ -75,11 +75,13 @@ For a process thread and a CLI-controlled `omo` thread, the fleet address is `<c
 | `last?` | The newest turn with a result |
 | `turns`, `queued` | How many turns, how many waiting; `null` for a thread-tools thread |
 | `cost_usd`, `tokens` | Summed over every turn's result; `null` for a thread-tools thread |
+| `watched` | How many live processes follow the thread's events right now (`cli.ts watch`, `watch --all`, an SDK `events()` or `subscribe()` stream). Each holds a marker naming its pid and start in the state folder's `watchers/<thread>/` (never in the thread's own folder, which a reader does not write) and drops it when it ends, on SIGTERM or SIGINT, or on exit; a killed watcher's marker is not counted (its pid is gone or runs another process) and is removed by the next read. `0` on a running thread means nobody is watching it. `null` for a thread-tools thread and for a row from a device whose skill predates the field |
 | `runner?` | `{ pid?, live }` of the newest runner lock |
 | `origin` | As stored, section 1 |
 | `parent?`, `ancestors`, `truncated`, `root` | The chain as the snapshot resolves it: sessions resolved to the threads they ran in |
 | `children` | Node ids this node created, filled when the snapshot is assembled |
 | `session_id?` | The harness's session id |
+| `writes?` | The resources the thread was created to write (`thread_create` `writes`), as stored; absent when it named none |
 | `transport` | `local`, `relay` (the controller is here, the session on `machine`), `reach` or `tools` |
 
 ### `FleetTurn`
@@ -100,12 +102,12 @@ For a process thread and a CLI-controlled `omo` thread, the fleet address is `<c
 const snapshot = await harness.fleet()                              // every reachable machine
 await harness.fleet({ machines: "local" })                          // this machine only
 await harness.fleet({ machines: ["build-box"], include_archived: true, timeout_ms: 5000 })
-await harness.device("build-box").fleet_local()                     // one machine's own rows
+await harness.device("build-box").call("fleet_local", {})           // one machine's own rows
 ```
 
 - `fleet({ machines?, include_archived?, timeout_ms? })` answers a `FleetSnapshot`. `machines` is `"all"`, `"local"`, or a list of names (`local` or this machine's id names this machine). Machines are asked at once; each has `timeout_ms` (default 20000) to answer. One machine failing never fails the call.
 - `"all"` (the default) lists this machine, every roster row whatever its state, every device this machine created threads on, and every machine that answered a fleet read before (kept in `<state>/fleet/machines.json`, a list of `{ machine, last_ok_at, last_seen_state }`). A device known only through a thread-tools pointer is a `cached` row with `error: "tools_only"`. The roster read has the same `timeout_ms` as a device. One machine is one row: every name (roster, relay, pointer, memory) is compared by its machine id, the rule of `OMO_HARNESS_MACHINE`'s default (whole, lowercased, without a final `.local`), and a relay label that names a host (`omo CLI on <host>.local`) by that host, so `Build-Box` and `omo CLI on build-box.local` join the roster's `build-box`, and a name that is this machine's id adds no row. The first source to name a machine keeps its row. A relay device that matches no roster machine is a row of its own, under its plain name when the relay has one. A roster row that is not `connected` is not asked: its row is `unreachable` with `error: "roster:<state>"`, or `cached` with `error: "relay_only"` when the relay lists that machine online. A device only the account relay lists is asked under ssh, and under herdr-core is a `cached` row with `error: "relay_only"`. When the herdr-core roster cannot be read, a machine known only from an earlier answer is `unreachable` with `error: "roster_unavailable"`.
-- `device(name).fleet_local({ include_archived? })` answers `{ machine, as_of, nodes, aliases, skill_head?, error? }`: that machine's threads of every workspace, its thread-tools threads and its lineage aliases. A thread record that cannot be read is skipped and named in `error`. A thread-tools thread takes its live status and model from `tools.thread_list` on a client connected with thread tools, and on any other client from the account relay's `omo thread list --all-scope --json` (every state), as the `omo` harness reads the relay. A thread the listing shows `inactive` (resumable, no live runtime) is `inactive`, which the CLI tree prints as `inactive  stopped`; one it shows closed, or no longer lists, is `archived`. Only when neither answers is it `unknown` and `cached`, and the CLI prints `?` for what is unknown. The fleet view writes no pointer from what it reads; `thread_list` on a client without thread tools does not ask the relay and lists a tools thread as its pointer has it, with `stale: true`.
+- `device(name).call("fleet_local", { include_archived? })`, the internal call `fleet()` reads each machine with, answers `{ machine, as_of, nodes, aliases, skill_head?, error? }`: that machine's threads of every workspace, its thread-tools threads and its lineage aliases. A thread record that cannot be read is skipped and named in `error`. A thread-tools thread takes its live status and model from `tools.thread_list` on a client connected with thread tools, and on any other client from the account relay's `omo thread list --all-scope --json` (every state), as the `omo` harness reads the relay. A thread the listing shows `inactive` (resumable, no live runtime) is `inactive`, which the CLI tree prints as `inactive  stopped`; one it shows closed, or no longer lists, is `archived`. Only when neither answers is it `unknown` and `cached`, and the CLI prints `?` for what is unknown. The fleet view writes no pointer from what it reads; `thread_list` on a client without thread tools does not ask the relay and lists a tools thread as its pointer has it, with `stale: true`.
 - In this process `fleet()` also takes `now` and `timer` (`(machine, ms) => AbortSignal`, the deadline of one read), which a test injects; neither crosses the wire.
 - `fleet_events({ ...fleet params, local_interval_ms?, device_interval_ms?, signal?, clock? })` is an async iterator of `FleetEvent`s; it throws `invalid_arguments` for a bad parameter.
 

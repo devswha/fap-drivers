@@ -134,6 +134,7 @@ const holder = async (
     throw new Refusal(
       "idempotency_conflict",
       "More than one create owns this key on the selected machine.",
+      { details: { reason: "key_owned_twice" } },
     );
   return held[0] ?? { draft: proposed, claim: undefined, pointer: undefined };
 };

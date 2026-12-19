@@ -31,7 +31,8 @@ const startProbe = (settings: Settings, driver: Driver, binary: string) => {
       detached: true,
     });
   } catch (error) {
-    if (hasCode(error, "ENOENT") || hasCode(error, "EACCES")) return undefined;
+    // A script its interpreter runs may not start by itself; it then names no version.
+    if (["ENOENT", "EACCES", "ENOEXEC"].some((code) => hasCode(error, code))) return undefined;
     throw error;
   }
 };

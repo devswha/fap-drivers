@@ -104,6 +104,17 @@ const createOwned = async (
       details: { harness: "omo", reason: "fork_unsupported" },
     });
   }
+  // omo keeps the thread, so no record here can hold its writes against a rival create.
+  if (input.writes !== undefined) {
+    throw new Refusal(
+      "unsupported",
+      "An omo thread made through thread tools cannot hold writes.",
+      {
+        next_action: "Leave writes out, or connect without tools so this machine keeps the thread.",
+        details: { harness: "omo", reason: "writes_unsupported" },
+      },
+    );
+  }
   const prompt = input.prompt === undefined ? undefined : checkMessage(input.prompt);
   checkNamed(input, prompt);
   const targetDevice = device ?? LOCAL;

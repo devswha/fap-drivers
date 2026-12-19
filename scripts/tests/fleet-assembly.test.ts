@@ -3,7 +3,7 @@ import type { FleetNode } from "../src/core/fleet.ts";
 import { renderFleet } from "../src/faces/cli/fleet-render.ts";
 import { applyEvent } from "../src/core/fleet-stream.ts";
 import { assemble } from "../src/core/fleet-tree.ts";
-import type { Origin } from "../src/core/origin.ts";
+import { deviceKey, type Origin } from "../src/core/origin.ts";
 import { NOW, now, originBy } from "./support/fleet-fixture.ts";
 
 // Rows built by hand for the assembly alone: only the fields the chain reads matter.
@@ -28,6 +28,7 @@ const bare = (id: string, extra: Partial<FleetNode> = {}): FleetNode => {
     queued: 0,
     cost_usd: 0,
     tokens: 0,
+    watched: 0,
     origin,
     ancestors: [],
     truncated: false,
@@ -96,6 +97,33 @@ test("a machine that appears with a thread counts it once in a watch", () => {
 
   expect(filled.machines).toEqual([{ ...far, nodes: 1 }]);
   expect(renderFleet(filled, { now: NOW }).split("\n")[0]).toBe("far  live  1 threads");
+});
+
+// A machine name longer than an address carries: a skill from before #87 cut it to 63 characters
+// for its id, where deviceKey now ends it in a hash.
+const LONG = `build-${"a".repeat(57)}-east`;
+const CUT = LONG.slice(0, 63);
+const [T1, T2] = ["01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002"];
+
+test("a parent recorded under the id a skill from before #87 gave its machine is that machine's node of the same thread", () => {
+  const parent = bare(`${deviceKey(LONG)}/${T1}`);
+  const child = bare(`${deviceKey(LONG)}/${T2}`, { parent: `${CUT}/${T1}` });
+
+  const snapshot = assemble([], [parent, child], now);
+
+  expect({
+    parent: snapshot.nodes.find((each) => each.id === child.id)?.parent,
+    children: snapshot.nodes.find((each) => each.id === parent.id)?.children,
+    external: snapshot.external,
+  }).toEqual({ parent: parent.id, children: [child.id], external: [] });
+});
+
+test("a node an older skill reports under the id it cut a long machine name to counts on the row of that name", () => {
+  const row = { machine: LONG, freshness: "live" as const, as_of: "", nodes: 0 };
+
+  const snapshot = assemble([row], [bare(`${CUT}/${T1}`)], now);
+
+  expect(snapshot.machines.map((each) => each.nodes)).toEqual([1]);
 });
 
 test("a watch's machine count follows the node events", () => {

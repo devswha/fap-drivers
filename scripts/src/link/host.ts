@@ -1,17 +1,12 @@
 import type { Settings } from "../core/env.ts";
-import {
-  followEvents,
-  pollThread,
-  startSeq,
-  type EventsParams,
-  type Poll,
-} from "../core/follow.ts";
+import { pollThread, startSeq, type EventsParams, type Poll } from "../core/follow.ts";
 import { machineId } from "../core/origin.ts";
 import { Refusal } from "../core/result.ts";
 import { locate, parseAddress, requireWholeId } from "../core/target.ts";
 import { skillHead } from "../device/fleet.ts";
 import { resolveMachine } from "../device/machines.ts";
 import { PROTOCOL, outdatedSkill } from "../device/protocol.ts";
+import { followEvents } from "./follow.ts";
 import type { Delivered } from "./link.ts";
 
 // The host end of a thread's event stream: `events` and `poll` as another machine asks for them,
@@ -20,9 +15,9 @@ import type { Delivered } from "./link.ts";
 /** A stream another machine asks for. `byId`: only a whole thread id names the thread. */
 export type Streamed = EventsParams & { readonly byId: boolean };
 
-// A machine-qualified thread, and any thread an older caller streams (`poll`, `events --cursor`) or
-// this protocol marks `--selector exact`, is the thread here of that whole id; only a stream a user
-// starts by hand, or a caller of this protocol asks for by a bare name, takes a name.
+// A machine-qualified thread, and any thread an older caller polls (`poll`) or this protocol marks
+// `--selector exact`, is the thread here of that whole id; a stream a user starts by hand (`events`,
+// with or without `--cursor`), or a caller of this protocol asks for by a bare name, takes a name.
 const streamed = async (settings: Settings, thread: string, byId: boolean): Promise<string> => {
   const own = parseAddress(thread);
   if (own.device !== undefined) {

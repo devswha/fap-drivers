@@ -9,11 +9,15 @@ import { readResult } from "../../src/core/turns.ts";
 import { eventReader } from "../../src/core/transcript.ts";
 import { ok, quiet, testEnv, WAIT_MS } from "./client.ts";
 import type { Rig } from "./rig.ts";
+import { stages } from "./stages.ts";
 
 // One handing client and one plain client run two turns of a thread on the same runner, with a
 // print harness (one child per turn) or an rpc one (one child for both turns, its lines copied
 // into each turn), and everything kept is collected: every file of the thread, the lineage names
-// and the read answer. RPC spills are read while the child is held at its finish query.
+// and the read answer. RPC spills are read while the child is held at its finish query. Each await
+// is a stage held to WAIT_MS (stages.ts): one that stalls fails the flow by its name, with the time
+// of every stage before it, before the test's own timeout would end it. A file is waited for twice
+// as long as a stage, so the stage's budget decides, never the wait's own.
 
 export const NAME = "HARNESS_TEST_COLOR";
 export const MODES = ["print", "rpc"] as const;
@@ -48,12 +52,21 @@ export const twoTurns = async (
   const echo = JSON.stringify(join(import.meta.dir, "echo-driver.ts"));
   writeFileSync(join(drivers, "echo-rpc.ts"), `export { driverRpc as driver } from ${echo};\n`);
   const harness = mode === "print" ? "echo" : "echo-rpc";
+  const { stage } = stages(WAIT_MS);
+  const appeared = async (name: string, path: string): Promise<void> => {
+    expect(await stage(name, () => waitForFile(path, 2 * WAIT_MS))).toBe(true);
+  };
   rig.hold();
   const handed = connect({ env: { ...testEnv(rig), [NAME]: value }, home: rig.base });
   const plain: Harness = connect({ env: testEnv(rig), home: rig.base });
-  const { thread } = ok(await handed.thread_create({ harness, prompt })).thread;
-  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
-  ok(await plain.thread_send({ thread, message: second }));
+  const created = await stage("create", () => handed.thread_create({ harness, prompt }));
+  const { thread } = ok(created).thread;
+  await appeared("held", rig.held);
+  ok(
+    await stage("send", () =>
+      plain.thread_send({ thread, message: second, delivery: "follow_up" }),
+    ),
+  );
   const dir = threadPath(plain.settings.stateDir, ThreadId(thread));
   rig.release();
   const spills: string[] = [];
@@ -61,7 +74,7 @@ export const twoTurns = async (
     for (const turn of TURNS) {
       const gate = join(rig.base, `go.${turn}`);
       try {
-        expect(await waitForFile(`${gate}.reply-held`, WAIT_MS)).toBe(true);
+        await appeared(`reply held ${turn}`, `${gate}.reply-held`);
         const files = readdirSync(join(dir, "rpc")).filter((file) => file.endsWith(".ndjson"));
         expect(files).toHaveLength(1);
         spills.push(read(join(dir, "rpc", files[0] ?? "")));
@@ -70,14 +83,16 @@ export const twoTurns = async (
       }
     }
   }
-  await quiet(plain, thread);
-  const page = ok(await plain.thread_read({ thread }));
+  await stage("quiet", (signal) => quiet(plain, thread, signal));
+  const page = ok(await stage("read", () => plain.thread_read({ thread })));
   const answer = JSON.stringify(page);
   const { stateDir } = plain.settings;
   const lineage = join(stateDir, "lineage");
   const files = filesUnder(dir).map((path) => `${relative(dir, path)}\n${read(path)}`);
   const names = existsSync(lineage) ? readdirSync(lineage) : [];
-  const results = await Promise.all(TURNS.map((turn) => readResult(dir, turn)));
+  const results = await stage("results", () =>
+    Promise.all(TURNS.map((turn) => readResult(dir, turn))),
+  );
   return {
     dir,
     answer,
@@ -86,7 +101,7 @@ export const twoTurns = async (
     spills,
     page,
     results,
-    events: await eventReader(dir)(),
+    events: await stage("events", () => eventReader(dir)()),
   };
 };
 

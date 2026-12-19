@@ -4,7 +4,7 @@ import type { Settings } from "../core/env.ts";
 import { asText, isRecord, type Json } from "../core/files.ts";
 import { Refusal } from "../core/result.ts";
 import { isThreadId } from "../core/ids.ts";
-import { invokeTool, requireTools, threadIdOf, type ThreadTools } from "./tools-port.ts";
+import { bindsById, invokeTool, requireTools, threadIdOf, type ThreadTools } from "./tools-port.ts";
 import type { ToolsPointer } from "./pointers.ts";
 import { capture } from "./reach.ts";
 
@@ -15,6 +15,9 @@ export type ToolsRoute = {
   readonly pointer?: ToolsPointer;
   readonly byId: boolean;
 };
+
+// How long a client without thread tools waits for the relay CLI's read, as for its thread list.
+const RELAY_READ_MS = 20_000;
 
 const unbound = (turn: boolean) =>
   new Refusal(
@@ -28,24 +31,30 @@ const unbound = (turn: boolean) =>
     },
   );
 
+/** `signal`: the deadline of a read through the relay CLI, by default RELAY_READ_MS from its start. */
 export const relayCall = async (
   settings: Settings,
   route: ToolsRoute,
   op: keyof ThreadTools,
   args: Readonly<Record<string, unknown>>,
+  signal?: AbortSignal,
 ): Promise<Json> => {
   const target = `${route.device}/${route.thread}`;
   const tools = settings.tools;
   const exact = route.byId;
+  const bound = bindsById(tools);
   if (op !== "thread_read") refuseHandedToTools(settings);
   if (route.pointer && !tools) requireTools(tools);
-  if (exact && tools?.callById) {
-    const answer = await invokeTool(tools, "callById", {
-      ...args,
-      device: route.device,
-      thread: route.thread,
-      op,
-    });
+  // A read changes nothing: one by the qualified address is bound by checking which thread answered.
+  if (exact && (bound || (op === "thread_read" && tools !== undefined))) {
+    const answer = bound
+      ? await invokeTool(tools, "callById", {
+          ...args,
+          device: route.device,
+          thread: route.thread,
+          op,
+        })
+      : await invokeTool(tools, "thread_read", { ...args, thread: target });
     const row = isRecord(answer["thread"]) ? answer["thread"] : answer;
     if (
       [row["resolution"], answer["resolution"]].some(
@@ -77,7 +86,7 @@ export const relayCall = async (
       );
     return { ...answer, address: target };
   }
-  if (!exact && tools?.callById && op !== "thread_read") {
+  if (!exact && bound && op !== "thread_read") {
     const named = await relayCall(settings, route, "thread_read", {
       thread: route.thread,
       all_scope: args["all_scope"] === true,
@@ -99,7 +108,8 @@ export const relayCall = async (
   else {
     if (args["wait_ms"] !== undefined)
       throw new Refusal("unsupported", "The relay CLI cannot wait for this read.");
-    const out = await capture(settings, [
+    const deadline = signal ?? AbortSignal.timeout(RELAY_READ_MS);
+    const argv = [
       settings.bins["omo"] ?? "omo",
       "thread",
       "read",
@@ -108,7 +118,11 @@ export const relayCall = async (
       ...(typeof args["cursor"] === "string" ? ["--cursor", args["cursor"]] : []),
       ...(args["all_scope"] === true ? ["--all-scope"] : []),
       "--json",
-    ]);
+    ];
+    const out = await capture(settings, argv, undefined, deadline);
+    // Stopped at the deadline: whatever it printed is not an answer.
+    if (deadline.aborted && out.exit_code !== 0)
+      throw new Refusal("device_unavailable", "The relay did not answer the read in time.");
     let payload: unknown;
     try {
       payload = JSON.parse(out.stdout);

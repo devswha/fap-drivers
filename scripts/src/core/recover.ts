@@ -94,7 +94,7 @@ export const announceEnded = async (threadDir: string, log: EventLog): Promise<v
   for (const { result } of (await readTurns(threadDir)).states) {
     if (result === undefined || ended.has(result.turn_id)) continue;
     const { status, response, error } = result;
-    log.append(result.turn_id, {
+    log.end(result.turn_id, {
       kind: "turn_ended",
       status,
       response,

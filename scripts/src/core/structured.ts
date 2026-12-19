@@ -1,3 +1,5 @@
+import { schemaMismatch } from "./schema-check.ts";
+
 const ASK =
   "Answer with one JSON value that satisfies this schema, in a fenced json block at the end of your reply:";
 
@@ -23,4 +25,17 @@ export const parseStructured = (response: string): Parsed => {
     }
     throw error;
   }
+};
+
+/** The answer's JSON value only when it satisfies the schema the prompt asked for. */
+export const checkStructured = (response: string, schema: unknown): Parsed => {
+  const parsed = parseStructured(response);
+  if (parsed.kind === "error") return parsed;
+  const mismatch = schemaMismatch(parsed.value, schema);
+  return mismatch === undefined
+    ? parsed
+    : {
+        kind: "error",
+        error: `the answer's JSON value does not satisfy json_schema at ${mismatch.path}: ${mismatch.problem}`,
+      };
 };

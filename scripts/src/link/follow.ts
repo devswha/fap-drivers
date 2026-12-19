@@ -1,32 +1,22 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Settings } from "../core/env.ts";
-import { followThread, type EventsParams, type WatchLine } from "../core/follow.ts";
+import { followThread, type WatchLine } from "../core/follow.ts";
 import type { ThreadEvent } from "../core/progress.ts";
 import { LOCAL } from "../device/reach.ts";
-import { linkTo } from "./link.ts";
+import { linkTo, type Subscribe } from "./link.ts";
 import { watchPaths } from "../core/tail.ts";
 import { loadRecords, threadPath } from "../core/store.ts";
 import { pointerLines } from "../device/streams.ts";
 
 export async function* followEvents(
   settings: Settings,
-  params: EventsParams,
+  params: Subscribe,
 ): AsyncGenerator<ThreadEvent> {
   for await (const event of linkTo(settings, LOCAL).subscribe(params)) {
     if (event.kind !== "cursor") yield event;
   }
 }
-
-/**
- * The device threads of `watch --all`: one subscription through the reach per device pointer in
- * state `open`, for that pointer's whole life, lines named `<device>/<name>`. `events()` on a
- * device thread goes through the same reach (`deviceEvents`).
- */
-export const devicePointerStreams = (
-  settings: Settings,
-  signal: AbortSignal,
-): AsyncIterable<WatchLine> => pointerLines(settings, signal);
 
 // Every thread of the state folder, including threads created while watching (shown from their
 // first event), merged into one stream that ends when `signal` aborts, after every device
@@ -75,7 +65,10 @@ export async function* watchAll(
   };
   try {
     await discover(false);
-    const devices = pump(devicePointerStreams(settings, stop.signal));
+    // The device threads: one subscription through the reach per device pointer in state `open`,
+    // for that pointer's whole life, lines named `<device>/<name>`. `events()` on a device thread
+    // goes through the same reach (`deviceEvents`).
+    const devices = pump(pointerLines(settings, stop.signal));
     try {
       while (!stop.signal.aborted) {
         yield* lines.splice(0);

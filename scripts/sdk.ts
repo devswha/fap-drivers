@@ -1,8 +1,15 @@
-import { clientOf, type Harness, type ToolsHarness } from "./src/connect.ts";
+import {
+  clientOf,
+  type Harness as Client,
+  type ToolsHarness as ToolsClient,
+} from "./src/connect.ts";
 import { resolveSettings, type ConnectOptions } from "./src/core/env.ts";
+import type { Params } from "./src/device/client.ts";
 import type { ThreadTools } from "./src/device/tools-port.ts";
 import { answerCall } from "./src/link/answer.ts";
 import { answerEvents, answerPoll, machineIdentity, streamSelector } from "./src/link/host.ts";
+import { clientScope, closeClient } from "./src/link/scope.ts";
+import { serveStdio } from "./src/link/serve.ts";
 import { op_list as registered } from "./src/ops/index.ts";
 
 export {
@@ -24,10 +31,12 @@ export {
 } from "./src/driver/capabilities.ts";
 export type { Model } from "./src/driver/contract.ts";
 export type { Created } from "./src/core/create.ts";
-export type { CreateParams } from "./src/core/create-params.ts";
+/** thread_create's input as its schema types it; a create without `harness` is refused with the ids. */
+export type CreateParams = Params<"thread_create">;
 export type { ConnectOptions } from "./src/core/env.ts";
 export type { EventsParams, Poll, WatchLine } from "./src/core/follow.ts";
 export type { Delivered, Subscribe } from "./src/link/link.ts";
+export type { Pipe, PipeProvider } from "./src/link/pipe.ts";
 export type { Received } from "./src/link/answer.ts";
 export type { Streamed } from "./src/link/host.ts";
 export type { ThreadId, TurnId } from "./src/core/ids.ts";
@@ -50,7 +59,7 @@ export type { Closed, CloseParams, Interrupted, InterruptParams } from "./src/co
 export type { Item } from "./src/core/transcript.ts";
 export type { TurnStatus, Usage } from "./src/core/turns.ts";
 export type { ThreadStatus, ThreadView, TurnView } from "./src/core/views.ts";
-export type { DeviceCalls, DeviceClient } from "./src/device/client.ts";
+export type { DeviceCalls, DeviceClient, Params } from "./src/device/client.ts";
 export type {
   DeviceClosed,
   DeviceCreated,
@@ -60,7 +69,8 @@ export type {
   DeviceThreadView,
   DeviceUpdated,
 } from "./src/device/decode.ts";
-export type { DeviceRow, DeviceThread, Listing } from "./src/device/threads.ts";
+export type { DeviceThread } from "./src/device/create-on-device.ts";
+export type { DeviceRow, Listing } from "./src/device/threads.ts";
 export type { HarnessRoute, HarnessRow, Harnesses } from "./src/device/harnesses.ts";
 export type { Installed, InstallParams } from "./src/device/install.ts";
 export type { PortCalls, PortRow } from "./src/port.ts";
@@ -87,13 +97,24 @@ export type {
   FleetSnapshot,
   FleetTurn,
 } from "./src/core/fleet.ts";
-export { deviceKey as device_key } from "./src/core/origin.ts";
+export { deviceKey as device_key, sameNode as same_node } from "./src/core/origin.ts";
 export type { Creator, CreatorKind, Origin } from "./src/core/origin.ts";
 export type { FleetLocal, FleetLocalParams, FleetParams } from "./src/device/fleet.ts";
 export { applyEvent as apply_fleet_event } from "./src/core/fleet-stream.ts";
+export { releaseWatches as release_watches } from "./src/core/watchers.ts";
 export type { FleetClock, FleetEvent, FleetStreamParams } from "./src/core/fleet-stream.ts";
+/** How the faces read an answer they hold as unknown JSON, and a flag of their command line. */
+export { asText, isRecord } from "./src/core/files.ts";
+export { option } from "./src/core/args.ts";
 
-export type { Harness, ToolsHarness } from "./src/connect.ts";
+/**
+ * `close()` stops this client's calls under way and its subscriptions, on every route, and lets
+ * its caller's route choices go (references/link.md section 3): a pipe another client of the
+ * caller still rides goes on, and the next call chooses its route again.
+ */
+type Closing = { readonly close: () => Promise<void> };
+export type Harness = Client & Closing;
+export type ToolsHarness = ToolsClient & Closing;
 
 /**
  * A client over one state folder. The interface starts from a device: `device(name)` is the
@@ -107,20 +128,22 @@ export type { Harness, ToolsHarness } from "./src/connect.ts";
 export function connect(options: ConnectOptions & { readonly tools: ThreadTools }): ToolsHarness;
 export function connect(options?: ConnectOptions): Harness;
 export function connect(options: ConnectOptions = {}): Harness | ToolsHarness {
-  return clientOf(resolveSettings(options));
+  const client = clientOf({ ...resolveSettings(options), client: clientScope() });
+  return { ...client, close: () => closeClient(client.settings) };
 }
 
 export const harness: Harness = connect();
 
 /**
- * Every op this SDK answers, as a face lists it: its name and description, its access level, how
- * a failed call may be sent again (`retry`), and whether only another machine calls it
- * (`internal`).
+ * Every op this SDK answers, as a face lists it: its name and description, its input as a JSON
+ * Schema (`input`), its access level, how a failed call may be sent again (`retry`), and whether
+ * only another machine calls it (`internal`).
  */
 export const op_list = () =>
-  registered().map(({ name, description, access, retry, internal }) => ({
+  registered().map(({ name, description, input, access, retry, internal }) => ({
     name,
     description,
+    input: input.json,
     access,
     retry,
     internal,
@@ -129,7 +152,8 @@ export const op_list = () =>
 /**
  * What this machine answers another machine with: a call it was sent (`cli.ts call`, `forward`,
  * `call-forwarded`), a thread's events and short reads of them (`events --cursor`, `poll`,
- * `stream`), and the facts its health check reports.
+ * `stream`), the facts its health check reports, and the pipe route over this process's stdin
+ * and stdout (`link serve`), which ends when the pipe does.
  */
 export const host = {
   answer_call: answerCall,
@@ -137,4 +161,5 @@ export const host = {
   poll: answerPoll,
   selector: streamSelector,
   identity: machineIdentity,
+  serve_link: serveStdio,
 } as const;

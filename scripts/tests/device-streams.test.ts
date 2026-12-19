@@ -4,11 +4,13 @@ import { join } from "node:path";
 import type { Harness } from "../sdk.ts";
 import { KIT_ENV } from "../src/conformance/protocol.ts";
 import { waitForFile } from "../src/core/files.ts";
+import type { WatchLine } from "../src/core/follow.ts";
 import { savePointer } from "../src/device/pointers.ts";
 import type { Transport } from "../src/device/reach.ts";
 import { pointerLines } from "../src/device/streams.ts";
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
+import { relayList } from "./support/relay-list.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 import { readUntil } from "./support/stream.ts";
 
@@ -103,6 +105,44 @@ test("a reach that cannot even be started drops that one subscription with a not
   expect(notice).toMatch(/far-box\/afar notice .*ENOENT/);
   expect(ended).toContain("far-box/afar turn_ended t0002 success echo: after");
 }, 60_000);
+
+test("a pointer whose machine cannot be resolved shows a notice, and stays in the watch", async () => {
+  const relay = relayList(reach, join(rig.base, "relay"));
+  // A machine enrolled again whose old entry is still listed: its name names two relay devices.
+  relay.near([
+    { id: "00000000000040008000000000000011", name: "twin-box", online: false },
+    { id: "00000000000040008000000000000012", name: "twin-box", online: true },
+  ]);
+  const { settings } = reach.client({ PATH: relay.PATH, OMO_HARNESS_POINTER_RESCAN_MS: "50" });
+  await savePointer(settings.stateDir, {
+    id: "p1",
+    kind: "reach",
+    reach: "ssh",
+    device: "twin-box",
+    harness: "echo",
+    name: "afar",
+    thread: Bun.randomUUIDv7(),
+    idempotency_key: "k1",
+    state: "open",
+    last_seen: null,
+  });
+  const stop = new AbortController();
+  const lines: WatchLine[] = [];
+  const reading = (async () => {
+    for await (const line of pointerLines(settings, stop.signal)) lines.push(line);
+  })();
+
+  // A later rescan resolves the pointer again: it was dropped with a notice, not forgotten.
+  expect(await waitForFile(relay.readFile("near", 2), WAIT_MS)).toBe(true);
+  stop.abort();
+  await reading;
+
+  expect(lines[0]).toEqual({
+    name: "twin-box/afar",
+    notice: expect.stringContaining("names more than one relay device"),
+  });
+  expect(lines.every((line) => "notice" in line)).toBe(true);
+});
 
 test("an error that is neither a refusal nor a system error ends the device stream", async () => {
   const { settings } = client;

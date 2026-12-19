@@ -7,6 +7,7 @@ import { threadPath } from "../src/core/store.ts";
 import { linkTo } from "../src/link/link.ts";
 import { localLink } from "../src/link/local.ts";
 import { op_list } from "../src/ops/index.ts";
+import { farSkill, skillAt } from "./support/old-skill.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
@@ -70,16 +71,10 @@ test("strict local calls parse the JSON form, just as a receiver does", async ()
 });
 
 test("hello against revision 3112847 answers { legacy: true }", async () => {
-  const old = join(rig.base, "previous");
-  const installed = join(reach.far, ".agents", "skills", "omo-harness");
-  await Bun.$`git worktree add --quiet --detach ${old} 3112847`;
-  try {
-    await unlink(installed);
-    await symlink(old, installed);
-    expect(await linkTo(reach.client().settings, "peer").hello()).toEqual({ legacy: true });
-  } finally {
-    await Bun.$`git worktree remove --force ${old}`;
-  }
+  await unlink(farSkill(reach));
+  await symlink(await skillAt("3112847", join(rig.base, "previous")), farSkill(reach));
+
+  expect(await linkTo(reach.client().settings, "peer").hello()).toEqual({ legacy: true });
 });
 
 test("reach exit 255 answers device_unavailable, not legacy", async () => {

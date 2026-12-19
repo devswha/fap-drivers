@@ -18,9 +18,10 @@ export const HANDOVER_MS = 30_000;
 // an exit code least.
 const settled = async (threadDir: string, published: TurnId | undefined): Promise<boolean> => {
   if (published === undefined) return false;
+  // The steer first: a settled steer's slot may hold a result that is no turn's (steers.ts).
   return (
-    (await readResult(threadDir, published)) !== undefined ||
-    (await readSteer(threadDir, published))?.outcome !== undefined
+    (await readSteer(threadDir, published))?.outcome !== undefined ||
+    (await readResult(threadDir, published)) !== undefined
   );
 };
 

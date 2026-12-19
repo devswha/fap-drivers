@@ -4,6 +4,8 @@ import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import type { Driver, Env, Host } from "../driver/contract.ts";
+import type { PipeProvider } from "../link/pipe.ts";
+import type { ClientScope } from "../link/scope.ts";
 import { isSystemError } from "./files.ts";
 import { Refusal } from "./result.ts";
 
@@ -30,6 +32,12 @@ export type ConnectOptions = {
    * created and driven through those tools; without them it goes through the `omo` CLI.
    */
   readonly tools?: ThreadTools;
+  /**
+   * Routes to other machines the caller brings (link/pipe.ts `PipeProvider`). For a device they
+   * are asked in order, before links.json and ssh, and the first that answers a pipe carries every
+   * call of this client there.
+   */
+  readonly pipes?: readonly PipeProvider[];
 };
 
 export type Settings = {
@@ -52,7 +60,16 @@ export type Settings = {
    * (a different value, or ""), or what a calling machine handed over.
    */
   readonly given: Readonly<Record<string, string>>;
+  /**
+   * Names the caller set to something other than a string (an entry read whole from a vault): in
+   * neither `env` nor `given`, and refused by name at admission (handed.ts), never echoed.
+   */
+  readonly not_strings: readonly string[];
   readonly tools?: ThreadTools;
+  /** The pipes the caller passed to connect(), fixed at connect (link/select.ts asks them). */
+  readonly pipes?: readonly PipeProvider[];
+  /** The client connect() made with these settings: what its close() stops (link/scope.ts). */
+  readonly client?: ClientScope;
 };
 
 /** Settings of a client connected with the caller's thread tools. */
@@ -74,20 +91,39 @@ const omoSkillRoots = (home: string, env: Env): string[] => {
 const setApart = (env: Env): Record<string, string> => {
   const given: Record<string, string> = Object.create(null);
   for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined && process.env[key] !== value) given[key] = value;
+    if (typeof value === "string" && process.env[key] !== value) given[key] = value;
   }
   return given;
 };
 
+// The types say string, but a JavaScript caller (or a calling machine's envelope) can hand anything.
+const notStrings = (...maps: readonly (Env | undefined)[]): string[] => [
+  ...new Set(
+    maps.flatMap((map) =>
+      Object.entries(map ?? {})
+        .filter(([, value]) => value !== undefined && typeof value !== "string")
+        .map(([name]) => name),
+    ),
+  ),
+];
+
 export const resolveSettings = (options: ConnectOptions = {}): Settings => {
   // Fixed at connect: a copy, so a later change of the caller's map changes nothing.
-  const given =
+  const given: Record<string, string> =
     options.handed_env === undefined
       ? setApart(options.env ?? {})
-      : Object.assign(Object.create(null), options.handed_env);
+      : Object.assign(
+          Object.create(null),
+          Object.fromEntries(
+            Object.entries(options.handed_env).filter(([, value]) => typeof value === "string"),
+          ),
+        );
   const env: Env = Object.fromEntries(
     Object.entries(options.env ?? process.env).filter(
-      ([name, value]) => value !== "" && (!Object.hasOwn(given, name) || describesMachine(name)),
+      ([name, value]) =>
+        typeof value === "string" &&
+        value !== "" &&
+        (!Object.hasOwn(given, name) || describesMachine(name)),
     ),
   );
   const home = options.home ?? homedir();
@@ -109,7 +145,9 @@ export const resolveSettings = (options: ConnectOptions = {}): Settings => {
     env,
     env_given: options.env !== undefined,
     given,
+    not_strings: notStrings(options.env, options.handed_env).sort(),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
+    ...(options.pipes === undefined ? {} : { pipes: [...options.pipes] }),
   };
 };
 

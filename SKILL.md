@@ -27,7 +27,7 @@ The split is fixed:
 | `agy-acp` | agy with live text, thinking and tool events, and a conversation a person can open in agy's own TUI while the thread is idle | `default` | no | prompted | all four | ACP frame on stdin |
 | `claude` | Code in a real repository; default `opus` | `sdk` (Agent SDK), `print`, `terminal` | yes on `sdk` | native | all four; `full-access` on `terminal` | SDK stream, else stdin |
 | `codex` | Code; default `gpt-6-astra` | `app-server` (a running server), `app-server-own`, `exec`, `terminal` | yes on both app-server surfaces | native | all four on app-server; `full-access`, `auto`, `read-only` on `exec`; `full-access` on `terminal` | JSON-RPC on stdio or the server's socket, else stdin |
-| `omp` | Code with any `provider/model` | `default` | yes | prompted | `full-access` | RPC frame on stdin |
+| `omp` | Code with any `provider/model` | `default` | yes | prompted | all four | RPC frame on stdin |
 | `omo` | An omo session with omo's own skills and memory, on any device of the account | `default` | yes | prompted | `full-access`, `auto`, `accept-edits` | argv of `omo remote send`, or your thread tools |
 | `omo-compatible` | omo, senpi or pi as a local process | `default` | yes | prompted | `full-access`, `auto`, `accept-edits` | RPC frame on stdin |
 
@@ -70,7 +70,7 @@ await harness.thread_send({ thread: "csv-parser", message: "bun test src/csv.tes
 await harness.thread_close({ thread: "csv-parser" }) // once you have accepted the result
 ```
 
-`brief()`, `REPORT_SCHEMA` and `parseReport` come from the SDK. How to write the brief: `references/prompting.md`.
+`brief()`, `REPORT_SCHEMA` and `parseReport` come from the SDK. How to write the brief: `references/prompting.md`. When children run side by side, pass `writes` (the PRs, branches or files a child changes) to `thread_create`: a second live thread naming one of them is refused `writes_held`.
 
 ## Being woken
 
@@ -95,12 +95,13 @@ Before you call the work done:
 
 - Scope: `git diff --stat` against the files the brief allowed. A change outside them is a defect.
 - Contract: read the diff against the contract you wrote: names, signatures, dependencies.
-- Checks: run the brief's verify commands yourself. The exit codes in the report are a claim.
+- Checks: run the brief's verify commands yourself. The exit codes in the report are a claim. A thread created with `checks` has the runner run them after every turn: the receipts in `turn.checks` are observations (reused while their inputs are unchanged), while the child's report stays a claim.
 - Screen: for anything visible, render it and look, at 390 and 1440 px at least.
 - `deviations` and `unverified` in the report: each entry is a question you close.
 - `turn.status` other than `success`, a `structured_error`, or `parseReport` returning `undefined` means the turn did not deliver what was asked. Read `turn.error` and the transcript items.
+- `turn.failures.since_last_edit` above 0: a tool call failed after the child's last file edit and nothing fixed it. Find it in the transcript before trusting the report (`failures` in `references/sdk.md`).
 
-When a check fails, send the evidence with `thread_send`: the command and its output, the screenshot path, the contract line it broke. After two corrections that do not land, take the task back.
+When a check fails, send the evidence with `thread_send`: the command and its output, the screenshot path, the contract line it broke. A correction that replaces a message still queued behind the running turn withdraws that message first, `thread_retract({ thread, turn_id })` with the `turn_id` its send answered, so the wrong one never runs; `too_late` means its turn already started. After two corrections that do not land, take the task back.
 
 ## Other machines
 
@@ -120,6 +121,9 @@ await harness.thread_read({ thread: `build-box/${far.thread.thread}` })
 - `omo` needs nothing installed on the device: the thread stays here and every step goes through the account relay. `harnesses()` on any device lists it, `available` when the relay shows that device online.
 - From then on `<device>/<thread>` names the thread from anywhere. A device that does not answer gives `device_unavailable`, and the thread is kept.
 - `thread_create` takes no `device` parameter. Choose the machine first.
+- A machine without herdr-core is reached over ssh (`OMO_HARNESS_TRANSPORT=ssh`, or `ssh` and no `hc` on `PATH`) or through a command configured for it in `~/.config/omo-harness/links.json`: every call then rides one pipe to `cli.ts link serve` there, and a skill too old for that is served one command per call. Routes, failure reasons and the host id: `references/link.md`.
+- From a shell, `bun ~/.agents/skills/omo-harness/scripts/cli.ts thread send --thread <t> --message - --wait` reads the message from stdin, prints the reply, and exits 0 when the turn succeeded, 1 when it failed, was canceled, interrupted or lost, when the call was refused or its steer failed, or when a turn sent after it hides its outcome (read the thread then), and 2 when `--wait-ms` ran out first. A usage error exits 64; `cli.ts thread <verb> --help` lists a verb's flags.
+- `cli.ts thread <verb>`, `install`, `harnesses` and `models` take `--device <name>`, and every tool of `cli.ts mcp` but `devices` and `fleet` a `device` argument: the call then runs on that machine, as it does through `harness.device(name)`.
 
 ## Seeing the whole fleet
 
@@ -130,7 +134,7 @@ const fleet = await harness.fleet()          // every reachable machine: harness
 for await (const change of harness.fleet_events({ signal })) { /* snapshot, then upsert / remove / machine */ }
 ```
 
-`bun scripts/cli.ts fleet` prints the tree, `fleet --watch` keeps it current, and `cli.ts serve` answers the same rows read-only over HTTP on 127.0.0.1. A machine that does not answer is listed `unreachable`, never dropped.
+`bun scripts/cli.ts fleet` prints the tree, `fleet --watch` keeps it current, and `cli.ts serve` answers the same rows read-only over HTTP on 127.0.0.1. A machine that does not answer is listed `unreachable`, never dropped. A row's `watched` counts the live watchers of that thread; a running thread with `watched: 0` is one nobody follows.
 
 ## Credentials
 

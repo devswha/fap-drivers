@@ -94,6 +94,18 @@ const USAGE = {
     total_tokens: "number",
   },
 } as const;
+const CHECK = {
+  fields: {
+    id: "text",
+    exit_code: "number",
+    input_hash: "text",
+    output_hash: "text",
+    artifact_hash: "text",
+    reused: "flag",
+    ran_at: "text",
+    error: opt("text"),
+  },
+} as const;
 export const TURN = {
   fields: {
     turn_id: "text",
@@ -107,6 +119,8 @@ export const TURN = {
     structured_error: opt("text"),
     usage: opt(USAGE),
     duration_seconds: opt("number"),
+    failures: opt({ fields: { count: "number", since_last_edit: "number" } }),
+    checks: opt({ list: CHECK }),
   },
 } as const;
 export const THREAD = {

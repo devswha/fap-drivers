@@ -9,6 +9,7 @@ import {
   writeJson,
   type Json,
 } from "./files.ts";
+import { fingerprint, matchesFingerprint } from "./fingerprint.ts";
 import { ThreadId, TurnId } from "./ids.ts";
 import { identify, processStart } from "./lock.ts";
 import { freshReading } from "./process-identity.ts";
@@ -27,31 +28,9 @@ export const addressedCall = (
 ): Call | undefined =>
   params.idempotency_key === undefined ? undefined : { op, key: params.idempotency_key, params };
 
+export { fingerprint, matchesFingerprint };
+
 const sha = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
-
-// Workspace visibility authorizes this invocation; it is not part of the mutation.
-// Keep the complete params on Call for dispatch and authorization (including receipt lookup).
-const requestFields = ({ op, params }: Call) => {
-  if (op === "thread_create" || !isRecord(params) || !("all_scope" in params)) return params;
-  const { all_scope: _scope, ...request } = params;
-  return request;
-};
-export const fingerprint = (call: Call): string => sha(JSON.stringify(requestFields(call)));
-
-/** Older indexed receipts and unindexed turns hashed the wire parser's thread, scope, then arguments. */
-export const matchesFingerprint = (call: Call, stored: unknown): boolean => {
-  if (stored === fingerprint(call)) return true;
-  if (
-    call.op === "thread_create" ||
-    !isRecord(call.params) ||
-    typeof call.params["thread"] !== "string"
-  )
-    return false;
-  const { thread, all_scope: _scope, ...args } = call.params;
-  return [false, true].some(
-    (all_scope) => sha(JSON.stringify({ thread, all_scope, ...args })) === stored,
-  );
-};
 
 export const conflict = (call: Call): Refusal =>
   new Refusal(
@@ -59,6 +38,7 @@ export const conflict = (call: Call): Refusal =>
     `idempotency_key "${call.key}" was already used with different arguments.`,
     {
       next_action: "Use a new key for a different call.",
+      details: { reason: "arguments_differ" },
     },
   );
 
@@ -163,7 +143,7 @@ export const claimKey = async (
         throw new Refusal(
           "idempotency_conflict",
           `idempotency_key "${call.key}" is held by a call that is still running.`,
-          { next_action: "Retry once that call has returned." },
+          { next_action: "Retry once that call has returned.", details: { reason: "key_in_use" } },
         );
       }
       await changes.next();

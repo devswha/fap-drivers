@@ -9,6 +9,8 @@ import { callOp, type ops } from "../ops/index.ts";
 import type { Context } from "../ops/define.ts";
 import { answered, type Link, type Subscribe } from "./link.ts";
 import type { CallLimits } from "./exec.ts";
+import { linkFailure, refusedStream } from "./outcome.ts";
+import { scoped } from "./scope.ts";
 
 export function localLink(
   settings: Settings,
@@ -19,6 +21,8 @@ export function localLink(
     options.strict ??
     (settings.env["OMO_HARNESS_LINK_STRICT"] ?? process.env["OMO_HARNESS_LINK_STRICT"]) === "1";
   const pass = <T>(value: T): T => (strict ? JSON.parse(JSON.stringify(value)) : value);
+  // Once closed, a call answers link_closed and a new subscription refuses with it.
+  const closed = () => linkFailure(LOCAL, "not_reached", "link_closed", undefined, "local");
   function call<N extends keyof typeof ops>(
     op: N,
     params: Json,
@@ -26,11 +30,21 @@ export function localLink(
   ): ReturnType<(typeof ops)[N]["invoke"]>;
   function call(op: string, params: Json, limits?: CallLimits): Promise<Result<Json>>;
   async function call(op: string, params: Json, limits?: CallLimits): Promise<Result<object>> {
-    stop.signal.throwIfAborted();
+    if (stop.signal.aborted) return { kind: "error", error: closed().body };
     limits?.signal?.throwIfAborted();
     const { runtime } = await import("../device/client.ts");
     const ctx = { name: LOCAL, ...options, settings, runtime };
     return pass(await callOp(ctx, op, pass(params)));
+  }
+  async function* following({ signal, ...params }: Subscribe) {
+    const request = pass(params);
+    const { record } = await locate(settings, request.thread, request.all_scope);
+    for await (const event of followThread(settings, threadPath(settings.stateDir, record.thread), {
+      ...request,
+      cursor: true,
+      signal: signal ? AbortSignal.any([stop.signal, signal]) : stop.signal,
+    }))
+      yield pass(event);
   }
   return {
     call,
@@ -38,20 +52,9 @@ export function localLink(
       const { kind: _kind, ...hello } = answered(await call("hello", {}));
       return hello;
     },
-    subscribe: async function* ({ signal, ...params }: Subscribe) {
-      const request = pass(params);
-      const { record } = await locate(settings, request.thread, request.all_scope);
-      for await (const event of followThread(
-        settings,
-        threadPath(settings.stateDir, record.thread),
-        {
-          ...request,
-          cursor: true,
-          signal: signal ? AbortSignal.any([stop.signal, signal]) : stop.signal,
-        },
-      ))
-        yield pass(event);
-    },
+    // The client's signal is taken when the subscription is asked for, as a pipe's is (selected.ts).
+    subscribe: (params: Subscribe) =>
+      stop.signal.aborted ? refusedStream(closed()) : following(scoped(settings, params)),
     close: () => {
       stop.abort();
       return Promise.resolve();

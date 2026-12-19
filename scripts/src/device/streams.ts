@@ -70,9 +70,10 @@ const rescanMs = (settings: Settings): number => {
 
 type Subscription = { readonly abort: AbortController; readonly ended: Promise<void> };
 
-// A subscription cut before its start arrived is redialled from where the thread stands then,
-// which can pass over turns that began and ended in between (link/subscribe.ts), so the watch
-// says so instead of going on as if nothing was missed.
+// A subscription cut before its start arrived ends with cursor_unknown on every route
+// (link/redial.ts `resumeAfter`) and is redialled from where the thread stands then, which can
+// pass over turns that began and ended in between, so the watch says so instead of going on as
+// if nothing was missed.
 const startLost = (error: unknown): error is Refusal =>
   error instanceof Refusal && error.body.details?.["reason"] === "cursor_unknown";
 
@@ -81,12 +82,28 @@ const noticeOf = (error: Error): string =>
     ? `subscription dropped before its start was known, events in between may be missing; redialled on the next change: ${error.message}`
     : `subscription dropped, redialled on the next change: ${error.message}`;
 
+// Where a pointer's device is reached now, or the refusal of a name that resolves to no reach this
+// watch can follow: two relay devices share it, its host could not be asked what it is, or the
+// relay alone reaches it.
+const reachNow = async (
+  settings: Settings,
+  device: string,
+  signal: AbortSignal,
+): Promise<string | Refusal> => {
+  try {
+    return reachOf(await resolveMachine(settings, device, signal));
+  } catch (error) {
+    if (error instanceof Refusal) return error;
+    throw error;
+  }
+};
+
 /**
  * Every open device pointer followed for as long as it stays open: a subscription starts for a
  * pointer created later, starts again (from the `seq` it had reached, which the device tells it
- * before any event) when the reach drops it, and ends
- * when its pointer is removed or gone. A restart waits for the next pointer change or rescan, so
- * a device that stays down is not redialled in a loop.
+ * before any event, or, before any, from the start it was first asked for) when the reach drops
+ * it, and ends when its pointer is removed or gone. A restart waits for the next pointer change
+ * or rescan, so a device that stays down is not redialled in a loop.
  */
 export async function* pointerLines(
   settings: Settings,
@@ -105,6 +122,9 @@ export async function* pointerLines(
   const subscriptions = new Map<string, Subscription>();
   const running = new Set<string>();
   const lastSeq = new Map<string, number>();
+  // The start each pointer was first followed from: where its thread stood when the watch began,
+  // or, for a pointer that appeared later, its first turn.
+  const starts = new Map<string, FollowOptions>();
   const lines: WatchLine[] = [];
   // A subscription dropped with a notice wakes the loop to show it; that wake is not the change
   // its redial waits for, or a reach that keeps failing would be redialled in a loop.
@@ -117,9 +137,23 @@ export async function* pointerLines(
     abort: AbortController,
   ) => {
     const name = `${pointer.device}/${pointer.name}`;
+    const dropped = (notice: string): void => {
+      held.add(pointer.id);
+      lines.push({ name, notice });
+      changes.poke();
+    };
     try {
-      const owner = await resolveMachine(settings, route.device, abort.signal);
-      const current = { ...route, device: reachOf(owner), byId: true };
+      // A name that resolves to no reach is held with a notice, as a dropped reach is: it neither
+      // leaves the watch without a word nor is resolved again before the next change.
+      const device = await reachNow(settings, route.device, abort.signal);
+      if (device instanceof Refusal) {
+        if (!abort.signal.aborted)
+          dropped(
+            `${route.device} could not be resolved, followed again on the next change: ${device.message}`,
+          );
+        return;
+      }
+      const current = { ...route, device, byId: true };
       for await (const event of subscribeOn(settings, current, options, abort.signal)) {
         if ("seq" in event) lastSeq.set(pointer.id, event.seq);
         if (event.kind === "cursor") continue;
@@ -131,9 +165,7 @@ export async function* pointerLines(
       // start or keep the reach for now: either drops only this subscription, redialled like a
       // dropped reach. Anything else is a defect here and ends the watch instead of vanishing.
       if (isSystemError(error) || startLost(error)) {
-        held.add(pointer.id);
-        lines.push({ name, notice: noticeOf(error) });
-        changes.poke();
+        dropped(noticeOf(error));
       } else if (!(error instanceof Refusal)) {
         defect ??= error;
         changes.poke();
@@ -158,13 +190,14 @@ export async function* pointerLines(
       open.add(pointer.id);
       if (running.has(pointer.id) || held.delete(pointer.id)) continue;
       const seq = lastSeq.get(pointer.id);
-      const fresh = !subscriptions.has(pointer.id) && later;
-      const options = seq === undefined ? (fresh ? { replay: true } : {}) : { from_seq: seq + 1 };
-      start(pointer, pointer.thread, options);
+      const first = starts.get(pointer.id) ?? (later ? { replay: true } : {});
+      starts.set(pointer.id, first);
+      start(pointer, pointer.thread, seq === undefined ? first : { from_seq: seq + 1 });
     }
     for (const [id, subscription] of subscriptions) {
       if (open.has(id)) continue;
       held.delete(id);
+      starts.delete(id);
       subscription.abort.abort();
       subscriptions.delete(id);
     }

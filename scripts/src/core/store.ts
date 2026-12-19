@@ -15,6 +15,7 @@ import {
 import { CONTRACT_VERSION, type SessionRef } from "../driver/contract.ts";
 import { LEVELS, PRESETS, type Level, type Preset } from "../driver/capabilities.ts";
 import type { DriverPin } from "../driver/registry.ts";
+import { storedChecks, type CheckSpec } from "./check-spec.ts";
 import { isThreadId, ThreadId } from "./ids.ts";
 import { storedOrigin, type Origin } from "./origin.ts";
 
@@ -47,6 +48,10 @@ export type ThreadRecord = {
   /** Who created the thread, written once at create; absent on records written before. */
   readonly origin?: Origin;
   readonly json_schema_path?: string;
+  /** The resources thread_create named in `writes`: no other live thread may name one of them. */
+  readonly writes?: readonly string[];
+  /** What the runner runs after every turn (check-spec.ts), each cwd resolved at create. */
+  readonly checks?: readonly CheckSpec[];
   readonly created_at: string;
   readonly updated_at: string;
   /** Set when a close starts; the thread takes no message from then on. */
@@ -122,7 +127,9 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
   const idempotency_key = asText(json["idempotency_key"]);
   const idempotency_fingerprint = asText(json["idempotency_fingerprint"]);
   const reasoning = LEVELS.find((level) => level === json["reasoning"]);
+  const writes = asTexts(json["writes"]);
   const origin = storedOrigin(json["origin"], path);
+  const checks = storedChecks(json["checks"], path);
   return {
     thread: ThreadId(thread),
     name,
@@ -146,6 +153,8 @@ const parseRecord = (json: Json, path: string): ThreadRecord => {
     ...(reasoning === undefined ? {} : { reasoning }),
     ...(handover_dir === undefined ? {} : { handover_dir }),
     ...(json_schema_path === undefined ? {} : { json_schema_path }),
+    ...(writes.length === 0 ? {} : { writes }),
+    ...(checks === undefined ? {} : { checks }),
     ...(parent_thread === undefined ? {} : { parent_thread }),
     ...(origin === undefined ? {} : { origin }),
     ...(closing_at === undefined ? {} : { closing_at }),

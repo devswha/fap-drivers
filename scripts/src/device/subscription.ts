@@ -6,7 +6,8 @@ import { shown, type ThreadEvent } from "../core/progress.ts";
 import { ERROR_CODES, Refusal } from "../core/result.ts";
 import { parseEvent } from "../core/transcript.ts";
 import { asNumber } from "../core/files.ts";
-import { quote, runOn, streamFrom, transportOf } from "./reach.ts";
+import { reachLost } from "../link/outcome.ts";
+import { quote, runOn, streamFrom, transportOf, type Output } from "./reach.ts";
 import { REMOTE_CLI, TOOL_PATH, unavailable } from "./remote.ts";
 import type { Route } from "./route.ts";
 
@@ -44,21 +45,25 @@ const flagsOf = (options: FollowOptions): string[] => [
 ];
 
 // The device's CLI says why it stopped on stderr as `<code>: <message>`; that refusal is the
-// one handed on, and anything else is a device that did not answer.
-const failure = (device: string, stderr: string, stdout: string): Refusal => {
-  if (/^usage:|^unsupported: .*\bprotocol\b/m.test(stderr)) return outdatedSkill(device);
-  const match = /^([a-z_]+): (.*)$/m.exec(stderr);
+// one handed on, and anything else is the reach lost, saying how far it got (link/outcome.ts).
+const failure = (settings: Settings, device: string, output: Output): Refusal => {
+  if (/^usage:|^unsupported: .*\bprotocol\b/m.test(output.stderr)) return outdatedSkill(device);
+  const match = /^([a-z_]+): (.*)$/m.exec(output.stderr);
   const code = ERROR_CODES.find((known) => known === match?.[1]);
   if (code !== undefined) return new Refusal(code, match?.[2] ?? code, { details: { device } });
-  return unavailable(device, `${stdout}${stderr}`);
+  return reachLost(transportOf(settings), device, output);
 };
 
 // herdr-core prints what a command wrote only once it has exited, so over it a subscription is a
 // chain of short reads (`cli.ts poll`): each ends at its first new events, or with none after
-// POLL_WAIT_MS, and the next starts after the last `seq` the device read. The first read answers
-// at once, so the subscription knows where it stands before any event arrives.
+// POLL_WAIT_MS, and prints them and then the `seq` it read up to, after which the next read
+// starts. The first read answers at once, and its start goes first, as on every route: the `seq`
+// before its first event, or, with none, the one it read up to. A read's end is the chain's own,
+// never handed over.
 const POLL_WAIT_MS = 60_000;
 const POLL_TIMEOUT_S = 120;
+
+const isCursor = (value: Delivered): value is Cursor => value.kind === "cursor";
 
 async function* polled(
   settings: Settings,
@@ -69,6 +74,7 @@ async function* polled(
   const stopped = (): boolean => signal?.aborted === true;
   let next = options;
   let wait = 0;
+  let started = false;
   while (!stopped()) {
     const flags = [...flagsOf(next), "--wait-ms", String(wait)].join(" ");
     wait = POLL_WAIT_MS;
@@ -79,17 +85,24 @@ async function* polled(
       ...(signal === undefined ? {} : { signal }),
     });
     if (stopped()) return;
-    if (output.exit_code !== 0) throw failure(route.device, output.stderr, output.stdout);
-    let seq: number | undefined;
-    for (const text of output.stdout.split("\n")) {
-      const delivered = deliveredOf(text);
-      if (delivered === undefined) continue;
-      if (delivered.kind === "cursor") seq = delivered.seq;
-      yield delivered;
-      if (delivered.kind === "idle") return;
+    if (output.exit_code !== 0) throw failure(settings, route.device, output);
+    const read = output.stdout.split("\n").flatMap((text) => deliveredOf(text) ?? []);
+    const end = read.findLast(isCursor);
+    if (end === undefined) throw unavailable(route.device, `${output.stdout}${output.stderr}`);
+    const events = read.filter((value) => !isCursor(value));
+    if (!started) {
+      started = true;
+      const first = events.find((value) => "seq" in value);
+      yield {
+        kind: "cursor",
+        seq: first !== undefined && "seq" in first ? first.seq - 1 : end.seq,
+      };
     }
-    if (seq === undefined) throw unavailable(route.device, `${output.stdout}${output.stderr}`);
-    next = { ...(options.until_idle === true ? { until_idle: true } : {}), from_seq: seq + 1 };
+    for (const event of events) {
+      yield event;
+      if (event.kind === "idle") return;
+    }
+    next = { ...(options.until_idle === true ? { until_idle: true } : {}), from_seq: end.seq + 1 };
   }
 }
 
@@ -104,6 +117,10 @@ export async function* subscribed(
     yield* polled(settings, route, options, signal);
     return;
   }
+  const stopped = (): boolean => signal?.aborted === true;
+  // A subscription stopped before it started starts no stream: a signal that has fired already
+  // would never stop it.
+  if (stopped()) return;
   const flags = [...flagsOf(options), "--cursor"].join(" ");
   const line = `${TOOL_PATH}; exec bun ${REMOTE_CLI} stream events ${quote(route.thread)} ${selector(route)} ${flags}`;
   const stream = streamFrom(settings, route.device, line);
@@ -117,8 +134,8 @@ export async function* subscribed(
       if (delivered !== undefined) yield delivered;
     }
     const output = await stream.exited;
-    if (output.exit_code !== 0 && signal?.aborted !== true) {
-      throw failure(route.device, output.stderr, output.stdout);
+    if (output.exit_code !== 0 && !stopped()) {
+      throw failure(settings, route.device, output);
     }
   } finally {
     signal?.removeEventListener("abort", stop);

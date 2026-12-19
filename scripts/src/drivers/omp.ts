@@ -1,4 +1,4 @@
-import type { Capabilities } from "../driver/capabilities.ts";
+import type { Capabilities, Preset } from "../driver/capabilities.ts";
 import type {
   Driver,
   DriverKit,
@@ -8,8 +8,10 @@ import type {
   TurnOutcome,
   Usage,
 } from "../driver/contract.ts";
-import type { Ask, Frame, Step } from "../driver/specs.ts";
+import type { Ask, Frame, RpcSpec, Step } from "../driver/specs.ts";
+import { answerOmpDialog } from "../driver/omp-dialogs.ts";
 import { asNumber, asText, isRecord } from "../core/files.ts";
+import { piExitOf } from "../driver/omo-rpc-frames.ts";
 
 // omp in its line RPC mode: one process for the runner's lifetime, the message in a `prompt`
 // frame on stdin. omp names its session only in the replies of `get_state` and
@@ -22,9 +24,9 @@ const capabilities: Capabilities = {
   fork: false,
   structured_output: "prompted",
   usage: "tokens+cost",
-  // Without a UI omp refuses every approval request and this SDK answers none, so only the
-  // preset under which omp never asks is claimed.
-  presets: ["full-access"],
+  // full-access runs under omp's yolo mode; every other preset under always-ask, where omp asks
+  // before each tool call and omp-dialogs.ts answers by the preset.
+  presets: ["full-access", "auto", "accept-edits", "read-only"],
   reasoning: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
   handover: "index",
   // `omp models` prints no machine-readable list, so any name goes to omp's own fuzzy match.
@@ -60,7 +62,7 @@ const ompArgv = (thread: ThreadContext, ref: SessionRef | undefined): string[] =
   ...(thread.model === "" ? [] : ["--model", thread.model]),
   ...(thread.reasoning === undefined ? [] : ["--thinking", thread.reasoning]),
   "--approval-mode",
-  "yolo",
+  thread.preset === "full-access" ? "yolo" : "always-ask",
   ...thread.add_dirs.flatMap((dir) => ["--add-dir", dir]),
   // A resumed session does not keep the appendix: omp builds it from this flag at every launch.
   ...(thread.context === undefined ? [] : ["--append-system-prompt", thread.context]),
@@ -91,6 +93,7 @@ const toolEnd = (frame: Frame): HarnessEvent => {
     id: asText(frame["toolCallId"]) ?? "tool",
     output: typeof result === "string" ? result : JSON.stringify(result ?? ""),
     failed: frame["isError"] === true,
+    ...(frame["isError"] === true ? piExitOf(result) : {}),
   };
 };
 
@@ -203,37 +206,43 @@ const finish = async (state: Omp, ask: Ask): Promise<TurnOutcome> => {
   };
 };
 
-export const driver = (kit: DriverKit): Driver =>
-  kit.rpcDriver<Omp>({
-    id: "omp",
-    contract_version: 1,
-    label: "oh-my-pi (omp)",
-    capabilities,
-    default_model: "anthropic/claude-opus-5-5",
-    locate: (host) => host.which("omp"),
-    command: (thread, ref) => ({ argv: ompArgv(thread, ref), env: {} }),
-    ready: () => ({ read: (frame) => frame["type"] === "ready" }),
-    opened: async (ask) => sessionOf(field(await query(ask, "get_state"), "data")),
-    init: (_turn, id) => ({ id, text: "", quiet: false, local: false, ended: false }),
-    prompt: (turn, id) => ({
-      send: { id, type: "prompt", message: turn.message },
-      ack: (frame) => {
-        if (!isReply(frame, id, "prompt")) return undefined;
-        return frame["success"] === true
-          ? "active"
-          : { rejected: asText(frame["error"]) ?? "omp refused the prompt" };
-      },
-    }),
-    steer: (message) => ({
-      send: { id: message.id, type: "steer", message: message.text },
-      ack: (frame) => {
-        if (!isReply(frame, message.id, "steer")) return undefined;
-        return frame["success"] === true ? "applied" : "not_applied";
-      },
-    }),
-    abort: () => ({ type: "abort" }),
-    reduce,
-    session: (state) => state.session,
-    settled: (state) => settled(state),
-    finish,
-  });
+// The spec is built per thread: the preset decides how omp's approval dialogs are answered.
+const specFor = (preset: Preset): RpcSpec<Omp> => ({
+  id: "omp",
+  contract_version: 1,
+  label: "oh-my-pi (omp)",
+  capabilities,
+  default_model: "anthropic/claude-opus-5-5",
+  locate: (host) => host.which("omp"),
+  command: (thread, ref) => ({ argv: ompArgv(thread, ref), env: {} }),
+  ready: () => ({ read: (frame) => frame["type"] === "ready" }),
+  opened: async (ask) => sessionOf(field(await query(ask, "get_state"), "data")),
+  init: (_turn, id) => ({ id, text: "", quiet: false, local: false, ended: false }),
+  prompt: (turn, id) => ({
+    send: { id, type: "prompt", message: turn.message },
+    ack: (frame) => {
+      if (!isReply(frame, id, "prompt")) return undefined;
+      return frame["success"] === true
+        ? "active"
+        : { rejected: asText(frame["error"]) ?? "omp refused the prompt" };
+    },
+  }),
+  steer: (message) => ({
+    send: { id: message.id, type: "steer", message: message.text },
+    ack: (frame) => {
+      if (!isReply(frame, message.id, "steer")) return undefined;
+      return frame["success"] === true ? "applied" : "not_applied";
+    },
+  }),
+  abort: () => ({ type: "abort" }),
+  answer: (frame) => answerOmpDialog(frame, preset),
+  reduce,
+  session: (state) => state.session,
+  settled: (state) => settled(state),
+  finish,
+});
+
+export const driver = (kit: DriverKit): Driver => ({
+  ...kit.rpcDriver(specFor("full-access")),
+  open: (thread) => kit.rpcDriver(specFor(thread.preset)).open(thread),
+});

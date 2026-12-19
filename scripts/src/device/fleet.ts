@@ -11,16 +11,13 @@ import { machineIn, readSources, type Sources } from "./machines.ts";
 import { decodeLocal } from "./fleet-decode.ts";
 import { fleetMembers, rememberMembers, type Member } from "./fleet-members.ts";
 import { capture, LOCAL } from "./reach.ts";
+import type { Params } from "./client-types.ts";
 import { answered as linkAnswer, linkTo } from "../link/link.ts";
 
-export type FleetLocalParams = { readonly include_archived?: boolean };
+export type FleetLocalParams = Params<"fleet_local">;
 
-export type FleetParams = {
-  /** Default `all`: this machine, every connected device of the roster and every device it created threads on. */
-  readonly machines?: "all" | "local" | readonly string[];
-  readonly include_archived?: boolean;
-  /** How long one device may take to answer before it is reported unreachable. Default 20 s. */
-  readonly timeout_ms?: number;
+/** fleet's input as its schema types it, and the clock a caller hands the read. */
+export type FleetParams = Params<"fleet"> & {
   readonly now?: () => number;
   /** The deadline of one read of `machine` (`roster` for the roster); a test injects its own. */
   readonly timer?: Timer;
@@ -85,7 +82,8 @@ const timedOut = (device: string, timeout_ms: number): Refusal =>
     details: { device, reason: "timeout" },
   });
 
-// This machine's rows under the deadline every machine has: a read that outlives it is cut off.
+// This machine's rows under the deadline every machine has: a read that outlives it is cut off,
+// and one that ends first stops listening for it.
 const fleetHere = async (
   settings: Settings,
   params: FleetLocalParams & { readonly now: () => number },
@@ -96,17 +94,20 @@ const fleetHere = async (
   const here = machineId(settings.env);
   const timeout = timer(here, timeout_ms);
   const signal = stop === undefined ? timeout : AbortSignal.any([timeout, stop]);
-  const cut = new Promise<never>((_, reject) => {
-    const abort = () =>
-      reject(
-        timeout.aborted
-          ? timedOut(here, timeout_ms)
-          : new Refusal("device_unavailable", `${here} was not read: the fleet read stopped.`),
-      );
-    if (signal.aborted) abort();
-    else signal.addEventListener("abort", abort, { once: true });
-  });
-  return Promise.race([fleetLocal(settings, { ...params, signal }), cut]);
+  const cut = Promise.withResolvers<never>();
+  const abort = () =>
+    cut.reject(
+      timeout.aborted
+        ? timedOut(here, timeout_ms)
+        : new Refusal("device_unavailable", `${here} was not read: the fleet read stopped.`),
+    );
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([fleetLocal(settings, { ...params, signal }), cut.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 };
 
 /** One device's rows through the reach, cut off after `timeout_ms` or when `signal` aborts. */

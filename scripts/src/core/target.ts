@@ -142,17 +142,22 @@ export const checkNames = (
   wanted: { readonly name?: string; readonly alias?: string },
 ): void => {
   const open = others.filter((record) => record.closed_at === undefined);
-  const holder = open.find((record) => wanted.alias !== undefined && record.alias === wanted.alias);
-  if (holder !== undefined) {
-    throw new Refusal("alias_taken", `Alias "${holder.alias}" belongs to ${holder.thread}.`, {
-      details: { holder: holder.thread },
-    });
-  }
-  const namesake = open.find((record) => wanted.name !== undefined && record.name === wanted.name);
-  if (namesake !== undefined) {
-    throw new Refusal("name_conflict", `A thread named "${namesake.name}" already exists.`, {
-      details: { holder: namesake.thread },
-    });
+  // findThread looks a word up as an alias, then as a name, so the two are one namespace: a word
+  // another live thread holds either way is refused, by the code of how that thread holds it.
+  for (const word of [wanted.alias, wanted.name]) {
+    if (word === undefined) continue;
+    const holder = open.find((record) => record.alias === word);
+    if (holder !== undefined) {
+      throw new Refusal("alias_taken", `Alias "${word}" belongs to ${holder.thread}.`, {
+        details: { holder: holder.thread },
+      });
+    }
+    const namesake = open.find((record) => record.name === word);
+    if (namesake !== undefined) {
+      throw new Refusal("name_conflict", `A thread named "${word}" already exists.`, {
+        details: { holder: namesake.thread },
+      });
+    }
   }
 };
 
@@ -167,6 +172,8 @@ export const ownerAddress = (
     (place.received === "exact" && asked !== id && asked !== `local/${id}`) ||
     (asked.startsWith("local/") && asked.slice(6) !== id)
   )
-    throw new Refusal("idempotency_conflict", "The key belongs to another thread.");
+    throw new Refusal("idempotency_conflict", "The key belongs to another thread.", {
+      details: { reason: "other_thread" },
+    });
   return `local/${requireWholeId(id)}`;
 };

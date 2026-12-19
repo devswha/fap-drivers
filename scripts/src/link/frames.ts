@@ -7,7 +7,7 @@ import { ERROR_CODES, type ErrorBody } from "../core/result.ts";
 // as none of these, or carries a key none of them has, is no frame. Every frame is built here in
 // one key order, so a frame read and written again is the line it was read from.
 
-export type Selector = "exact" | "bare";
+type Selector = "exact" | "bare";
 
 export type CallParams = {
   readonly op: string;
@@ -45,13 +45,25 @@ export type CallerNote =
 
 export type CallerFrame = Request | CallerNote;
 
-export type RpcError = { readonly code: number; readonly message: string; readonly data?: Json };
+type RpcError = { readonly code: number; readonly message: string; readonly data?: Json };
+
+/** The link versions this skill speaks, at either end of a pipe. */
+export const LINK_VERSIONS: readonly number[] = [1];
+
+/**
+ * The code of a host's error reply: the request failed on the host with an error of its own
+ * (`failed`), the host had said goodbye when it read the request and ran none of it
+ * (`not_dispatched`), so the caller may send it again on a fresh pipe, or the caller's hello
+ * listed no version the host speaks (`link_version`, with the host's own in `data.versions`), so
+ * the host dispatches nothing on that pipe and ends it.
+ */
+export const ERROR_REPLY = { failed: 1, not_dispatched: 2, link_version: 3 } as const;
 
 export type Reply =
   | { readonly id: number; readonly result: Json }
   | { readonly id: number; readonly error: RpcError };
 
-export type HostNote =
+type HostNote =
   | { readonly method: "event"; readonly params: { readonly sub: number; readonly event: Json } }
   | {
       readonly method: "end";

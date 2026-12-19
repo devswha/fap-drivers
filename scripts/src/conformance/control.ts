@@ -49,7 +49,10 @@ export const interrupt: Check = async (kit) => {
   const thread = await startThread(kit, bench, { prompt: probe("interrupt running") });
   const held = await waitForFile(bench.held, WAIT_MS);
   const queued = probe("interrupt queued");
-  expectOk(await bench.client.thread_send({ thread, message: queued }), "send");
+  expectOk(
+    await bench.client.thread_send({ thread, message: queued, delivery: "follow_up" }),
+    "send",
+  );
   const before = expectOk(
     await bench.client.thread_interrupt({ thread, turn_id: "t0002" }),
     "interrupt the queued turn",
@@ -132,7 +135,14 @@ export const steer: Check = async (kit) => {
   const held = await waitForFile(bench.held, WAIT_MS);
   const text = probe("steer");
   const sent = localReceipt(
-    expectOk(await bench.client.thread_send({ thread, message: text, delivery: "steer" }), "steer"),
+    expectOk(
+      await bench.client.thread_send({
+        thread,
+        message: text,
+        delivery: "steer",
+      }),
+      "steer",
+    ),
   );
   bench.release();
   const result = await bench.result(thread, "t0001");

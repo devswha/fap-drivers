@@ -1,6 +1,6 @@
 import { LEVELS } from "../driver/capabilities.ts";
 import type { Freshness, FleetNode, FleetTurn } from "../core/fleet.ts";
-import { asNumber, asText, isRecord, type Json } from "../core/files.ts";
+import { asNumber, asText, asTexts, isRecord, type Json } from "../core/files.ts";
 import type { Alias } from "../core/lineage.ts";
 import { parseOrigin, type Origin } from "../core/origin.ts";
 import { Refusal } from "../core/result.ts";
@@ -98,6 +98,9 @@ export const parseNode = (value: unknown): FleetNode | undefined => {
   const controller = text(value, "controller");
   const parent = text(value, "parent");
   const session_id = text(value, "session_id");
+  const writes = asTexts(value["writes"]);
+  // A device from before watcher counts sends none: unknown, not unwatched.
+  const watched = asNumber(value["watched"]) ?? null;
   return {
     id: id ?? "",
     machine: machine ?? "",
@@ -116,6 +119,7 @@ export const parseNode = (value: unknown): FleetNode | undefined => {
     queued: queued ?? null,
     cost_usd: cost_usd ?? null,
     tokens: tokens ?? null,
+    watched,
     origin,
     ancestors:
       Array.isArray(ancestors) && ancestors.every((each) => typeof each === "string")
@@ -130,6 +134,7 @@ export const parseNode = (value: unknown): FleetNode | undefined => {
     ...(controller === undefined ? {} : { controller }),
     ...(parent === undefined ? {} : { parent }),
     ...(session_id === undefined ? {} : { session_id }),
+    ...(writes.length === 0 ? {} : { writes }),
     ...(current === undefined ? {} : { current }),
     ...(last === undefined ? {} : { last }),
     ...(runner === undefined ? {} : { runner }),

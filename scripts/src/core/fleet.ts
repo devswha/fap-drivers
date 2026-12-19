@@ -10,6 +10,7 @@ import { legacyOrigin, machineId, nodeId, type CreatorKind, type Origin } from "
 import { readRecord, readSession, threadPath, type ThreadRecord } from "./store.ts";
 import { readTurns, turnFiles, type TurnState, type TurnStatus } from "./turns.ts";
 import { statusOf, type ThreadStatus } from "./views.ts";
+import { liveWatchers } from "./watchers.ts";
 
 // A fleet row is a thread as a person watching the machines sees it: what runs it, where, since
 // when and for whom. It carries timing, counts and cost, never a message or a response.
@@ -60,6 +61,8 @@ export type FleetNode = {
   readonly queued: number | null;
   readonly cost_usd: number | null;
   readonly tokens: number | null;
+  /** How many live processes follow the thread's events (core/watchers.ts); null where unknown. */
+  readonly watched: number | null;
   readonly runner?: { readonly pid?: number; readonly live: boolean };
   readonly origin: Origin;
   /** The view of the chain: `origin`'s, with sessions resolved to the threads they ran in. */
@@ -70,6 +73,8 @@ export type FleetNode = {
   readonly root: string;
   readonly children: string[];
   readonly session_id?: string;
+  /** The resources the thread was created to write (thread_create `writes`). */
+  readonly writes?: readonly string[];
   readonly transport: "local" | "relay" | "reach" | "tools";
 };
 
@@ -182,6 +187,7 @@ const recordNode = async (
     queued: turns.states.filter((state) => state.status === "queued").length,
     cost_usd: results.reduce((sum, result) => sum + (result.cost_usd ?? 0), 0),
     tokens: results.reduce((sum, result) => sum + (result.usage?.total_tokens ?? 0), 0),
+    watched: await liveWatchers(dir),
     origin,
     ancestors: origin.ancestors,
     truncated: origin.truncated,
@@ -197,6 +203,7 @@ const recordNode = async (
       : { runner: { live: turns.live, ...(lock.pid === undefined ? {} : { pid: lock.pid }) } }),
     ...(origin.parent === undefined ? {} : { parent: origin.parent }),
     ...(session === undefined ? {} : { session_id: session.id }),
+    ...(record.writes === undefined ? {} : { writes: record.writes }),
   };
 };
 

@@ -1,4 +1,5 @@
-import { existsSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, watch } from "node:fs";
+import { systemClock, type Clock } from "./clock.ts";
 
 // A folder or file watch reports a change on most platforms but not all of them, so a slow
 // rescan covers the rest.
@@ -13,6 +14,24 @@ export const rescanOf = (env: Readonly<Record<string, string | undefined>>): num
   return Number.isFinite(set) && set > 0 ? set : RESCAN_MS;
 };
 
+/**
+ * What a watch stands on: the system's change notices and clock, or a test's (a watch that drops
+ * every change, a clock the test moves). `watch` calls `onChange` on each change it reports, and on
+ * its failure.
+ */
+export type Watching = Clock & {
+  readonly watch: (path: string, onChange: () => void) => { readonly close: () => void };
+};
+
+export const systemWatching: Watching = {
+  ...systemClock,
+  watch: (path, onChange) => {
+    const watcher = watch(path, onChange);
+    watcher.on("error", onChange);
+    return watcher;
+  },
+};
+
 export type Changes = {
   /** Resolves on the next change, after the rescan interval, or once `close` is called. */
   readonly next: () => Promise<void>;
@@ -25,7 +44,11 @@ export type Changes = {
  * Watches `paths` (those that exist) until closed; the watch is armed before the caller reads.
  * `rescan_ms` is how long `next` waits when nothing reports a change.
  */
-export const watchPaths = (paths: readonly string[], rescan_ms = RESCAN_MS): Changes => {
+export const watchPaths = (
+  paths: readonly string[],
+  rescan_ms = RESCAN_MS,
+  watching: Watching = systemWatching,
+): Changes => {
   let wake: (() => void) | undefined;
   let dirty = false;
   let closed = false;
@@ -33,10 +56,9 @@ export const watchPaths = (paths: readonly string[], rescan_ms = RESCAN_MS): Cha
     dirty = true;
     wake?.();
   };
-  const watchers: FSWatcher[] = paths
+  const watchers = paths
     .filter((path) => existsSync(path))
-    .map((path) => watch(path, poke));
-  for (const watcher of watchers) watcher.on("error", poke);
+    .map((path) => watching.watch(path, poke));
   return {
     poke,
     next: () => {
@@ -45,14 +67,18 @@ export const watchPaths = (paths: readonly string[], rescan_ms = RESCAN_MS): Cha
         return Promise.resolve();
       }
       return new Promise<void>((resolve) => {
-        const timer = setTimeout(done, rescan_ms);
-        function done(): void {
-          clearTimeout(timer);
-          wake = undefined;
+        // Settled once, by a change or by the rescan; a rescan that comes after a later next() was
+        // armed leaves that one's wake-up in place.
+        const rescan = new AbortController();
+        const done = (): void => {
+          if (rescan.signal.aborted) return;
+          rescan.abort();
+          if (wake === done) wake = undefined;
           dirty = false;
           resolve();
-        }
+        };
         wake = done;
+        void watching.after(rescan_ms, rescan.signal).then(done);
       });
     },
     close: () => {

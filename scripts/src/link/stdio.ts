@@ -6,37 +6,27 @@ import { versionedOp } from "../device/protocol.ts";
 import { ENV_CARRIED, HANDED_OPS, opOf } from "../ops/index.ts";
 import { decode, unavailable, type CallLimits } from "./exec.ts";
 import type { CallParams, Reply } from "./frames.ts";
-import { helloOf } from "./gate.ts";
-import type { Hello, Link } from "./link.ts";
-import { isOldSkill, linkFailure, unansweredWrite } from "./outcome.ts";
-import { systemClock, type Clock, type Exit, type Pipe, type PipeProvider } from "./pipe.ts";
-import { learn, unsupportedOp } from "./record.ts";
-import { sessionOver, type Lost, type Session } from "./session.ts";
+import { lineTo, type Line } from "./line.ts";
+import type { Link } from "./link.ts";
+import { linkFailure, refusedStream, unansweredWrite } from "./outcome.ts";
+import { systemClock, type Clock, type PipeProvider } from "./pipe.ts";
+import { unsupportedOp } from "./record.ts";
+import type { Lost } from "./session.ts";
 import { pipeSubscription } from "./subscribe.ts";
 
-// The caller's end of the pipe route: one pipe per client and host, opened on first use with one
-// hello, which every call and subscription of the client then shares by id. Answers pass through
-// the same decoding as the per-call route's (exec.ts), so a caller cannot tell the routes apart
-// by an answer; a call that fails says how far it got (outcome.ts).
+// The caller's end of the pipe route: the calls and subscriptions of one caller over a line
+// (link/line.ts), the one pipe to the device, which they share by id. Answers pass through the
+// same decoding as the per-call route's (exec.ts), so a caller cannot tell the routes apart by an
+// answer; a call that fails says how far it got (outcome.ts). A call is sent at most once more:
+// when it never ran (declined, link/session.ts), write or read, or when a read was written and
+// never answered. It goes on whichever pipe the line holds then, a fresh one when the last ended
+// or takes no new request.
 
-export const VERSIONS: readonly number[] = [1];
-export const HELLO_MS = 30_000;
-export const CALL_MS = 120_000;
+const CALL_MS = 120_000;
 const WAIT_MARGIN_MS = 5_000;
 
-export type Opened = { readonly session: Session; readonly hello: Hello };
-
-const linkVersion = (device: string, link: number): Refusal =>
-  new Refusal(
-    "unsupported",
-    `The skill on ${device} speaks link ${link}; this caller speaks link ${VERSIONS.join(", ")}.`,
-    {
-      next_action: `Update the skill on both machines with device(name).install(), then call again.`,
-      details: { device, reason: "link_version", link, versions: [...VERSIONS] },
-    },
-  );
-
-const envNotPrivate = (device: string, provider: string): Refusal =>
+/** The refusal of a caller given env on a pipe that is not private, before a byte is written. */
+export const envNotPrivate = (device: string, provider: string): Refusal =>
   new Refusal(
     "unsupported",
     `The ${provider} pipe to ${device} is not private, so what connect({ env }) handed over would cross it.`,
@@ -45,68 +35,6 @@ const envNotPrivate = (device: string, provider: string): Refusal =>
       details: { device, reason: "env_not_private", provider },
     },
   );
-
-// A refusal raised before the call was sent says so, for the outcome table (omo-outcome.ts).
-const unsent = ({ body }: Refusal): Refusal =>
-  new Refusal(body.code, body.message, {
-    ...body,
-    details: { ...body.details, link: { phase: "not_reached", route: "pipe" } },
-  });
-
-// How the far end went away, given the time a process takes to report its exit after its output.
-const ended = async (pipe: Pipe, clock: Clock): Promise<Exit | undefined> => {
-  const wait = new AbortController();
-  const late = clock.after(HELLO_MS, wait.signal).then(() => undefined);
-  const exit = await Promise.race([pipe.ended, late]);
-  wait.abort();
-  return exit;
-};
-
-const open = async (
-  settings: Settings,
-  device: string,
-  provider: PipeProvider,
-  clock: Clock,
-): Promise<Opened> => {
-  let pipe: Pipe;
-  try {
-    pipe = await provider.open(device);
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    throw linkFailure(device, "not_reached", "hello_failed", error.message);
-  }
-  const session = sessionOver(pipe, clock);
-  const sent = await session.request({ method: "hello", params: { versions: VERSIONS } }, HELLO_MS);
-  if (sent.kind === "lost") {
-    // A process that ended before it answered says, by how it ended, whether it is a skill
-    // without the link; a pipe that stalled past the deadline says nothing more.
-    const exit = sent.overdue === true ? undefined : await ended(pipe, clock);
-    await session.close();
-    if (exit !== undefined && isOldSkill(exit))
-      throw linkFailure(device, "not_reached", "old_skill", exit.stderr);
-    throw linkFailure(device, "not_reached", "hello_failed", exit?.stderr ?? session.cause());
-  }
-  const failed = async (refusal: Refusal): Promise<never> => {
-    await session.close();
-    throw refusal;
-  };
-  const { reply } = sent;
-  if ("error" in reply)
-    return failed(linkFailure(device, "not_reached", "hello_failed", reply.error.message));
-  const link = reply.result["link"];
-  if (typeof link === "number" && !VERSIONS.includes(link))
-    return failed(linkVersion(device, link));
-  const hello = helloOf(reply.result);
-  if (hello === undefined)
-    return failed(linkFailure(device, "not_reached", "hello_failed", JSON.stringify(reply.result)));
-  try {
-    await learn(settings, device, hello, clock.now);
-  } catch (error) {
-    if (!(error instanceof Refusal)) throw error;
-    return failed(unsent(error));
-  }
-  return { session, hello };
-};
 
 // What travels with a call is what the per-call route's envelope carries (exec.ts), field for
 // field: whether the caller was given env, and what it handed over, each only for the ops the
@@ -122,44 +50,30 @@ const callFrame = (settings: Settings, op: string, params: Json, byId: boolean):
   };
 };
 
-const deadlineOf = (params: Json): number => {
+// A call waits for its own wait, or for the bound the caller gave the device (an install's script
+// runs for up to five minutes), and a margin for the answer to come back.
+const deadlineOf = (params: Json, limits: CallLimits): number => {
   const wait = params["wait_ms"];
-  return Math.max(CALL_MS, (typeof wait === "number" ? wait : 0) + WAIT_MARGIN_MS);
+  const bound = Math.max(typeof wait === "number" ? wait : 0, (limits.timeout_s ?? 0) * 1000);
+  return Math.max(CALL_MS, bound + WAIT_MARGIN_MS);
 };
 
-/** The pipe route to `device` through `provider`; `connect()` does not choose it yet. */
-export const stdioLink = (
-  settings: Settings,
-  device: string,
-  provider: PipeProvider,
-  clock: Clock = systemClock,
-): Link => {
-  let current: Promise<Opened> | undefined;
-  let live: Opened | undefined;
-  let closing: Promise<void> | undefined;
+/**
+ * One caller's calls over `line`. `closed` says whether the link they ride was closed: the line
+ * itself, unless route selection handed the line out (selected.ts). Closing it leaves the line to
+ * its other callers.
+ */
+export const lineLink = (settings: Settings, line: Line, closed = line.closing): Link => {
+  const { device, provider } = line;
   const refusal = (): Refusal | undefined => {
-    if (closing !== undefined) return linkFailure(device, "not_reached", "link_closed");
+    if (line.closing()) return linkFailure(device, "not_reached", "link_closed");
     // Refused before the pipe is opened, so not a byte reaches a pipe that is not private.
     if (settings.env_given && !provider.private) return envNotPrivate(device, provider.name);
     return undefined;
   };
-  const session = (): Promise<Opened> => {
+  const session = () => {
     const refused = refusal();
-    if (refused !== undefined) return Promise.reject(refused);
-    if (live !== undefined && !live.session.alive()) current = undefined;
-    if (current === undefined) {
-      const opening = open(settings, device, provider, clock);
-      current = opening;
-      live = undefined;
-      const forget = (): void => {
-        if (current === opening) current = undefined;
-      };
-      void opening.then((opened) => {
-        if (current === opening) live = opened;
-        return opened.session.gone.then(forget);
-      }, forget);
-    }
-    return current;
+    return refused === undefined ? line.session() : Promise.reject(refused);
   };
   const answerOf = (reply: Reply): Result<Json> => {
     try {
@@ -178,11 +92,11 @@ export const stdioLink = (
     if (limits.signal?.aborted === true)
       return { kind: "lost", phase: "not_reached", aborted: true };
     const opened = await session();
-    if (!opened.hello.ops.includes(op)) throw unsupportedOp(device, op, opened.hello);
+    if (!opened.hello.ops.includes(op)) throw unsupportedOp(device, op, opened.hello.skill_head);
     const frame = callFrame(settings, op, params, limits.byId === true);
     const sent = await opened.session.request(
       { method: "call", params: frame },
-      deadlineOf(params),
+      deadlineOf(params, limits),
       limits.signal,
     );
     return sent.kind === "lost" ? sent : answerOf(sent.reply);
@@ -190,17 +104,16 @@ export const stdioLink = (
   const failure = (lost: Lost): Refusal =>
     linkFailure(device, lost.phase, lost.aborted === true ? "aborted" : undefined);
   const call = async (op: string, params: Json, limits: CallLimits = {}): Promise<Result<Json>> => {
+    const read = opOf(op)?.retry === "read";
     try {
-      const refused = refusal();
-      if (refused !== undefined) throw refused;
-      const first = await attempt(op, params, limits);
-      if (first.kind !== "lost") return first;
-      if (first.phase === "not_reached" || first.aborted === true) throw failure(first);
-      // Written and never answered: a read is asked once more on a fresh pipe, a write never.
-      if (opOf(op)?.retry !== "read") throw unansweredWrite(device);
-      const second = await attempt(op, params, limits);
-      if (second.kind !== "lost") return second;
-      throw failure(second);
+      for (let sent = 0; ; sent += 1) {
+        const answer = await attempt(op, params, limits);
+        if (answer.kind !== "lost") return answer;
+        const unanswered = answer.phase === "unanswered" && answer.aborted !== true;
+        // Written and never answered, a write may have run: it is never sent again.
+        if (unanswered && !read) throw unansweredWrite(device);
+        if (sent > 0 || !(unanswered || answer.declined === true)) throw failure(answer);
+      }
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       return { kind: "error", error: error.body };
@@ -209,20 +122,29 @@ export const stdioLink = (
   return {
     call,
     hello: async () => (await session()).hello,
-    subscribe: (params) =>
-      pipeSubscription(
-        { device, open: session, closed: () => closing !== undefined, deadline_ms: CALL_MS },
-        params,
-      ),
-    close: () => {
-      closing ??= (async () => {
-        const opening = current;
-        current = undefined;
-        // An open that failed was answered to whoever started it; there is nothing to end.
-        const opened = await opening?.catch(() => undefined);
-        await opened?.session.farewell();
-      })();
-      return closing;
+    subscribe: (params) => {
+      const refused = refusal();
+      if (refused !== undefined) return refusedStream(refused);
+      const dial = {
+        device,
+        open: session,
+        closed,
+        deadline_ms: CALL_MS,
+        clock: line.clock,
+      };
+      return pipeSubscription(dial, params);
     },
+    close: () => Promise.resolve(),
   };
+};
+
+/** The pipe route to `device` through `provider`, on a line of its own that `close` ends. */
+export const stdioLink = (
+  settings: Settings,
+  device: string,
+  provider: PipeProvider,
+  clock: Clock = systemClock,
+): Link => {
+  const line = lineTo(settings, device, provider, clock);
+  return { ...lineLink(settings, line), close: line.close };
 };

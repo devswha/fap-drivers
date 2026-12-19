@@ -8,6 +8,7 @@ import { assertNever } from "./result.ts";
 import { reserveSlot, takeSteer, turnFiles } from "./slots.ts";
 import { storedJson } from "./publication.ts";
 import { ringBell } from "./inbox-bell.ts";
+import type { TurnResult } from "./turns.ts";
 
 export type SteerRequest = {
   readonly id: string;
@@ -147,17 +148,62 @@ export const readSteer = async (
 export const markDispatching = (threadDir: string, slot: TurnId): Promise<void> =>
   writeJson(turnFiles(threadDir, slot).steer_state, { state: "dispatching", at: now() });
 
-// The receipt is a copy of what the slot already says, for whoever watches the file. It is read
-// back from the slot and written only when missing, so any later pass over the steers finishes
-// what a runner that died right after settling one left undone, with the same answer.
-export const publishReceipt = async (threadDir: string, slot: TurnId): Promise<void> => {
-  const path = turnFiles(threadDir, slot).receipt;
-  if (existsSync(path)) return;
-  const outcome = (await readSteer(threadDir, slot))?.outcome;
-  if (outcome !== undefined) await writeJson(path, { ...outcome, at: now() });
+/** The result.json of a steer's slot when the steer went into another turn: no turn's result. */
+type SteeredResult = {
+  readonly turn_id: TurnId;
+  readonly status: "steered";
+  readonly steered_into: TurnId;
+  readonly delivery: "steer" | "uncertain";
+  readonly ended_at: string;
 };
 
-/** Ends a steer: its state first, which is the answer from then on, then the receipt. */
+// A steer's slot is numbered like a turn, so it ends like one: with a result.json. A promoted
+// steer is a turn and gets its own; any other says where the message went, or why nowhere.
+const slotResult = (
+  slot: TurnId,
+  outcome: SteerOutcome,
+): SteeredResult | TurnResult | undefined => {
+  switch (outcome.delivery) {
+    case "follow_up":
+      return undefined;
+    case "steer":
+    case "uncertain":
+      return {
+        turn_id: slot,
+        status: "steered",
+        steered_into: outcome.turn_id,
+        delivery: outcome.delivery,
+        ended_at: now(),
+      };
+    case "failed":
+      return {
+        turn_id: slot,
+        status: "error",
+        response: "",
+        error: outcome.error,
+        ended_at: now(),
+      };
+    default:
+      return assertNever(outcome);
+  }
+};
+
+// The slot's result and the receipt are copies of what the slot already says, for whoever reads
+// the turns or watches the receipt, the result first so a seen receipt has one beside it. Each is
+// read back from the slot and written only when missing, so any later pass over the steers
+// finishes what a runner that died right after settling one left undone, with the same answer.
+export const publishSettlement = async (threadDir: string, slot: TurnId): Promise<void> => {
+  const files = turnFiles(threadDir, slot);
+  if (existsSync(files.receipt) && (existsSync(files.result) || existsSync(files.request))) return;
+  const outcome = (await readSteer(threadDir, slot))?.outcome;
+  if (outcome === undefined) return;
+  const result = slotResult(slot, outcome);
+  if (result !== undefined && !existsSync(files.result))
+    await writeJson(files.result, result, "result");
+  if (!existsSync(files.receipt)) await writeJson(files.receipt, { ...outcome, at: now() });
+};
+
+/** Ends a steer: its state first, which is the answer from then on, then its result and receipt. */
 export const settleSteer = async (
   threadDir: string,
   slot: TurnId,
@@ -165,5 +211,5 @@ export const settleSteer = async (
 ): Promise<void> => {
   if (!(await takeSteer(threadDir, slot))) return;
   await writeJson(turnFiles(threadDir, slot).steer_state, { ...settlement, at: now() });
-  await publishReceipt(threadDir, slot);
+  await publishSettlement(threadDir, slot);
 };

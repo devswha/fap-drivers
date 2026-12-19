@@ -5,7 +5,7 @@ import type { CreateInput } from "./create-params.ts";
 import { requireSharedEnv, threadDriver } from "./drivers.ts";
 import type { Settings } from "./env.ts";
 import { checkHanded } from "./handed.ts";
-import { conflict, fingerprint, remember, type Call, type Made } from "./idempotency.ts";
+import { conflict, matchesFingerprint, remember, type Call, type Made } from "./idempotency.ts";
 import { TurnId } from "./ids.ts";
 import { ensureRunner } from "./launch.ts";
 import { cached, receiptFrom, Refusal } from "./result.ts";
@@ -81,7 +81,7 @@ export const finishBuilt = async (
   message: string | undefined,
   record: ThreadRecord,
 ): Promise<Created> => {
-  if (record.idempotency_fingerprint !== fingerprint(call)) throw conflict(call);
+  if (!matchesFingerprint(call, record.idempotency_fingerprint)) throw conflict(call);
   await checkHanded(settings, record, await threadDriver(record));
   const dir = threadPath(settings.stateDir, record.thread);
   const first = TurnId("t0001");
@@ -116,7 +116,10 @@ export const keptBy = async (
   // A fork the receiver asked for and lost is its own evidence: no thread record says otherwise.
   if (details?.["reason"] === "fork_indeterminate") return error;
   const kept = await recordUnder(settings, call.key);
-  const mine = kept?.idempotency_fingerprint === fingerprint(call) ? kept.thread : null;
+  const mine =
+    kept !== undefined && matchesFingerprint(call, kept.idempotency_fingerprint)
+      ? kept.thread
+      : null;
   return new Refusal(code, message, {
     ...(next_action === undefined ? {} : { next_action }),
     details: { ...details, stored: mine },

@@ -69,6 +69,7 @@ const toolsNode = (
     queued: null,
     cost_usd: null,
     tokens: null,
+    watched: null,
     origin,
     ancestors: origin.ancestors,
     truncated: origin.truncated,

@@ -1,5 +1,7 @@
 import type { Level, Preset } from "../driver/capabilities.ts";
+import type { CheckReceipt } from "./checks.ts";
 import { eventsFile } from "./events.ts";
+import type { Failures } from "./failures.ts";
 import type { ThreadId, TurnId } from "./ids.ts";
 import type { Origin } from "./origin.ts";
 import { readSession, threadPath, type ThreadRecord } from "./store.ts";
@@ -29,6 +31,10 @@ export type TurnView = {
   readonly usage?: Usage;
   readonly cost_usd?: number;
   readonly duration_seconds?: number;
+  /** The turn's failed tool calls, once it has ended (core/failures.ts). */
+  readonly failures?: Failures;
+  /** The runner's receipts for the thread's checks: observations beside the turn's status. */
+  readonly checks?: readonly CheckReceipt[];
 };
 
 export type ThreadView = {
@@ -77,6 +83,8 @@ export const turnView = (threadDir: string, state: TurnState): TurnView => {
     ...(result?.duration_seconds === undefined
       ? {}
       : { duration_seconds: result.duration_seconds }),
+    ...(result?.failures === undefined ? {} : { failures: result.failures }),
+    ...(result?.checks === undefined ? {} : { checks: result.checks }),
   };
 };
 

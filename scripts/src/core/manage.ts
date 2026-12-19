@@ -1,25 +1,19 @@
-import { ownerAddress } from "./target.ts";
-import { requireCapability, type Level } from "../driver/capabilities.ts";
+import type { Infer } from "../../vendor/surface/index.ts";
+import type { inputs } from "../ops/fields.ts";
+import type { Parsed } from "../ops/parse.ts";
+import { requireCapability } from "../driver/capabilities.ts";
 import type { Driver, Model, Reconfigure } from "../driver/contract.ts";
 import { checkModel, findDriver, hookContext, modelSurface, threadDriver } from "./drivers.ts";
 import { hookOutcome } from "./handed.ts";
 import { handedHost, harnessBinary, hostOf, type Settings } from "./env.ts";
-import { asText, now } from "./files.ts";
+import { now } from "./files.ts";
 import { checkPublication } from "./publication.ts";
-import { cached, cachedRefusal, receiptFrom, Refusal } from "./result.ts";
-import {
-  addressedCall,
-  claimKey,
-  releaseKey,
-  remember,
-  recordedKey,
-  rememberRefusal,
-} from "./idempotency.ts";
-import { targeted, withOperation } from "./operation.ts";
+import { cached, Refusal } from "./result.ts";
+import { keyedCall, replayed } from "./keyed.ts";
 import { firstView } from "./view-codec.ts";
 import { loadRecords, readSession, saveRecord, threadPath, type ThreadRecord } from "./store.ts";
-import { checkNames, locate, requireOpen, type Located } from "./target.ts";
-import { threadView, type ThreadStatus, type ThreadView } from "./views.ts";
+import { checkNames, requireOpen, type Located } from "./target.ts";
+import { threadView, type ThreadView } from "./views.ts";
 
 type Address = {
   readonly thread: string;
@@ -27,22 +21,12 @@ type Address = {
   readonly idempotency_key?: string;
 };
 
-export type ListParams = {
-  /** Default: running and idle, which leaves out archived threads. */
-  readonly state?: readonly ThreadStatus[];
-  /** List threads of every workspace on this machine, not only the caller's. */
-  readonly all_scope?: boolean;
-};
-
-export type RenameParams = Address & { readonly name?: string; readonly alias?: string };
-/** `provider` joins the model as `provider/model`. */
-export type SetModelParams = Address & { readonly model: string; readonly provider?: string };
-/** Only `scope: "session"` is honored: a harness applies a level to its whole session. */
-export type SetReasoningParams = Address & {
-  readonly level: Level;
-  readonly scope?: "session" | "turn";
-};
-export type ModelsParams = { readonly harness: string; readonly refresh?: boolean };
+// Each call's input as its parser hands it over (`ops/fields.ts`).
+export type ListParams = Parsed<Infer<typeof inputs.thread_list>>;
+export type RenameParams = Parsed<Infer<typeof inputs.thread_rename>>;
+export type SetModelParams = Parsed<Infer<typeof inputs.thread_set_model>>;
+export type SetReasoningParams = Parsed<Infer<typeof inputs.thread_set_reasoning>>;
+export type ModelsParams = Parsed<Infer<typeof inputs.models>>;
 
 export type Listed = {
   readonly threads: readonly ThreadView[];
@@ -82,53 +66,17 @@ const update = async (
   return updated;
 };
 
-// A keyed update is one operation (operation.ts) over its key and its thread, from its claim to its
-// key's entry, written before the operation lets go: idle is never answered while that entry still
-// says pending, and a refusal withdraws the key inside it. A key already used names its thread by
-// id, so a replay answers for it whatever the address names by now.
-const keyedUpdate = async (
+// A keyed update answers its first view again (keyed.ts).
+const keyedUpdate = (
   settings: Settings,
   op: string,
   params: Address,
   work: (located: Located) => Promise<Updated>,
-) => {
-  const call = addressedCall(op, params);
-  const owner = async () =>
-    call === undefined ? undefined : (await recordedKey(settings.stateDir, call))?.thread;
-  const thread = {
-    address: params.thread,
-    owner,
-    ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
-  };
-  return withOperation(settings, { keys: [call], thread }, async (located) => {
-    if (call === undefined) return work(targeted(located));
-    const claim = await claimKey(settings.stateDir, call);
-    if (claim.kind === "made") {
-      // The caller's scope applies to the key's original thread too, however it became known.
-      await locate(
-        settings,
-        ownerAddress(params.thread, claim.made.thread, settings),
-        params.all_scope,
-      );
-      if (!claim.made.first)
-        throw new Refusal("idempotency_conflict", "The original update receipt is missing.");
-      return receiptFrom(undefined, asText(claim.made.first["warning"]), {
-        first: { thread: firstView(claim.made.first) },
-      });
-    }
-    try {
-      const first = await work(targeted(located));
-      return await cached(first, () =>
-        remember(settings.stateDir, call, { thread: first.thread.thread, first }),
-      );
-    } catch (error) {
-      if (error instanceof Refusal && error.body.details?.["reason"] === "delivery_unknown")
-        throw await cachedRefusal(error, () => rememberRefusal(settings.stateDir, call, error));
-      await releaseKey(settings.stateDir, call);
-      throw error;
-    }
+) =>
+  keyedCall(settings, op, params, work, {
+    thread: (first) => first.thread.thread,
+    replay: (stored) => replayed({ thread: firstView(stored) }, stored["warning"]),
   });
-};
 
 export const renameThread = async (settings: Settings, params: RenameParams) => {
   const { name, alias } = params;
@@ -184,13 +132,8 @@ export const setModel = (settings: Settings, params: SetModelParams) =>
     );
   });
 
-export const setReasoning = async (settings: Settings, params: SetReasoningParams) => {
-  const thread = {
-    address: params.thread,
-    ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
-  };
-  return withOperation(settings, { thread }, async (located) => {
-    const { record } = targeted(located);
+export const setReasoning = (settings: Settings, params: SetReasoningParams) =>
+  keyedUpdate(settings, "thread_set_reasoning", params, async ({ record }) => {
     const open = requireOpen(record);
     if (params.scope === "turn") {
       throw new Refusal("unsupported", "A reasoning level applies to the whole session.", {
@@ -207,7 +150,6 @@ export const setReasoning = async (settings: Settings, params: SetReasoningParam
       }),
     );
   });
-};
 
 // Nothing is cached, so every call already reads the harness's current list; `refresh` is
 // accepted for the thread tools' shape.

@@ -1,8 +1,9 @@
-import { appendFileSync } from "node:fs";
-import { readFile, truncate } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { appendEvent } from "./event-append.ts";
 import { join } from "node:path";
 import type { HarnessEvent, Usage } from "../driver/contract.ts";
-import { asNumber, hasCode, isRecord, now, type Json } from "./files.ts";
+import { tallyFailures, type Failures } from "./failures.ts";
+import { hasCode, isRecord, now, type Json } from "./files.ts";
 import type { TurnId } from "./ids.ts";
 import { maskJson } from "./redact.ts";
 import { storedJson } from "./publication.ts";
@@ -70,30 +71,23 @@ export const endedTurns = async (threadDir: string): Promise<Set<string>> => {
   return ended;
 };
 
-export type EventLog = { readonly append: (turn_id: TurnId, body: EventBody) => void };
+export type EventLog = {
+  readonly append: (turn_id: TurnId, body: EventBody) => void;
+  /** Appends a turn's `turn_ended` unless the log already has one; answers whether it did. */
+  readonly end: (turn_id: TurnId, body: Extract<EventBody, { kind: "turn_ended" }>) => boolean;
+};
 
-// A runner that died mid-write leaves an unterminated last line. It is cut off before anything
-// is appended, so the next line starts clean and `seq` continues from the last complete event.
+// Every writer of the log appends through appendEvent (event-append.ts), which gives out `seq`.
 // `hide`: values no event of this log may hold (a runner's handed values), hidden wherever they are.
-export const openEventLog = async (
-  threadDir: string,
-  hide: readonly string[] = [],
-): Promise<EventLog> => {
+export const openEventLog = (threadDir: string, hide: readonly string[] = []): EventLog => {
   const path = eventsFile(threadDir);
-  const text = await readText(path);
-  const complete = text.endsWith("\n") ? text : text.slice(0, text.lastIndexOf("\n") + 1);
-  if (complete.length !== text.length) {
-    await truncate(path, Buffer.byteLength(complete));
-  }
-  const last = complete.trimEnd().split("\n").at(-1) ?? "";
-  let seq = asNumber(parseLine(last)?.["seq"]) ?? 0;
-  // Appended synchronously, so two events of one turn can never land out of order.
+  const line = (turn_id: TurnId, body: EventBody) => (seq: number) =>
+    storedJson(path, maskJson(hide, { seq, turn_id, at: now(), ...body }), "event");
   return {
     append: (turn_id, body) => {
-      seq += 1;
-      const event = { seq, turn_id, at: now(), ...body };
-      appendFileSync(path, storedJson(path, maskJson(hide, event), "event"));
+      appendEvent(path, line(turn_id, body));
     },
+    end: (turn_id, body) => appendEvent(path, line(turn_id, body), turn_id),
   };
 };
 
@@ -101,6 +95,8 @@ export type Narrator = {
   readonly emit: (event: HarnessEvent) => void;
   /** Writes the text gathered so far as one `assistant` event. */
   readonly flush: () => void;
+  /** The turn's failed tool calls so far, folded as their events pass. */
+  readonly failures: () => Failures;
 };
 
 // A harness streams its answer in pieces. Consecutive text pieces are joined into one
@@ -108,6 +104,7 @@ export type Narrator = {
 export const narrate = (log: EventLog, turn_id: TurnId): Narrator => {
   let text = "";
   const tools = new Map<string, string>();
+  const tally = tallyFailures();
   const write = (body: EventBody): void => {
     log.append(turn_id, body);
   };
@@ -127,6 +124,7 @@ export const narrate = (log: EventLog, turn_id: TurnId): Narrator => {
       case "tool_start":
         flush();
         tools.set(event.id, event.name);
+        tally.started(event);
         write({
           kind: "tool",
           name: event.name,
@@ -134,6 +132,7 @@ export const narrate = (log: EventLog, turn_id: TurnId): Narrator => {
         });
         return;
       case "tool_end":
+        tally.ended(event);
         write({
           kind: "tool",
           name: tools.get(event.id) ?? event.id,
@@ -155,5 +154,5 @@ export const narrate = (log: EventLog, turn_id: TurnId): Narrator => {
         assertNever(event);
     }
   };
-  return { emit, flush };
+  return { emit, flush, failures: tally.failures };
 };

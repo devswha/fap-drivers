@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, REPORT_SCHEMA, type Harness } from "../sdk.ts";
-import { isRecord } from "../src/core/files.ts";
+import { isRecord, readJson, writeJson } from "../src/core/files.ts";
 import { ThreadId } from "../src/core/ids.ts";
 import { threadPath } from "../src/core/store.ts";
 import { strictSchemaProblem } from "../src/core/strict-schema.ts";
@@ -160,15 +160,27 @@ test("exec refuses a schema strict output would refuse at create and at send, an
 });
 
 // agy has no strict_schema, app-server-own has it: neither refuses a send over a stored schema it
-// cannot parse, so the turn is queued and the runner settles it as an error, as before the check.
+// cannot parse or read, so the turn is queued and the runner settles it as an error, as before the
+// check.
+const corrupt = (thread: string) => writeFileSync(schemaFile(thread), "{");
+const unreadable = (thread: string) => {
+  rmSync(schemaFile(thread));
+  mkdirSync(schemaFile(thread));
+};
 test.each([
-  ["agy", { harness: "agy" }],
-  ["codex app-server-own", { harness: "codex", surface: "app-server-own" }],
+  ["agy", "corrupt", { harness: "agy" }, corrupt],
+  ["codex app-server-own", "corrupt", { harness: "codex", surface: "app-server-own" }, corrupt],
+  [
+    "codex app-server-own",
+    "unreadable",
+    { harness: "codex", surface: "app-server-own" },
+    unreadable,
+  ],
 ] as const)(
-  "a send on %s over a corrupt stored schema queues its turn for the runner to settle",
-  async (_, target) => {
+  "a send on %s over a stored schema that is %s queues its turn for the runner to settle",
+  async (_, _how, target, spoil) => {
     const { thread } = ok(await client.thread_create({ ...target, json_schema: STRICT })).thread;
-    writeFileSync(schemaFile(thread), "{");
+    spoil(thread);
     const sent = await client.thread_send({ thread, message: "go" });
     await quiet(client, thread);
     const read = ok(await client.thread_read({ thread }));
@@ -179,6 +191,26 @@ test.each([
   },
   60_000,
 );
+
+test("a send over a stored schema path the system cannot take as one fails, and queues no turn", async () => {
+  const { thread } = ok(
+    await client.thread_create({
+      harness: "codex",
+      surface: "app-server-own",
+      json_schema: STRICT,
+    }),
+  ).thread;
+  const record = join(threadPath(join(rig.base, "state"), ThreadId(thread)), "thread.json");
+  await writeJson(record, { ...(await readJson(record)), json_schema_path: "schema\u0000.json" });
+
+  const sent = await client.thread_send({ thread, message: "go" }).then(
+    (answer) => answer.kind,
+    (error: unknown) => (error instanceof TypeError ? "TypeError" : error),
+  );
+  const read = ok(await client.thread_read({ thread }));
+
+  expect({ sent, turn: read.turn }).toEqual({ sent: "TypeError", turn: undefined });
+});
 
 test("a strict caller schema reaches codex's turn/start unchanged", async () => {
   const { thread } = ok(

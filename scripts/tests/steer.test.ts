@@ -265,3 +265,26 @@ test("a keyed steer whose sender died before indexing it is found again, not inj
   expect(String(Reflect.get(sent, "receipt_path"))).toContain(`/turns/${slot}/`);
   expect((await readTurns(dir)).steers.map((steer) => steer.slot)).toEqual([slot]);
 });
+
+test.each([
+  ["rpc", "steer", "t0001"],
+  ["print", "follow_up", "t0002"],
+] as const)(
+  "auto on a running %s thread is a %s: a harness that steers is steered, another queues",
+  async (mode, delivery, turn_id) => {
+    const dir = await rig.thread({ mode });
+    rig.hold();
+    await rig.queue(dir, "a");
+    const running = runThread(dir);
+    expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+
+    // Answered while the turn is still held: a steer once the harness took it, a queue at once.
+    const sent = ok(await client.thread_send({ thread: basename(dir), message: "also" }));
+    rig.release();
+    await running;
+    await quiet(client, basename(dir));
+
+    expect(sent).toMatchObject({ delivery, turn_id });
+  },
+  60_000,
+);

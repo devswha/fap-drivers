@@ -27,9 +27,25 @@ const NOUNS: Readonly<Record<string, string>> = {
   object: "an object",
 };
 
+// The bounds a number takes, as a refusal says them: " from 1 to 600000", " of at least 0".
+const range = (schema: JsonSchema): string => {
+  const { minimum, maximum } = schema;
+  const low = typeof minimum === "number" ? minimum : undefined;
+  const high = typeof maximum === "number" ? maximum : undefined;
+  if (low !== undefined && high !== undefined) return ` from ${low} to ${high}`;
+  if (low !== undefined) return ` of at least ${low}`;
+  return high === undefined ? "" : ` of at most ${high}`;
+};
+
+const outside = (schema: JsonSchema, value: unknown): boolean =>
+  typeof value === "number" &&
+  ((typeof schema["minimum"] === "number" && value < schema["minimum"]) ||
+    (typeof schema["maximum"] === "number" && value > schema["maximum"]));
+
 // What a value of the schema's type is called: what a value of another type is told it must be.
 const noun = (schema: JsonSchema): string => {
-  if (schema["type"] !== "array") return NOUNS[String(schema["type"])] ?? "a value";
+  if (schema["type"] !== "array")
+    return `${NOUNS[String(schema["type"])] ?? "a value"}${range(schema)}`;
   return schemaOf(schema["items"])["type"] === "string" ? "a list of strings" : "a list";
 };
 
@@ -94,7 +110,7 @@ const decode = (schema: JsonSchema, value: unknown, key: string): Decoded => {
     if (decoded !== undefined && !(isProblem(decoded) && decoded.key === key)) return decoded;
     return { key, phrase: allowed(key, schema) };
   }
-  if (!fits(schema["type"], value)) return { key, phrase: noun(schema) };
+  if (!fits(schema["type"], value) || outside(schema, value)) return { key, phrase: noun(schema) };
   const values = schema["enum"];
   if (Array.isArray(values) && !values.includes(value))
     return { key, phrase: allowed(key, schema) };
@@ -115,6 +131,12 @@ const parsedBy = <I>(_input: Schema<I>, decoded: Decoded): decoded is { value: P
  * A call's parameters, read against its input schema (fields.ts): a name a closed input does not
  * declare is refused before anything else, then every field is read in declared order and the first
  * wrong one is refused. Every refusal is `invalid_arguments`.
+ *
+ * The schema is read here, not through the vendored validator (`problems`, vendor/surface): that
+ * one lists every wrong field at once, each as a path and a phrase of its own, knows no default and
+ * takes null as a value, while a refusal here names the first wrong field in declared order in the
+ * words its callers already read (tests/params-golden.test.ts). tests/parse-agreement.test.ts holds
+ * the two to one verdict: an input is taken here exactly when `problems` finds nothing in it.
  */
 export const parseInput = <I extends object>(input: Schema<I>, json: Json): Parsed<I> => {
   const names = accepted(input);

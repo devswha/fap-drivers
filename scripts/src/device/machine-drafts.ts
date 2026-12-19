@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import type { Settings } from "../core/env.ts";
-import { deviceKey, LABEL_HOST, machineId } from "../core/origin.ts";
+import { cutKey, deviceKey, LABEL_HOST, machineId } from "../core/origin.ts";
 import type { Relay, RelayDevice, RosterRow } from "./roster.ts";
 
 // The machines a name is resolved among (device/machines.ts), drafted from this machine's names,
@@ -14,6 +14,11 @@ export type SelfNames = {
   readonly hosts: readonly string[];
   /** The machine id this machine prints in its node ids; written so, it names this machine. */
   readonly printed?: string;
+  /**
+   * The ids a skill from before #87 cut its long names to (core/origin.ts `cutKey`); none for a
+   * machine whose names all fit an address.
+   */
+  readonly cuts?: readonly string[];
 };
 
 export type Draft = {
@@ -24,10 +29,18 @@ export type Draft = {
   /** Its roster names and hosts as written (ignoring case and `.local`): a relay name joins by these. */
   readonly plain?: ReadonlySet<string>;
   readonly hosts: Set<string>;
+  /** Hosts its roster rows carry with other rows: such a host names none of them alone. */
+  readonly shared?: ReadonlySet<string>;
   readonly rows: RelayRow[];
+  /** The ids a skill from before #87 cut its long names to: each still names it, after its names. */
+  readonly cuts?: Set<string>;
 };
 
-export const shortOf = (id: string): string => id.split(".")[0] ?? id;
+// The ids a skill from before #87 gave those of `names` too long for an address (`cutKey`).
+const cutsOf = (names: readonly string[]): string[] =>
+  names.flatMap((name) => (cutKey(name) === deviceKey(name) ? [] : [cutKey(name)]));
+
+const shortOf = (id: string): string => id.split(".")[0] ?? id;
 
 export const shortsOf = (hosts: Iterable<string>): Set<string> =>
   new Set([...hosts].filter((host) => host.includes(".")).map(shortOf));
@@ -44,28 +57,63 @@ export const ownNames = (settings: Settings, host = hostname()): SelfNames => {
   const hosts = [deviceKey(host)];
   if (given !== undefined && LABEL_HOST.test(given)) hosts.push(deviceKey(given));
   const printed = machineId(settings.env, host);
-  return { names: given === undefined ? names : [...names, deviceKey(given)], hosts, printed };
+  const written = given === undefined ? [host] : [host, given];
+  return {
+    names: given === undefined ? names : [...names, deviceKey(given)],
+    hosts,
+    printed,
+    cuts: cutsOf(written),
+  };
+};
+
+/**
+ * How each roster row is written: its name, which is the machine, and its host, an alias spelling
+ * only while no other row carries it (machines made from one template often share a host name).
+ */
+export const rosterSpellings = (
+  rows: readonly RosterRow[],
+): ((row: RosterRow) => {
+  readonly written: string[];
+  readonly host?: string;
+  readonly shared?: string;
+}) => {
+  const carried = new Map<string, number>();
+  for (const { host } of rows)
+    if (host !== undefined) carried.set(deviceKey(host), (carried.get(deviceKey(host)) ?? 0) + 1);
+  return ({ name, host }) =>
+    host !== undefined && carried.get(deviceKey(host)) === 1
+      ? { written: [name, host], host }
+      : { written: [name], ...(host === undefined ? {} : { shared: host }) };
 };
 
 export const rosterDrafts = (rows: readonly RosterRow[], here: Draft): Draft[] => {
-  const hosts = new Map<string, RosterRow[]>();
+  const spelled = rosterSpellings(rows);
+  const machines = new Map<string, RosterRow[]>();
   for (const row of rows) {
-    const key =
-      row.host === undefined ? `row:${deviceKey(row.name)}` : `host:${deviceKey(row.host)}`;
-    hosts.set(key, [...(hosts.get(key) ?? []), row]);
+    const key = `row:${deviceKey(row.name)}`;
+    machines.set(key, [...(machines.get(key) ?? []), row]);
   }
-  return [...hosts].flatMap(([key, same]): Draft[] => {
+  return [...machines].flatMap(([key, same]): Draft[] => {
     // Its names as machine ids and as written: a pointer keeps the reach's `builder[CLI]` as is.
-    const written = same.flatMap((row) => [row.name, row.host ?? row.name]);
+    const written = same.flatMap((row) => spelled(row).written);
     const names = new Set([...written.map(deviceKey), ...written.map(plainOf)]);
+    const cuts = cutsOf(written);
     // A row naming this machine is this machine: its other names are this machine's too.
     if ([...names].some((name) => here.names.has(name))) {
       for (const name of names) here.names.add(name);
+      for (const cut of cuts) here.cuts?.add(cut);
       return [];
     }
     const reached = same.find((row) => row.state === "connected") ?? same[0];
-    const hostNames = same.flatMap((row) => (row.host === undefined ? [] : [deviceKey(row.host)]));
-    const plain = new Set(same.flatMap((row) => [row.name, row.host ?? row.name]).map(plainOf));
+    const hostNames = same.flatMap((row) => {
+      const { host } = spelled(row);
+      return host === undefined ? [] : [deviceKey(host)];
+    });
+    const plain = new Set(written.map(plainOf));
+    const shared = same.flatMap((row) => {
+      const { shared: host } = spelled(row);
+      return host === undefined ? [] : [deviceKey(host)];
+    });
     return [
       {
         kind: "device",
@@ -74,7 +122,9 @@ export const rosterDrafts = (rows: readonly RosterRow[], here: Draft): Draft[] =
         names,
         plain,
         hosts: new Set(hostNames),
+        ...(shared.length === 0 ? {} : { shared: new Set(shared) }),
         rows: [],
+        cuts: new Set(cuts),
       },
     ];
   });

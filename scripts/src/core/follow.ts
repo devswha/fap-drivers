@@ -1,3 +1,4 @@
+import type { Params } from "../device/client-types.ts";
 import { workSequence } from "./writers.ts";
 import { eventsFile, type StoredEvent } from "./events.ts";
 import type { Settings } from "./env.ts";
@@ -8,6 +9,7 @@ import { watchPaths } from "./tail.ts";
 import { locate } from "./target.ts";
 import { eventReader } from "./transcript.ts";
 import { readTurns } from "./turns.ts";
+import { holdWatch } from "./watchers.ts";
 
 export type FollowOptions = {
   /** End the stream, after an `idle` event, once no runner holds the thread. */
@@ -20,10 +22,8 @@ export type FollowOptions = {
   readonly from_seq?: number;
 };
 
-export type EventsParams = FollowOptions & {
-  readonly thread: string;
-  readonly all_scope?: boolean;
-};
+/** A thread's event stream as its schema (`inputs.events`, ops/fields.ts) types it. */
+export type EventsParams = Params<"events">;
 
 /** One event of a followed thread, or a notice about following it (a dropped subscription). */
 export type WatchLine =
@@ -83,27 +83,35 @@ export async function* followThread(
   let cursor = options.cursor === true;
   const pick = (events: readonly StoredEvent[]): ThreadEvent[] =>
     events.filter(wanted).flatMap((event) => shown(event) ?? []);
-  while (!options.signal?.aborted) {
-    const changes = watchPaths([...workPaths(threadDir), eventsFile(threadDir)]);
-    options.signal?.addEventListener("abort", changes.close);
-    try {
-      const { active, seq: observed } = await observeWork(settings, threadDir);
-      const batch = await read();
-      if (cursor) {
-        cursor = false;
-        yield { kind: "cursor", seq: cursorOf(batch, wanted, options.from_seq) };
+  // The fleet counts this stream as a watcher of the thread from its first wait for a change
+  // until it ends; a stream that reads once and ends watched nothing and marks nothing.
+  let release: (() => Promise<void>) | undefined;
+  try {
+    while (!options.signal?.aborted) {
+      const changes = watchPaths([...workPaths(threadDir), eventsFile(threadDir)]);
+      options.signal?.addEventListener("abort", changes.close);
+      try {
+        const { active, seq: observed } = await observeWork(settings, threadDir);
+        const batch = await read();
+        if (cursor) {
+          cursor = false;
+          yield { kind: "cursor", seq: cursorOf(batch, wanted, options.from_seq) };
+        }
+        yield* pick(batch);
+        if (options.until_idle === true && !active) {
+          if (workSequence(threadDir) !== observed) continue;
+          yield { kind: "idle" };
+          return;
+        }
+        release ??= await holdWatch(threadDir);
+        await changes.next();
+      } finally {
+        options.signal?.removeEventListener("abort", changes.close);
+        changes.close();
       }
-      yield* pick(batch);
-      if (options.until_idle === true && !active) {
-        if (workSequence(threadDir) !== observed) continue;
-        yield { kind: "idle" };
-        return;
-      }
-      await changes.next();
-    } finally {
-      options.signal?.removeEventListener("abort", changes.close);
-      changes.close();
     }
+  } finally {
+    await release?.();
   }
 }
 
@@ -159,5 +167,3 @@ export const startSeq = async (settings: Settings, params: EventsParams): Promis
   const events = await eventReader(threadDir)();
   return cursorOf(events, wanted, params.from_seq);
 };
-
-export { followEvents } from "../link/follow.ts";

@@ -20,6 +20,16 @@ export type Brief = {
   };
   /** Acceptance criteria you will check yourself afterwards. */
   readonly done?: readonly string[];
+  /** The id of the task this child works, so its report and its result name the same task. */
+  readonly task?: string;
+  /** Which try at the task this is: 1 for the first, higher after a retry. */
+  readonly attempt?: number;
+  /** What must be finished before the work that depends on it starts. */
+  readonly waits_for?: readonly string[];
+  /** What is already done or installed and must be reused, not redone. */
+  readonly reuse?: readonly string[];
+  /** Where the child reports, and the file it writes its result into. */
+  readonly report?: { readonly to: string; readonly result_file?: string };
 };
 
 const DEFAULT_WIDTHS = [390, 1440];
@@ -32,6 +42,24 @@ const bullets = (items: readonly string[] | undefined): string[] =>
 
 const labelled = (label: string, items: readonly string[] | undefined): string[] =>
   items === undefined || items.length === 0 ? [] : [`${label}: ${items.join(", ")}`];
+
+const lane = (brief: Brief): string[] => [
+  ...(brief.task === undefined ? [] : [`Task: ${brief.task}`]),
+  ...(brief.attempt === undefined ? [] : [`Attempt: ${brief.attempt}`]),
+];
+
+const led = (lead: string, items: readonly string[] | undefined): string[] =>
+  items === undefined || items.length === 0 ? [] : [lead, ...bullets(items)];
+
+const result = ({ report }: Brief): string[] =>
+  report === undefined
+    ? []
+    : [
+        `Report to: ${report.to}`,
+        ...(report.result_file === undefined
+          ? []
+          : [`Write the same final report into ${report.result_file}.`]),
+      ];
 
 const verification = (brief: Brief): string[] => {
   const commands = bullets(brief.verify);
@@ -74,6 +102,12 @@ const rules = (brief: Brief): string[] => {
  */
 export const brief = (input: Brief): string =>
   [
+    ...tagged("lane", lane(input)),
+    ...tagged(
+      "waits_for",
+      led("Wait for these before the work that depends on them:", input.waits_for),
+    ),
+    ...tagged("reuse", led("Reuse these instead of redoing them:", input.reuse)),
     ...tagged("context", input.context === undefined ? [] : [input.context.trim()]),
     ...tagged("contract", input.contract === undefined ? [] : [input.contract.trim()]),
     ...tagged("files", [
@@ -84,6 +118,7 @@ export const brief = (input: Brief): string =>
     ...tagged("constraints", bullets(input.constraints)),
     ...tagged("verification", verification(input)),
     ...tagged("acceptance", bullets(input.done)),
+    ...tagged("result", result(input)),
     ...tagged("task", [input.goal.trim()]),
     ...tagged("rules", rules(input)),
   ]

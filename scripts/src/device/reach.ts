@@ -1,3 +1,4 @@
+import { signalGroup } from "../core/child.ts";
 import { childEnv, type Settings } from "../core/env.ts";
 import { hasCode } from "../core/files.ts";
 import { checkReachName } from "../core/target.ts";
@@ -42,16 +43,35 @@ const locate = (settings: Settings, program: string): string | null => {
   return PATH === undefined ? Bun.which(program) : Bun.which(program, { PATH });
 };
 
-export const transportOf = (settings: Settings): Transport => {
+// The transport this caller can run a command on another machine with: the one it names, else
+// herdr-core when hc is installed, else ssh when ssh is.
+const availableTransport = (settings: Settings): Transport | undefined => {
   const forced = TRANSPORTS.find((name) => name === settings.env["OMO_HARNESS_TRANSPORT"]);
   if (forced !== undefined) return forced;
   if (locate(settings, "hc") !== null) return "hc";
   if (locate(settings, "ssh") !== null) return "ssh";
+  return undefined;
+};
+
+export const transportOf = (settings: Settings): Transport => {
+  const transport = availableTransport(settings);
+  if (transport !== undefined) return transport;
   throw new Refusal("unsupported", "Reaching another machine needs herdr-core (hc) or ssh.", {
     next_action: "Install one of them, or run this call on that machine itself.",
     details: { reason: "no_transport" },
   });
 };
+
+/**
+ * The transport a device thread's pointer (`reach`) and its creator's origin (`via`) name: this
+ * caller's, else `ssh`. They never name the route a call takes, which link/select.ts chooses per
+ * caller and device, and nothing routes by them; they hold a value every skill reads, because an
+ * older one takes any other `reach` for a corrupt pointer and any other `via` for a bad origin. A
+ * caller with neither hc nor ssh reaches other machines over pipes alone (a provider passed to
+ * connect({ pipes }), a command in links.json), and of the two ssh is the one that holds a pipe.
+ */
+export const recordedTransport = (settings: Settings): Transport =>
+  availableTransport(settings) ?? "ssh";
 
 const SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
 
@@ -109,12 +129,9 @@ export const runOn = (settings: Settings, command: RemoteCommand): Promise<Outpu
 export const LOCAL = "local";
 
 /** Runs a POSIX shell script on this machine (`local`) or on a device. */
-export const runScript = (
-  settings: Settings,
-  command: Omit<RemoteCommand, "stdin">,
-): Promise<Output> =>
+export const runScript = (settings: Settings, command: RemoteCommand): Promise<Output> =>
   command.device === LOCAL
-    ? capture(settings, ["sh", "-c", command.script, "sh", ...(command.args ?? [])])
+    ? capture(settings, ["sh", "-c", command.script, "sh", ...(command.args ?? [])], command.stdin)
     : runOn(settings, { ...command, device: checkReachName(command.device) });
 
 const streamArgv = (settings: Settings, name: string, line: string): string[] => {
@@ -140,12 +157,6 @@ const streamArgv = (settings: Settings, name: string, line: string): string[] =>
   }
 };
 
-/** The command line that runs a shell line on a device for as long as it prints. */
-export const streamOn = (settings: Settings, device: string, line: string): string =>
-  streamArgv(settings, device, line)
-    .map((arg) => (/^[\w./=:-]+$/.test(arg) ? arg : quote(arg)))
-    .join(" ");
-
 async function* splitLines(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   let rest = "";
@@ -158,8 +169,14 @@ async function* splitLines(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<st
 }
 
 // The reach leads its own process group, so stopping it also ends whatever the stand-in or a
-// local shell started under it, and nothing outlives the subscription.
-export const streamFrom = (settings: Settings, device: string, line: string): Stream => {
+// local shell started under it, and nothing outlives the subscription. `signal` ends that group (a
+// test hands in what the system answers).
+export const streamFrom = (
+  settings: Settings,
+  device: string,
+  line: string,
+  signal: typeof signalGroup = signalGroup,
+): Stream => {
   const child = Bun.spawn(resolveProgram(settings, streamArgv(settings, device, line)), {
     env: childEnv(settings.env),
     stdin: "ignore",
@@ -187,9 +204,13 @@ export const streamFrom = (settings: Settings, device: string, line: string): St
     stop: async () => {
       if (child.exitCode === null && child.signalCode === null) {
         try {
-          process.kill(-child.pid, "SIGTERM");
+          signal(child.pid, "SIGTERM");
         } catch (error) {
-          if (!hasCode(error, "ESRCH")) throw error;
+          // A reach that exited on its own (a link that dropped, a far end that finished) is not
+          // reaped yet when its output ends, so its group holds only exited processes. macOS
+          // refuses to signal such a group (EPERM) where Linux takes it: the group is ending either
+          // way, and its leader's exit is awaited below.
+          if (!hasCode(error, "EPERM")) throw error;
         }
       }
       await child.exited;

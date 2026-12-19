@@ -4,9 +4,9 @@ import { connect } from "../sdk.ts";
 import { makeReach } from "./support/reach.ts";
 import { makeRig } from "./support/rig.ts";
 // thread_list requires a reach. Its refusal tells apart proven relay-only placement
-// from a failed identity probe that cannot say whether the target host exists.
+// from a host the reach could not ask, which is unavailable, not ambiguous.
 for (const [failed, reason] of [
-  ["bastion.invalid", "device_ambiguous"],
+  ["bastion.invalid", "hello_failed"],
   ["station", "relay_only"],
 ] as const)
   test(`SSH pairing: DNS miss for ${failed} is ${reason}`, async () => {
@@ -28,10 +28,7 @@ for (const [failed, reason] of [
       });
       expect(await client.device("station").thread_list()).toMatchObject({
         kind: "error",
-        error: {
-          code: reason === "relay_only" ? "device_unavailable" : "ambiguous_target",
-          details: { reason },
-        },
+        error: { code: "device_unavailable", details: { reason } },
       });
     } finally {
       rig.dispose();

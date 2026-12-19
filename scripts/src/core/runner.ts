@@ -1,4 +1,5 @@
 import type { Driver, Surface } from "../driver/contract.ts";
+import { systemChecks } from "./check-exec.ts";
 import { pinnedSurface } from "./drivers.ts";
 import { harnessBinary, resolveSettings } from "./env.ts";
 import { checkOf, lacking, turnRefusal } from "./env-check.ts";
@@ -164,7 +165,7 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
   // never holds a handed value, and lets go.
   const cannotWork = async (error: string): Promise<void> => {
     const reason = maskText(values, error);
-    const log = await openEventLog(threadDir, values);
+    const log = openEventLog(threadDir, values);
     await finishCanceled(threadDir);
     await loseClaimed(threadDir, log);
     await failSteers(threadDir, reason);
@@ -192,8 +193,9 @@ const workSeat = async (threadDir: string, options: RunnerOptions, held: Seat): 
       handed,
       threadDir,
       driver: loaded.driver,
-      log: await openEventLog(threadDir, values),
+      log: openEventLog(threadDir, values),
       killAfterMs: options.kill_after_ms ?? KILL_AFTER_MS,
+      checks: options.checks ?? systemChecks,
       children: new Set(),
       turn: undefined,
       setLock: (patch) => {

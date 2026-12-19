@@ -1,6 +1,7 @@
 // What the pipe route is handed: a pipe that carries lines both ways, the provider that opens one
 // to a device, and a clock. Each is injected, so a test drives a cut or a deadline by hand; the
-// default clock below is the one place this route waits on real time.
+// default clock (core/clock.ts, which the core's watch waits on too) is the one place this route
+// waits on real time.
 
 /** How the process behind a pipe exited, for a pipe a process stands behind. */
 export type Exit = {
@@ -21,38 +22,45 @@ export type Pipe = {
   readonly close: () => Promise<void>;
   /** Settles once the pipe has ended, with how its process exited when one stood behind it. */
   readonly ended: Promise<Exit | undefined>;
+  /**
+   * Whether a call or a subscription waits on the pipe. A pipe a process stands behind keeps this
+   * process alive only while one does, so an idle pipe never holds a finished script open.
+   */
+  readonly hold?: (busy: boolean) => void;
 };
 
 /**
- * What opens a pipe to a device. A private one carries what a caller hands over in
- * `connect({ env })` to that device alone; any other is refused such a caller (link/stdio.ts).
+ * What opens a pipe to `link serve` on another machine: `open(device)` answers the pipe, or
+ * nothing for a device it does not serve (link/line.ts refuses that as `not_served`). A private
+ * one reaches that device alone, so what a client made with connect({ env }) hands over may cross
+ * it; one that is not private refuses such a client before it is opened (link/stdio.ts). The
+ * providers this skill ships (link/providers.ts) and the ones a caller passes to
+ * connect({ pipes }) are this one type.
  */
 export type PipeProvider = {
   readonly name: string;
   readonly private: boolean;
-  readonly open: (device: string) => Promise<Pipe>;
+  readonly open: (device: string) => Promise<Pipe | undefined>;
 };
 
-export type Clock = {
-  readonly now: () => number;
-  /** Resolves `ms` from now, or at once when `signal` aborts. */
-  readonly after: (ms: number, signal?: AbortSignal) => Promise<void>;
+/**
+ * How long a pipe may carry nothing before it is let go: its host then says goodbye
+ * (link/serve.ts), and its caller sends it no new request (link/session.ts).
+ */
+export const IDLE_MS = 60_000;
+
+/**
+ * Lets the ending of a pipe run on with nobody waiting for it. Ending a pipe can fail (a process
+ * that cannot be signalled, a stdin that cannot be ended); with no one to answer, the failure is
+ * written to stderr instead of escaping as an unhandled rejection, which would end this process.
+ */
+export const unwaited = (ending: Promise<unknown>): void => {
+  ending.catch((error: unknown) => {
+    console.error("omo-harness: a pipe of the link could not be ended:", error);
+  });
 };
 
-export const systemClock: Clock = {
-  now: () => Date.now(),
-  after: (ms, signal) =>
-    new Promise<void>((resolve) => {
-      const done = (): void => {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      if (signal?.aborted === true) done();
-      else signal?.addEventListener("abort", done, { once: true });
-    }),
-};
+export { systemClock, type Clock } from "../core/clock.ts";
 
 /** The complete lines of a byte stream read as UTF-8; a last line without its newline is dropped. */
 export async function* linesOf(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {

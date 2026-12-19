@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import type { Settings } from "../../src/core/env.ts";
 import * as follow from "../../src/core/follow.ts";
 import * as keys from "../../src/core/idempotency.ts";
+import * as linkFollow from "../../src/link/follow.ts";
 import { Refusal } from "../../src/core/result.ts";
 import { locate } from "../../src/core/target.ts";
 import * as ledger from "../../src/core/writer-ledger.ts";
@@ -44,11 +45,15 @@ const held = new Map<string, { readonly dir: string; readonly stamp: number }>()
 const keyThread = new AsyncLocalStorage<string>();
 const SRC = join(import.meta.dir, "..", "..", "src");
 
+// Read as the ledger's own readers read it (src/core/writer-ledger.ts): a commit in another
+// process holds the database for a moment, and a read without a busy timeout fails at once
+// (SQLITE_BUSY) instead of waiting it out.
 const total = (state: string): number => {
   const path = join(state, "writers.sqlite");
   if (!existsSync(path)) return 0;
   const db = new Database(path, { readonly: true });
   try {
+    db.exec("PRAGMA busy_timeout=10000");
     if (!db.query("SELECT 1 FROM sqlite_master WHERE name='epochs'").get()) return 0;
     return (
       db.query<{ t: number }, []>("SELECT coalesce(sum(seq),0) AS t FROM epochs").get()?.t ?? 0
@@ -65,7 +70,16 @@ void mock.module("../../src/core/writer-ledger.ts", () => ({
     const [dir, token] = args;
     const lease = enrol(...args);
     if (!env("WRITE_AUDIT")) return lease;
-    held.set(token, { dir, stamp: total(dirname(dirname(dir))) });
+    // enrol either answers a lease or leaves none: a stamp that fails gives the lease back first,
+    // or its row would name this live process as a writer no one can release.
+    let stamp: number;
+    try {
+      stamp = total(dirname(dirname(dir)));
+    } catch (error) {
+      lease.leave();
+      throw error;
+    }
+    held.set(token, { dir, stamp });
     const leave = () => {
       try {
         lease.leave();
@@ -101,7 +115,7 @@ const recordIdle = async (settings: Settings, address: string | undefined, all?:
 };
 
 const pollThread = follow.pollThread;
-const followEvents = follow.followEvents;
+const followEvents = linkFollow.followEvents;
 const deviceEvents = streams.deviceEvents;
 void mock.module("../../src/core/follow.ts", () => ({
   ...follow,
@@ -111,6 +125,9 @@ void mock.module("../../src/core/follow.ts", () => ({
       await recordIdle(args[0], args[1].thread, args[1].all_scope);
     return poll;
   },
+}));
+void mock.module("../../src/link/follow.ts", () => ({
+  ...linkFollow,
   followEvents: async function* (...args: Parameters<typeof followEvents>) {
     for await (const event of followEvents(...args)) {
       if (event.kind === "idle") await recordIdle(args[0], args[1].thread, args[1].all_scope);

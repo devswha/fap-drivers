@@ -3,15 +3,16 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../src/core/files.ts";
 import { Refusal } from "../src/core/result.ts";
+import { PROTOCOL } from "../src/device/protocol.ts";
 
 import { ok, quietAll, WAIT_MS } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
-// Gate review 19: what an older caller forwards (`call --device local`, `poll`, `events --cursor`)
-// names a thread by its whole id here, never by a name or the start of an id; a bare start of an
-// id on a client bound to a device is still read there; a device stream refused for its protocol
-// says so.
+// Gate review 19: what an older caller forwards (`call --device local`, `poll`) names a thread by
+// its whole id here, never by a name or the start of an id; a bare start of an id on a client bound
+// to a device is still read there; a device stream refused for its protocol says so. `events` is
+// run by hand, so it takes a name with or without `--cursor` (#101).
 
 let rig: Rig;
 let reach: Reach;
@@ -81,7 +82,7 @@ test("an older caller's call --device local names its thread by the whole id onl
   expect(answers[1]).toMatchObject({ error: { code: "not_found" } });
 });
 
-test("an older caller's poll and events stream name their thread by the whole id only", async () => {
+test("an older caller's poll names its thread by the whole id only", async () => {
   const made = ok(
     await reach.client().thread_create({ harness: "echo", name: "planner", prompt: "a" }),
   );
@@ -90,13 +91,37 @@ test("an older caller's poll and events stream name their thread by the whole id
 
   const byName = await spawned(["poll", "planner", "--wait-ms", "0"]);
   const byStart = await spawned(["poll", id.slice(0, 13), "--wait-ms", "0"]);
-  const events = await spawned(["events", "planner", "--cursor", "--until-idle"]);
   const whole = await spawned(["poll", id, "--wait-ms", "0"]);
 
-  for (const refused of [byName, byStart, events]) {
+  for (const refused of [byName, byStart]) {
     expect([refused.code, refused.stdout, refused.refusal]).toEqual([1, "", "not_found"]);
   }
   expect(whole.code).toBe(0);
+});
+
+test("events --cursor follows a thread by name, start of id or whole id, as events does", async () => {
+  const made = ok(
+    await reach.client().thread_create({ harness: "echo", name: "planner", prompt: "a" }),
+  );
+  const id = made.thread.thread;
+  ok(await reach.client().thread_read({ thread: id, wait_ms: WAIT_MS }));
+  const plain = await spawned(["events", id, "--replay", "--until-idle"]);
+
+  const cursored = [];
+  for (const thread of ["planner", id.slice(0, 13), id]) {
+    const { code, stdout } = await spawned([
+      "events",
+      thread,
+      "--replay",
+      "--until-idle",
+      "--cursor",
+    ]);
+    cursored.push({ code, stdout });
+  }
+
+  expect(plain.code).toBe(0);
+  const expected = { code: 0, stdout: `{"kind":"cursor","seq":0}\n${plain.stdout}` };
+  expect(cursored).toEqual([expected, expected, expected]);
 });
 
 test("a poll of <this machine's name>/<id> reads the thread here", async () => {
@@ -144,15 +169,20 @@ test("a device that streams in another protocol is refused as an outdated skill"
   });
 });
 
-test("legacy poll and cursor streams require an explicit workspace grant", async () => {
+// An older caller cannot pass --all-scope, and a person running `events` never had to: those
+// forms follow a thread in every workspace, as before the versioned stream, which says its scope.
+test("legacy poll, cursor and hand-run events streams reach every workspace; a versioned one keeps its scope", async () => {
   const { thread } = ok(await reach.client().thread_create({ harness: "echo" })).thread;
   const other = { OMO_HARNESS_WORKSPACE: reach.far };
   for (const flags of [
     ["poll", thread, "--wait-ms", "0"],
     ["events", thread, "--cursor", "--until-idle"],
+    ["events", thread, "--until-idle"],
   ]) {
-    const refused = await spawned(flags, other);
-    expect([refused.code, refused.refusal]).toEqual([1, "scope_denied"]);
-    expect((await spawned([...flags, "--all-scope"], other)).code).toBe(0);
+    expect((await spawned(flags, other)).code).toBe(0);
   }
+  const versioned = ["stream", "poll", thread, "--protocol", PROTOCOL, "--selector", "exact"];
+  const narrow = await spawned([...versioned, "--wait-ms", "0"], other);
+  expect([narrow.code, narrow.refusal]).toEqual([1, "scope_denied"]);
+  expect((await spawned([...versioned, "--all-scope", "--wait-ms", "0"], other)).code).toBe(0);
 });

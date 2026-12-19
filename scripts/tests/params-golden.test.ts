@@ -10,7 +10,7 @@ const target = { thread: "sample" };
 const parsers: readonly [string, (input: Json) => object, Json, string][] = [
   ["create", ops.thread_create.parse, { harness: "echo", skills: ["example"] }, "skills"],
   ["list", ops.thread_list.parse, { state: ["idle"], all_scope: true }, "state"],
-  ["read", ops.thread_read.parse, { ...target, wait_ms: 0 }, "wait_ms"],
+  ["read", ops.thread_read.parse, { ...target, wait_ms: 1 }, "wait_ms"],
   ["send", ops.thread_send.parse, { ...target, message: "hello" }, "message"],
   ["interrupt", ops.thread_interrupt.parse, { ...target, turn_id: "t0001" }, "turn_id"],
   ["close", ops.thread_close.parse, { ...target, force: false }, "force"],

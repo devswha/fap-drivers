@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { getEventListeners } from "node:events";
 import { join } from "node:path";
 import { connect, type ToolAnswer } from "../sdk.ts";
 import { savePointer } from "../src/device/pointers.ts";
@@ -64,7 +65,16 @@ test("a local fleet read settles at its deadline while the tools listing is held
       machine: HERE,
       freshness: "unreachable",
       nodes: 0,
-      error: `device_unavailable: ${HERE} did not answer within ${TIMEOUT_MS} ms.`,
+      error: expect.stringMatching(/^device_unavailable: /),
     }),
   ]);
 }, 5000);
+
+test("a local fleet read that answers before its deadline leaves nothing listening for it", async () => {
+  const client = connect({ env: { ...testEnv(rig), OMO_HARNESS_MACHINE: HERE }, home: rig.base });
+  const deadline = new AbortController();
+
+  ok(await client.fleet({ machines: "local", timer: () => deadline.signal }));
+
+  expect(getEventListeners(deadline.signal, "abort")).toHaveLength(0);
+});

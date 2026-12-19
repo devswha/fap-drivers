@@ -122,6 +122,7 @@ const commandItem = (state: Codex, item: Frame, id: string, done: boolean): Step
     id,
     output: asText(item["aggregated_output"]) ?? "",
     failed: item["status"] !== "completed" || (exit !== undefined && exit !== 0),
+    ...(exit === undefined ? {} : { exit_code: exit }),
   };
   const rest = state.open_tools.filter((tool) => tool !== id);
   return [{ ...state, open_tools: rest }, open ? [end] : [toolStart(item, id), end]];

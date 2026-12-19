@@ -4,7 +4,10 @@ import type { Frame, PromptAck, Step, SteerAck } from "./specs.ts";
 
 // The agent-to-host frames of FAP (fap-spec.ts) folded into one turn.
 export type Fap = {
+  /** The prompt's request id; its ack opens the turn to the agent's frames. */
   readonly id: string;
+  readonly turn_id: string;
+  readonly acked: boolean;
   readonly text: string;
   readonly ended?: Frame;
   readonly session?: SessionRef;
@@ -14,7 +17,18 @@ export type Fap = {
 
 const textOf = (frame: Frame): string => asText(frame["text"]) ?? "";
 
-export const reduce = (state: Fap, frame: Frame): Step<Fap> => {
+// A frame belongs to the turn once the agent has acked its prompt, until its turn_ended, unless
+// the frame names another turn. A late frame of the turn before (its text, its turn_ended) is
+// dropped, so it can never end or fill the next one. `session` names the agent's conversation,
+// not a turn, so it counts whenever it comes.
+const belongs = (state: Fap, frame: Frame): boolean => {
+  if (frame["type"] === "session") return true;
+  if (!state.acked || state.ended !== undefined) return false;
+  const named = frame["turn_id"];
+  return named === undefined || named === state.turn_id;
+};
+
+const fold = (state: Fap, frame: Frame): Step<Fap> => {
   switch (frame["type"]) {
     case "assistant": {
       const text = textOf(frame);
@@ -82,6 +96,11 @@ export const reduce = (state: Fap, frame: Frame): Step<Fap> => {
     default:
       return [state, []];
   }
+};
+
+export const reduce = (state: Fap, frame: Frame): Step<Fap> => {
+  if (!state.acked && ackOf(frame, state.id) !== undefined) return [{ ...state, acked: true }, []];
+  return belongs(state, frame) ? fold(state, frame) : [state, []];
 };
 
 const FINAL: readonly FinalStatus[] = ["success", "error", "canceled", "interrupted"];

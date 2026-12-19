@@ -13,9 +13,10 @@
 # start without the caller's environment, as real ones start with herdr-core's: only PATH, HOME
 # and the names a stand-in machine needs (its fakes' own switches included) are kept;
 # FAKE_REACH_LOG=<file> one line
-# "<program> <call|stream|terminal|roster> <pid>" per start. A reach started from inside a reached
-# command is one hop further, and past FAKE_REACH_MAX_HOPS (default 4) it fails like a dead link,
-# so a call that fans out in a circle ends.
+# "<program> <call|stream|terminal|roster|link> <pid>" per start, `link` for a pipe opened to
+# `link serve`. A reach started from inside a reached command is one hop further, and past
+# FAKE_REACH_MAX_HOPS (default 4) it fails like a dead link, so a call that fans out in a circle
+# ends.
 program=$(basename "$0")
 hops=${FAKE_REACH_HOPS:-0}
 
@@ -123,6 +124,12 @@ if [ "$program" = ssh ]; then
   shift
   case " $* " in
   *" events "*) stream "$*" ;;
+  *" link serve"*)
+    log link
+    dead
+    remote
+    exec sh -c "$*"
+    ;;
   esac
   log call
   dead

@@ -7,14 +7,14 @@ import { LOCAL } from "../../../src/device/reach.ts";
 import { decode } from "../../../src/link/exec.ts";
 import { linkTo, type Link } from "../../../src/link/link.ts";
 import { WAIT_MS } from "../client.ts";
-import type { Kit } from "./kit.ts";
+import { ROUTES, type Kit, type Route } from "./kit.ts";
 
-// L22: one scripted sequence of calls gives the same answers on the three routes. The local
-// route answers as the host itself does; what a caller on another machine reads of such an answer
-// is that answer through the per-call route's decoding (exec.ts), which both remote routes share.
-// Threads are named as a person names them (the bare selection), the way the local route looks
-// them up. Ids, times, durations, the processes that made a thread and the folders of each run
-// differ by nature and are named by token.
+// L22: one scripted sequence of calls gives the same answers on every route it runs on. The local
+// route, the reference, answers as the host itself does; what a caller on another machine reads
+// of such an answer is that answer through the per-call route's decoding (exec.ts), which both
+// remote routes share. Threads are named as a person names them (the bare selection), the way the
+// local route looks them up. Ids, times, durations, the processes that made a thread and the
+// folders of each run differ by nature and are named by token.
 
 type Call = (op: string, params: Json) => Promise<Result<Json>>;
 
@@ -81,27 +81,27 @@ const normalizer = (base: string) => {
   return normalize;
 };
 
-export const parityClauses = (kit: () => Kit) => {
-  test("L22 [local, exec, pipe] one scripted sequence of calls answers the same on the three routes once details.link is dropped", async () => {
+export const parityClauses = (kit: () => Kit, routes: readonly Route[] = ROUTES) => {
+  test(`L22 [${routes.join(", ")}] one scripted sequence of calls answers the same on each route once details.link is dropped`, async () => {
     const { rig, reach, piped } = kit();
     const caller = reach.client();
     const piping = reach.client({ OMO_HARNESS_STATE: join(rig.base, "state-pipe") });
-    const routes: (readonly [string, Link, Settings])[] = [
-      ["local", linkTo(caller.settings, LOCAL), caller.settings],
-      ["exec", linkTo(caller.settings, "peer"), caller.settings],
-      ["pipe", piped({ client: piping, device: "peer" }).link, piping.settings],
-    ];
-    const seen: unknown[] = [];
-    for (const [route, link, settings] of routes) {
+    const linkOf: Readonly<Record<Route, () => readonly [Link, Settings]>> = {
+      local: () => [linkTo(caller.settings, LOCAL), caller.settings],
+      exec: () => [linkTo(caller.settings, "peer"), caller.settings],
+      pipe: () => [piped({ client: piping, device: "peer" }).link, piping.settings],
+    };
+    const seen: Partial<Record<Route, unknown>> = {};
+    for (const route of routes) {
+      const [link, settings] = linkOf[route]();
       const call: Call = async (op, params) => {
         const result = await link.call(op, params);
         return route === "local" ? asDevice(settings, result) : result;
       };
-      seen.push(normalizer(rig.base)(await script(call)));
+      seen[route] = normalizer(rig.base)(await script(call));
       await link.close();
     }
 
-    const [local, exec, pipe] = seen;
-    expect({ exec, pipe }).toEqual({ exec: local, pipe: local });
+    expect(seen).toEqual(Object.fromEntries(routes.map((route) => [route, seen.local])));
   });
 };

@@ -95,7 +95,10 @@ export const lost: Check = async (kit) => {
   const relay = shared || kit.driver.capabilities.placement === "relay";
   if (relay) bench.release();
   const next = probe("after lost");
-  expectOk(await bench.client.thread_send({ thread, message: next }), "send");
+  expectOk(
+    await bench.client.thread_send({ thread, message: next, delivery: "follow_up" }),
+    "send",
+  );
   const cut = await bench.result(thread, "t0001");
   bench.release();
   const after = await bench.result(thread, "t0002");
@@ -130,15 +133,22 @@ export const lost: Check = async (kit) => {
 export const seq: Check = async (kit) => {
   const bench = kit.bench("seq");
   const thread = await startThread(kit, bench, { prompt: probe("seq one") });
-  required(await bench.result(thread, "t0001"), "the first turn");
+  const one = required(await bench.result(thread, "t0001"), "the first turn");
   const restarted = await bench.idle(thread);
   appendFileSync(eventsFile(bench.dir(thread)), '{"seq":99,"turn_');
-  expectOk(await bench.client.thread_send({ thread, message: probe("seq two") }), "send");
-  required(await bench.result(thread, "t0002"), "the second turn");
+  expectOk(
+    await bench.client.thread_send({ thread, message: probe("seq two"), delivery: "follow_up" }),
+    "send",
+  );
+  const two = required(await bench.result(thread, "t0002"), "the second turn");
   const quiet = await bench.idle(thread);
   const seqs = loggedEvents(bench.dir(thread)).map((event) => event.seq);
+  // A failed turn still logs contiguous events, so contiguity across the restart proves recovery
+  // only when both turns ran.
   return judge(
     [
+      [one.status === "success", `the first turn ended ${one.status}`],
+      [two.status === "success", `the second turn ended ${two.status}`],
       [restarted && quiet, "a runner did not exit"],
       [seqs.length >= 4, `only ${seqs.length} events for two turns`],
       [seqs.every((value, index) => value === index + 1), `seq runs ${seqs.join(",")}`],

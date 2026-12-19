@@ -15,6 +15,19 @@ export const unlessLost = async <T>(op: Op, run: () => Promise<T>): Promise<T> =
   }
 };
 
+/** omo's thread tools have no call that withdraws a queued message, so none is asked. */
+export const refuseRetract = (route: ToolsRoute): Promise<never> =>
+  Promise.reject(
+    new Refusal("unsupported", "An omo thread of the thread tools cannot withdraw a message.", {
+      next_action: "Interrupt its turn with thread_interrupt, then send the correction.",
+      details: {
+        harness: "omo",
+        reason: "retract_unsupported",
+        thread: `${route.device}/${route.thread}`,
+      },
+    }),
+  );
+
 /** An omo thread of the thread tools has no event stream here; its caller watches the thread. */
 export const refuseEvents = async (
   settings: Settings,

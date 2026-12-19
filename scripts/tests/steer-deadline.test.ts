@@ -4,7 +4,7 @@ import { connect } from "../sdk.ts";
 import { waitForFile } from "../src/core/files.ts";
 import { TurnId } from "../src/core/ids.ts";
 import { steerAnswer, steerDeadline, type SteerClock } from "../src/core/send.ts";
-import { openSteer, publishReceipt, settleSteer } from "../src/core/steers.ts";
+import { openSteer, publishSettlement, settleSteer } from "../src/core/steers.ts";
 import { readRecord } from "../src/core/store.ts";
 import { testEnv } from "./support/client.ts";
 import { makeRig } from "./support/rig.ts";
@@ -94,7 +94,7 @@ test("a receipt written 1 ms before the deadline is the steer's answer, and none
     time.move(9_999);
     const early = answered;
     await settleSteer(dir, slot, { state: "applied", turn_id: TurnId("t0001") });
-    await publishReceipt(dir, slot);
+    await publishSettlement(dir, slot);
 
     expect(early).toBe(false);
     expect(await answer).toMatchObject({ delivery: "steer", turn_id: "t0001" });
@@ -109,7 +109,7 @@ test("a steer settled only after its deadline passed answers pending, whenever t
     // The deadline passes with no receipt; the settlement lands before the answer reads the slot.
     const late = async (): Promise<boolean> => {
       await settleSteer(dir, slot, { state: "applied", turn_id: TurnId("t0001") });
-      await publishReceipt(dir, slot);
+      await publishSettlement(dir, slot);
       return false;
     };
 

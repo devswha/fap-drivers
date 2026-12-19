@@ -1,14 +1,14 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Settings } from "../core/env.ts";
 import { admitAsync } from "../core/handed.ts";
 import { readJson } from "../core/files.ts";
 import { addressedCall, recordedKey, publishedSend, type Call } from "../core/idempotency.ts";
-import { finalizeReceipt, Refusal, settle, type Result } from "../core/result.ts";
+import { cached, finalizeReceipt, Refusal, settle, type Result } from "../core/result.ts";
 import { readRecord, threadPath } from "../core/store.ts";
 import { takePointerLock } from "./pointer-lock.ts";
 import { LOCAL } from "./reach.ts";
-import { type Route } from "./route.ts";
+import { absentOnDevice, type Route } from "./route.ts";
 import { type ToolsRoute } from "./tools-calls.ts";
 import { selectThread, type Selected } from "./selection.ts";
 import { parseAddress, requireWholeId } from "../core/target.ts";
@@ -117,23 +117,20 @@ export const routesFor =
           const requestId = keyed && idFor(keyed);
           const dispatch = (to: Route | ToolsRoute): Promise<D | T> => {
             const invoke = () => ("kind" in to ? tools(to, wire) : remote(to, wire));
-            return keyed && policy && requestId
-              ? foreign(settings, join(dir, requestId), keyed, policy, invoke, to)
-              : invoke();
+            if (!keyed || !policy || !requestId) return invoke();
+            const record = join(dir, requestId);
+            const sent = foreign(settings, record, keyed, policy, invoke, to);
+            // A key made up here reaches no caller with the receipt, so nothing can ask for its
+            // record again; it stays only when the answer was lost and the refusal names the key.
+            return call
+              ? sent
+              : sent.then((receipt) => cached(receipt, () => rm(record, { force: true })));
           };
           const deliver = async () => {
             try {
               return await dispatch(dest);
             } catch (error) {
-              if (
-                "kind" in dest ||
-                !dest.relay ||
-                dest.pointer ||
-                !(error instanceof Refusal) ||
-                error.body.code !== "not_found" ||
-                error.body.details?.["reason"] !== "no_thread" ||
-                error.body.details?.["answered_by"] !== "device"
-              )
+              if ("kind" in dest || !dest.relay || dest.pointer || !absentOnDevice(error))
                 throw error;
               return dispatch({
                 kind: "omo-threads",

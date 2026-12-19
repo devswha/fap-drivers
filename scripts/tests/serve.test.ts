@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { connect } from "../sdk.ts";
+import { connect, type Harness } from "../sdk.ts";
 import { BACKLOG_CAP } from "../src/core/fleet-stream.ts";
 import { Refusal } from "../src/core/result.ts";
 import { savePointer } from "../src/device/pointers.ts";
@@ -81,10 +81,45 @@ test("only GET is served, and an unknown node is not found", async () => {
   expect(await missing.json()).toMatchObject({ kind: "error", error: { code: "not_found" } });
 });
 
+test("a node read whose fleet cannot be read answers that refusal as JSON, as /v1/fleet does", async () => {
+  const client = connect({ env: env(), home: rig.base });
+  const unread: Harness = {
+    ...client,
+    fleet: () =>
+      Promise.resolve({
+        kind: "error",
+        error: { code: "device_unavailable", message: "The fleet was not read." },
+      }),
+  };
+  const server = serve(unread, { port: 0 });
+  servers.push(server);
+  const get = (path: string) => fetch(`http://127.0.0.1:${server.port}${path}`);
+
+  const node = await get(`/v1/nodes/${HERE}/01900000-0000-7000-8000-000000000000`);
+  const fleet = await get("/v1/fleet");
+
+  const [nodeBody, fleetBody] = [await node.text(), await fleet.text()];
+  expect({ status: node.status, body: nodeBody }).toEqual({
+    status: fleet.status,
+    body: fleetBody,
+  });
+  expect(JSON.parse(nodeBody)).toEqual({
+    kind: "error",
+    error: { code: "device_unavailable", message: "The fleet was not read." },
+  });
+});
+
 test("a host off the loopback is refused without a token", () => {
   const offLoopback = () => serve(connect({ env: env() }), { host: "0.0.0.0", port: 0 });
 
   expect(offLoopback).toThrow(Refusal);
+  try {
+    offLoopback();
+  } catch (error) {
+    expect(error instanceof Refusal && error.body.details).toEqual({
+      reason: "serve_token_required",
+    });
+  }
 });
 
 test("with a token every request needs it as a bearer token", async () => {
@@ -95,6 +130,9 @@ test("with a token every request needs it as a bearer token", async () => {
   const right = await get("/v1/health", { headers: { Authorization: "Bearer s3cret" } });
 
   expect([bare.status, wrong.status, right.status]).toEqual([401, 401, 200]);
+  expect(await bare.json()).toMatchObject({
+    error: { code: "scope_denied", details: { reason: "bearer_required" } },
+  });
   expect(await right.json()).toMatchObject({ ok: true, machine: HERE });
 });
 

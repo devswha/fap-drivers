@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { LoadedDriver } from "../driver/registry.ts";
 import { onSurface } from "../driver/surfaces.ts";
 import { buildHandover, type Parent } from "../handover/build.ts";
+import { resolveChecks } from "./check-spec.ts";
 import { contextFile } from "./context.ts";
 import { writeText } from "./publication.ts";
 import type { Created } from "./create.ts";
@@ -131,6 +132,8 @@ export const build = async (
         ...(parent === undefined ? {} : { parent_thread: parent.thread }),
         origin,
         ...(input.json_schema === undefined ? {} : { json_schema_path: schemaPath }),
+        ...(input.writes === undefined ? {} : { writes: input.writes }),
+        ...(input.checks === undefined ? {} : { checks: resolveChecks(input.checks, planned.cwd) }),
         ...(call === undefined
           ? {}
           : { idempotency_key: call.key, idempotency_fingerprint: fingerprint(call) }),

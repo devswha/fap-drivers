@@ -1,25 +1,17 @@
+import type { Infer } from "../../vendor/surface/index.ts";
+import type { inputs } from "../ops/fields.ts";
+import type { Parsed } from "../ops/parse.ts";
 import { machineId, nodeId } from "./origin.ts";
 import type { Settings } from "./env.ts";
-import { Refusal } from "./result.ts";
 import { threadPath } from "./store.ts";
 import { waitForTurns } from "./turn-wait.ts";
 import { locate } from "./target.ts";
-import { DEFAULT_BYTES, MAX_BYTES, pageItems, readItems, type Item } from "./transcript.ts";
+import { DEFAULT_BYTES, pageItems, readItems, type Item } from "./transcript.ts";
 import { readTurns } from "./turns.ts";
 import { threadView, turnView, type ThreadView, type TurnView } from "./views.ts";
 
-const MAX_WAIT_MS = 600_000;
-
-export type ReadParams = {
-  readonly thread: string;
-  /** From an earlier read's next_cursor: pages toward older items. */
-  readonly cursor?: string;
-  /** Byte budget of the returned items. Default 131072, at most 1048576. */
-  readonly max_bytes?: number;
-  /** Wait up to this long for the thread's turns to end, then read. At most 600000. */
-  readonly wait_ms?: number;
-  readonly all_scope?: boolean;
-};
+/** thread_read's input as its parser hands it over (`ops/fields.ts`). */
+export type ReadParams = Parsed<Infer<typeof inputs.thread_read>>;
 
 export type ReadResult = {
   readonly address: string;
@@ -32,15 +24,10 @@ export type ReadResult = {
   readonly wait?: { readonly waited_ms: number; readonly ended: boolean };
 };
 
-const within = (value: number | undefined, name: string, max: number): number | undefined => {
-  if (value === undefined) return undefined;
-  if (Number.isInteger(value) && value >= 1 && value <= max) return value;
-  throw new Refusal("invalid_arguments", `${name} must be an integer from 1 to ${max}.`);
-};
-
 export const readThread = async (settings: Settings, params: ReadParams): Promise<ReadResult> => {
-  const max_bytes = within(params.max_bytes, "max_bytes", MAX_BYTES) ?? DEFAULT_BYTES;
-  const wait_ms = within(params.wait_ms, "wait_ms", MAX_WAIT_MS);
+  // Bounds are the parser's (ops/fields.ts): what arrives here is already in range.
+  const max_bytes = params.max_bytes ?? DEFAULT_BYTES;
+  const { wait_ms } = params;
   const { record } = await locate(settings, params.thread, params.all_scope);
   const dir = threadPath(settings.stateDir, record.thread);
   const wait = wait_ms === undefined ? undefined : await waitForTurns(settings, dir, wait_ms);

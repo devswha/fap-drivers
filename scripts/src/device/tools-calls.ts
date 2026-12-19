@@ -176,19 +176,43 @@ export const closeWithTools = async (
     closeOwned(settings, route, params),
   );
 };
+// The thread tools themselves answered that the thread they were bound to is not there.
+const absentFromTools = (error: unknown): boolean =>
+  error instanceof Refusal &&
+  error.body.code === "not_found" &&
+  error.body.details?.["tool_code"] === "not_found";
+
 const closeOwned = async (
   settings: Settings,
   route: ToolsRoute,
   params: CloseParams,
 ): Promise<ToolsClosed> => {
   const { pointer } = route;
-  const answer = await callPointer(settings, route, "thread_close", {
-    thread: route.thread,
-    ...(params.force === undefined ? {} : { force: params.force }),
-    ...(params.graceful === undefined ? {} : { graceful: params.graceful }),
-    ...(params.wait_ms === undefined ? {} : { wait_ms: params.wait_ms }),
-    ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
-  });
+  try {
+    const answer = await callPointer(settings, route, "thread_close", {
+      thread: route.thread,
+      ...(params.force === undefined ? {} : { force: params.force }),
+      ...(params.graceful === undefined ? {} : { graceful: params.graceful }),
+      ...(params.wait_ms === undefined ? {} : { wait_ms: params.wait_ms }),
+      ...(params.all_scope === undefined ? {} : { all_scope: params.all_scope }),
+    });
+    return await closedBy(settings, route, answer);
+  } catch (error) {
+    // A pointer's close is bound by whole ID: tools without that thread have it closed already.
+    if (pointer === undefined || !absentFromTools(error)) throw error;
+    const gone = { transport: "tools", device: route.device, thread: route.thread } as const;
+    return cached<ToolsClosed>({ ...gone, closed: true, reason: "already_closed" }, () =>
+      retirePointer(settings.stateDir, pointer),
+    );
+  }
+};
+
+const closedBy = async (
+  settings: Settings,
+  route: ToolsRoute,
+  answer: Json,
+): Promise<ToolsClosed> => {
+  const { pointer } = route;
   const closed = answer["closed"];
   if (typeof closed !== "boolean")
     throw new Refusal(

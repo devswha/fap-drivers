@@ -42,15 +42,23 @@ const described = (doc: Doc = {}): JsonSchema => ({
   ...(doc.secret === true ? { writeOnly: true } : {}),
 });
 
+/** The inclusive bounds a number or integer takes: emitted as `minimum` and `maximum`, and checked. */
+export type Bounds = { readonly minimum?: number; readonly maximum?: number };
+
+const bounded = ({ minimum, maximum }: Bounds = {}): JsonSchema => ({
+  ...(minimum === undefined ? {} : { minimum }),
+  ...(maximum === undefined ? {} : { maximum }),
+});
+
 const make = <T>(json: JsonSchema): Schema<T> => ({ json, optional: false });
 
 export const s = {
   string: (doc?: Doc): Schema<string> =>
     make({ type: "string", ...described(doc) }),
-  number: (doc?: Doc): Schema<number> =>
-    make({ type: "number", ...described(doc) }),
-  integer: (doc?: Doc): Schema<number> =>
-    make({ type: "integer", ...described(doc) }),
+  number: (doc?: Doc & Bounds): Schema<number> =>
+    make({ type: "number", ...bounded(doc), ...described(doc) }),
+  integer: (doc?: Doc & Bounds): Schema<number> =>
+    make({ type: "integer", ...bounded(doc), ...described(doc) }),
   boolean: (doc?: Doc): Schema<boolean> =>
     make({ type: "boolean", ...described(doc) }),
   unknown: (doc?: Doc): Schema<unknown> => make(described(doc)),
@@ -146,6 +154,21 @@ const walk = (
   }
   if ("const" in here && here["const"] !== value) {
     return [`${path}: expected ${JSON.stringify(here["const"])}`];
+  }
+  const { minimum, maximum } = here;
+  if (
+    typeof value === "number" &&
+    typeof minimum === "number" &&
+    value < minimum
+  ) {
+    return [`${path}: expected at least ${minimum}`];
+  }
+  if (
+    typeof value === "number" &&
+    typeof maximum === "number" &&
+    value > maximum
+  ) {
+    return [`${path}: expected at most ${maximum}`];
   }
   const anyOf = [...listOf(here["anyOf"]), ...listOf(here["oneOf"])].filter(
     isObject,

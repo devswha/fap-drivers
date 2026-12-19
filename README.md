@@ -16,7 +16,7 @@ Requirements: [Bun](https://bun.com) 1.4 or newer, and at least one harness inst
 in. macOS and Linux.
 
 ```sh
-gh repo clone code-yeongyu/omo-harness-skill ~/.omo-harness-skill-src
+gh repo clone sisyphuslabs/omo-harness-skill ~/.omo-harness-skill-src
 mkdir -p ~/.agents/skills
 ln -sfn ~/.omo-harness-skill-src ~/.agents/skills/omo-harness
 ```

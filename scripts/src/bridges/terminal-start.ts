@@ -69,5 +69,10 @@ export const startTerminal = async (
   if (status["state"] === "blocked") {
     return `the agent in terminal ${name} is waiting on "${asText(status["msg"]) ?? "a question"}"; answer it there (hc attach ${name}) and try again`;
   }
+  // A turn ends when herdr-core sees the agent stop working, so an agent it reports no status for
+  // (still none after the start wait) would leave every turn waiting forever.
+  if (asText(status["state"]) === undefined) {
+    return `herdr-core reports no status for ${agent.join(" ")} in terminal ${name}, so a turn could never end; the terminal wire needs an agent herdr-core reports a status for`;
+  }
   return undefined;
 };

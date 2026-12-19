@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { unlink, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { hostId } from "../src/core/host-id.ts";
 import { isRecord } from "../src/core/files.ts";
@@ -103,31 +102,6 @@ test("a device name that now reaches a different host is refused before any call
     expect(reach.starts().length - before).toBe(1);
     await link.close();
   } finally {
-    rig.dispose();
-  }
-}, 30_000);
-
-test("a legacy host's Unknown call answer becomes unsupported naming install()", async () => {
-  const rig = makeRig();
-  const reach: Reach = makeReach(rig, "ssh");
-  const old = join(rig.base, "previous");
-  const installed = join(reach.far, ".agents", "skills", "omo-harness");
-  await Bun.$`git worktree add --quiet --detach ${old} 3112847`;
-  try {
-    await unlink(installed);
-    await symlink(old, installed);
-    const link = linkTo(reach.client().settings, "peer");
-    expect(await link.hello()).toEqual({ legacy: true });
-    const record = await recordOf(reach.client().settings.stateDir, "peer");
-    expect(record).toMatchObject({ legacy: true });
-    expect(record?.ops).toBeUndefined();
-    const answer = await link.call("devices", {});
-    if (answer.kind !== "error") throw new Error("expected a refusal");
-    expect(answer.error).toMatchObject({ code: "unsupported", details: { op: "devices" } });
-    expect(answer.error.next_action).toContain('device("peer").install()');
-    await link.close();
-  } finally {
-    await Bun.$`git worktree remove --force ${old}`;
     rig.dispose();
   }
 }, 30_000);

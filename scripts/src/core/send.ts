@@ -1,3 +1,6 @@
+import type { Infer } from "../../vendor/surface/index.ts";
+import type { inputs } from "../ops/fields.ts";
+import type { Parsed } from "../ops/parse.ts";
 import { ownerAddress } from "./target.ts";
 import { requireCapability } from "../driver/capabilities.ts";
 import type { Driver } from "../driver/contract.ts";
@@ -5,6 +8,7 @@ import { threadSchema } from "./context.ts";
 import { requireSharedEnv, threadDriver } from "./drivers.ts";
 import { bunBinary, handedEnv, handedNames, harnessBinary, type Settings } from "./env.ts";
 import { checkOf } from "./env-check.ts";
+import { isSystemError } from "./files.ts";
 import { checkHanded } from "./handed.ts";
 import {
   claimKey,
@@ -52,16 +56,8 @@ export {
 
 const MAX_MESSAGE_BYTES = 32_768;
 
-export type SendParams = {
-  readonly thread: string;
-  readonly message: string;
-  readonly delivery?: "auto" | "steer" | "follow_up";
-  /** The running turn the caller means; queues nothing when another turn (or none) runs. */
-  readonly expected_turn_id?: string;
-  readonly summary?: string;
-  readonly idempotency_key?: string;
-  readonly all_scope?: boolean;
-};
+/** thread_send's input as its parser hands it over (`ops/fields.ts`). */
+export type SendParams = Parsed<Infer<typeof inputs.thread_send>>;
 
 export const checkMessage = (message: string): string => {
   if (message.trim() === "") {
@@ -204,10 +200,14 @@ const sendOwned = async (
     // to refuse (core/runner.ts), and its receipt says where.
     await checkHanded(settings, record, driver);
     // A thread recorded before create checked its schema would spend every turn on the refusal.
-    // Only a strict surface reads the stored schema here; one that cannot be read or parsed is
-    // not this check's to judge: the turn is queued and the runner settles it as its error.
+    // Only a strict surface reads the stored schema here; one the system cannot read or whose
+    // text is no JSON is not this check's to judge: the turn is queued and the runner settles it
+    // as its error. Any other failure of the read is a defect, and fails the call.
     if (driver.capabilities.strict_schema === true) {
-      const stored = await threadSchema(record).catch(() => undefined);
+      const stored = await threadSchema(record).catch((error: unknown) => {
+        if (isSystemError(error) || error instanceof SyntaxError) return undefined;
+        throw error;
+      });
       requireStrictSchema(driver, stored, true);
     }
     if (delivery === "steer") requireCapability(driver, { kind: "feature", feature: "steer" });
@@ -252,10 +252,11 @@ const place = async (settings: Settings, placing: Placing): Promise<Sent> => {
     });
     return { slot: receipt.turn_id, sent: receipt };
   };
-  const placed =
-    delivery === "steer" && running !== undefined
-      ? await steer(settings, record, running, message, call)
-      : await queue();
+  // `auto` steers a running turn where the harness steers, and queues behind it where it does not.
+  const steers =
+    running !== undefined &&
+    (delivery === "steer" || (delivery === "auto" && driver.capabilities.steer));
+  const placed = steers ? await steer(settings, record, running, message, call) : await queue();
   if (call !== undefined) {
     return cached(placed.sent, () =>
       remember(settings.stateDir, call, { thread: record.thread, turn_id: placed.slot }),

@@ -102,6 +102,21 @@ const settle = (id: string, status: string, extra: Json): void => {
   emit({ type: "session_settled" });
 };
 
+// Under `--approval-mode always-ask` omp asks before each tool call with a `select` titled
+// `Allow tool: <tool>`, as recorded from omp 18.12; this stand-in asks for one write and one bash
+// call per turn and puts what it was allowed to do into its answer.
+const asking = flag("--approval-mode") === "always-ask";
+const dialogs = new Map<string, (value: string) => void>();
+const dialog = (title: string, options: readonly string[]): Promise<string> => {
+  const { promise, resolve } = Promise.withResolvers<string>();
+  const id = crypto.randomUUID();
+  dialogs.set(id, resolve);
+  emit({ type: "extension_ui_request", id, method: "select", title, options });
+  return promise;
+};
+const approve = (tool: string, detail: string): Promise<string> =>
+  dialog(`Allow tool: ${tool}\n${detail}`, ["Approve", `Approve ${tool} for this session`, "Deny"]);
+
 type Turn = { readonly steers: string[]; readonly abort: () => void; aborted: boolean };
 let active: Turn | undefined;
 let lastAnswer = "";
@@ -115,6 +130,12 @@ const run = async (id: string, message: string): Promise<void> => {
   const exit = env["FAKE_OMP_EXIT"];
   if (exit !== undefined) process.exit(Number(exit));
   replay(id, recorded.slice(ackAt + 1, runAt), message, "");
+  const tools = asking
+    ? [
+        `write ${await approve("write", "Path: b.txt")}`,
+        `bash ${await approve("bash", "Command: echo ran > c.txt")}`,
+      ]
+    : [];
   await holdTurn(env, promise);
   active = undefined;
   lastAnswer = "";
@@ -128,7 +149,7 @@ const run = async (id: string, message: string): Promise<void> => {
     for (const line of failed) emit(parse(line));
     settle(id, "error", {});
   } else {
-    lastAnswer = `${answerOf(message)}${turn.steers.map((text) => ` steer: ${text}`).join("")}`;
+    lastAnswer = `${answerOf(message)}${turn.steers.map((text) => ` steer: ${text}`).join("")}${tools.map((tool) => ` ${tool}`).join("")}`;
     if (env["FAKE_OMP_WIRE"] === "v17") {
       // omp before 18: the turn's frames, then `agent_end`, and no `prompt_result`.
       replay(id, recorded.slice(runAt, resultAt), message, lastAnswer);
@@ -188,6 +209,12 @@ for await (const line of console) {
     case "steer":
       steer(id, String(frame["message"]));
       break;
+    case "extension_ui_response": {
+      const value = frame["cancelled"] === true ? "Cancelled" : String(frame["value"]);
+      dialogs.get(id)?.(value);
+      dialogs.delete(id);
+      break;
+    }
     case "abort":
       if (active !== undefined) {
         active.aborted = true;

@@ -83,6 +83,11 @@ const toolOutput = (item: Frame): string => {
   return result === undefined || result === null ? "" : JSON.stringify(result);
 };
 
+const exitOf = (item: Frame): { readonly exit_code?: number } => {
+  const exit_code = asNumber(item["exitCode"]);
+  return exit_code === undefined ? {} : { exit_code };
+};
+
 const toolFailed = (item: Frame): boolean => {
   const exit = asNumber(item["exitCode"]);
   return item["status"] !== "completed" || (exit !== undefined && exit !== 0);
@@ -100,6 +105,7 @@ const toolStep = (state: CodexTurn, item: Frame, name: string, done: boolean): S
     id,
     output: toolOutput(item),
     failed: toolFailed(item),
+    ...exitOf(item),
   };
   const rest = state.open_tools.filter((tool) => tool !== id);
   return [{ ...state, open_tools: rest }, open ? [end] : [start, end]];

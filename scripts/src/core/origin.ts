@@ -55,19 +55,69 @@ const set = (env: Env, name: string): string | undefined => {
 // A relay label such as `omo CLI on <host>.local` names the host it runs on.
 export const LABEL_HOST = / on (\S+)$/;
 
-/**
- * The machine id a device name stands for: the host a relay label names, else the name itself,
- * whole, lowercased and without a `.local` suffix, with every run of characters a device address
- * cannot carry (a space in a relay label) made one '-'. It is always a valid `<device>/<thread>`
- * prefix. A name is never cut at a dot: `build-box` and `build-box.staging` are two machines.
- */
-export const deviceKey = (name: string): string => {
-  const key = (LABEL_HOST.exec(name)?.[1] ?? name)
+// The longest name a device address carries (core/target.ts), how much of a hash ends a key cut
+// to it, and how much of the key it keeps before that hash.
+const KEY_MAX = 63;
+const KEY_HASH = 8;
+const KEY_KEPT = KEY_MAX - KEY_HASH - 1;
+
+const keyOf = (name: string): string =>
+  (LABEL_HOST.exec(name)?.[1] ?? name)
     .toLowerCase()
     .replace(/\.local$/, "")
     .replace(/[^a-z0-9._-]+/g, "-")
     .replace(/^[^a-z0-9]+/, "");
-  return key === "" ? "device" : key.slice(0, 63);
+
+/**
+ * The machine id a device name stands for: the host a relay label names, else the name itself,
+ * whole, lowercased and without a `.local` suffix, with every run of characters a device address
+ * cannot carry (a space in a relay label) made one '-'. It is always a valid `<device>/<thread>`
+ * prefix. A name is never cut at a dot: `build-box` and `build-box.staging` are two machines. A
+ * key longer than an address carries keeps its start and ends in a hash of the whole key, so two
+ * long names that share their first characters stay two machines.
+ */
+export const deviceKey = (name: string): string => {
+  const key = keyOf(name);
+  if (key === "") return "device";
+  if (key.length <= KEY_MAX) return key;
+  const hash = new Bun.CryptoHasher("sha256").update(key).digest("hex").slice(0, KEY_HASH);
+  return `${key.slice(0, KEY_KEPT)}-${hash}`;
+};
+
+/**
+ * The machine id a skill from before #87 gave a name: its key cut to the first 63 characters,
+ * with no hash. It differs from deviceKey's only for a key longer than an address carries, and the
+ * addresses, node ids and lineage such a machine wrote then carry it, so it still names that
+ * machine wherever one is matched (device/machines.ts, core/fleet-tree.ts, `sameNode`).
+ */
+export const cutKey = (name: string): string => {
+  const key = keyOf(name);
+  return key === "" ? "device" : key.slice(0, KEY_MAX);
+};
+
+// Whether `cut` can be the id a skill from before #87 gave the machine deviceKey now calls `id`:
+// both are as long as an address carries, `id` ends in a hash, and they agree on what it keeps.
+const cutOf = (cut: string, id: string): boolean =>
+  cut !== id &&
+  cut.length === KEY_MAX &&
+  /^-[0-9a-f]{8}$/.test(id.slice(KEY_KEPT)) &&
+  cut.slice(0, KEY_KEPT) === id.slice(0, KEY_KEPT);
+
+const machineAndThread = (node: string): readonly [string, string] => {
+  const slash = node.indexOf("/");
+  return slash === -1 ? ["", node] : [node.slice(0, slash), node.slice(slash + 1)];
+};
+
+/**
+ * Whether the node id `asked` names the node `id`: the same id, or the same thread under the id a
+ * skill from before #87 gave its machine (`cutKey`) where the other carries deviceKey's. A thread
+ * id names one thread, so that shorter match never takes another machine's node.
+ */
+export const sameNode = (asked: string, id: string): boolean => {
+  if (asked === id) return true;
+  const [machine, thread] = machineAndThread(asked);
+  const [other, own] = machineAndThread(id);
+  return isThreadId(thread) && thread === own && (cutOf(machine, other) || cutOf(other, machine));
 };
 
 /**

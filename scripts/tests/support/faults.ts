@@ -50,7 +50,10 @@ if (waiting) {
     ...tail,
     watchPaths: (...args: Parameters<typeof watch>) => {
       // NO_RESCAN: only a real change wakes a wait, never the periodic rescan.
-      const changes = process.env["NO_RESCAN"] ? watch(args[0], 2_147_483_647) : watch(...args);
+      const [paths, , watching] = args;
+      const changes = process.env["NO_RESCAN"]
+        ? watch(paths, 2_147_483_647, watching)
+        : watch(...args);
       return {
         ...changes,
         next: () => {

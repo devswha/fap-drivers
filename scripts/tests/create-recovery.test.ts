@@ -169,7 +169,7 @@ test("a device create whose key the device holds for other arguments names no th
   expect(made).toMatchObject({ kind: "error", error: { code: "idempotency_conflict" } });
   const details = made.kind === "error" ? (made.error.details ?? {}) : {};
   expect(Object.values(details)).not.toContain(original.thread.thread);
-  expect(details["reason"]).toBeUndefined();
+  expect(details["reason"]).toBe("arguments_differ");
   expect(await loadPointers(client.settings.stateDir)).toEqual([]);
   expect(ok(await reach.there.thread_list({})).threads).toMatchObject([
     { name: "original", turns: 0 },

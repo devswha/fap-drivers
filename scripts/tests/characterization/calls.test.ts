@@ -33,7 +33,7 @@ const calls = {
     (c, p) => c.thread_set_reasoning(p),
     {},
   ),
-  fleet_local: call({}, (c, p) => c.fleet_local(p), { include_archived: 1 }),
+  fleet_local: call({}, (c, p) => c.call("fleet_local", p), { include_archived: 1 }),
 };
 
 for (const [op, spec] of Object.entries(calls)) {

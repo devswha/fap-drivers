@@ -129,8 +129,10 @@ const readRoster = (settings: Settings, known: Sources): Roster => {
 
 // What one name is among the fleet's machines (machines.ts): this machine, a machine asked under
 // the name the reach takes for it, or a row that cannot be asked, with the reason. A host named
-// as a relay device that is not shown to be it is listed under the device's relay id, asked of
-// no reach, so no other machine's threads are listed under that name.
+// as a relay device that did not say it is that device (it names other relay devices as its own,
+// or any refusal kept it from saying: no answer, a route this caller may not take, a skill that
+// cannot say) is listed under the device's relay id, asked of no reach, so no other machine's
+// threads are listed under that name and one host does not fail the read.
 const memberOf = async (
   settings: Settings,
   known: Sources,
@@ -153,7 +155,7 @@ const memberOf = async (
     try {
       machine = await confirmed(settings, name, found, signal);
     } catch (error) {
-      if (!(error instanceof Refusal) || error.body.code !== "ambiguous_target") throw error;
+      if (!(error instanceof Refusal)) throw error;
       const [id] = found.relay;
       if (id === undefined || found.relay.length > 1) return ambiguous();
       return { id, member: { machine: id, ask: false, freshness: "cached", error: "relay_only" } };

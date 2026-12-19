@@ -5,9 +5,11 @@ import { driverFolder } from "../conformance.ts";
 import { connect } from "../sdk.ts";
 import { clientOf } from "../src/connect.ts";
 import { resolveSettings } from "../src/core/env.ts";
+import { isRecord } from "../src/core/files.ts";
 import { ok, quiet, testEnv } from "./support/client.ts";
 import { surfaceRig, ECHO_T, errorOf } from "./support/surface-rig.ts";
 
+const CLI = join(import.meta.dir, "..", "cli.ts");
 const { rig, envWith, client } = surfaceRig();
 
 test("a thread runs on the first usable surface, which thread.json names", async () => {
@@ -127,6 +129,25 @@ test("a row takes the first available surface's capabilities and, when asked, it
   expect(plain?.capabilities).toMatchObject({ steer: true, fork: true, account: true });
   expect(plain).not.toHaveProperty("account");
   expect(signed?.account).toEqual({ signed_in: true, kind: "api_key" });
+});
+
+test("cli.ts harnesses --account adds the sign-in state wherever the flag stands", async () => {
+  const accountOf = async (...words: string[]): Promise<unknown> => {
+    const child = Bun.spawn([process.execPath, CLI, "harnesses", ...words], {
+      env: envWith(),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    const listed: unknown = JSON.parse(stdout);
+    const rows = isRecord(listed) && Array.isArray(listed["harnesses"]) ? listed["harnesses"] : [];
+    const row: unknown = rows.find((each) => isRecord(each) && each["id"] === "echo-t");
+    return isRecord(row) ? row["account"] : "no echo-t row";
+  };
+
+  const asked = { alone: await accountOf("--account"), plain: await accountOf() };
+
+  expect(asked).toEqual({ alone: { signed_in: true, kind: "api_key" }, plain: undefined });
 });
 
 test("a driver without surfaces keeps its promptless create and its refusal at send", async () => {

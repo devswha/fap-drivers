@@ -43,7 +43,7 @@ const replayIo = (turn: SourceTurn, emit: (event: HarnessEvent) => void): TurnIo
 // events.ndjson is what thread_read and every watch read, so it is written the way a runner
 // writes it: turn_started, the folded events, then turn_ended from the turn's own result.
 const writeEvents = async (dir: string, record: ThreadRecord, turns: readonly SourceTurn[]) => {
-  const log = await openEventLog(dir);
+  const log = openEventLog(dir);
   const conversation = agyDriver(kit).open({
     thread: record.thread,
     binary: "agy",

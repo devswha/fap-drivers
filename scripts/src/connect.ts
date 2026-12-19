@@ -8,7 +8,7 @@ import { linkTo, type Subscribe } from "./link/link.ts";
 import type { FleetParams } from "./device/fleet.ts";
 import { fleetEvents, type FleetStreamParams } from "./core/fleet-stream.ts";
 import { deviceCalls, type DeviceCalls, type DeviceClient, type Made } from "./device/client.ts";
-import type { DeviceThread } from "./device/threads.ts";
+import type { DeviceThread } from "./device/create-on-device.ts";
 import type { ToolsCreated } from "./device/tools-port.ts";
 import { LOCAL } from "./device/reach.ts";
 import { threadPort } from "./port.ts";

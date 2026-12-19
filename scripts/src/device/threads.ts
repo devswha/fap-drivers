@@ -1,16 +1,12 @@
-import { withCreateDispatch } from "./pointer-claims.ts";
-import { resolveMachine, reachOf } from "./machines.ts";
-import { deviceLease } from "./caller-writers.ts";
+import { readSources, settled, type Machine, type Sources } from "./machines.ts";
 import { withOperation } from "../core/operation.ts";
 import { selecting } from "../core/writers.ts";
-import type { CreateInput } from "../core/create-params.ts";
 import type { Settings } from "../core/env.ts";
-import { now, type Json } from "../core/files.ts";
+import { now } from "../core/files.ts";
 import { listThreads, type Listed, type ListParams } from "../core/manage.ts";
-import { cached, Refusal } from "../core/result.ts";
-import { checkReachName } from "../core/target.ts";
+import { Refusal } from "../core/result.ts";
 import type { ThreadStatus, ThreadView } from "../core/views.ts";
-import { decodeAs, decodeThreads, type DeviceCreated, type DeviceThreadView } from "./decode.ts";
+import { decodeThreads, type DeviceThreadView } from "./decode.ts";
 import {
   loadPointers,
   isReachPointer,
@@ -20,17 +16,7 @@ import {
   type PointerState,
 } from "./pointers.ts";
 import { listToolsRows } from "./tools-list.ts";
-import { recordAlias } from "../core/lineage.ts";
-import { callerOrigin, nodeId, rooted } from "../core/origin.ts";
-import { transportOf } from "./reach.ts";
 import { answered, linkTo } from "../link/link.ts";
-import { refusedOrigin, withParent, type CallLimits } from "./remote.ts";
-import { createFingerprint, createAnswer, ownPointer, type Draft } from "./create-pointer.ts";
-
-export type DeviceThread = DeviceCreated & {
-  readonly pointer: string;
-  readonly idempotency_key: string;
-};
 
 /** A device thread as thread_list shows it: what the device said, or what was last known. */
 export type DeviceRow = {
@@ -52,123 +38,6 @@ export type DeviceRow = {
   readonly view?: DeviceThreadView;
 };
 
-// The pointer goes down before the call, so a create whose answer is lost on the way back is
-// found by repeating it with the same idempotency key, which the pointer keeps.
-export const createOnDevice = async (
-  settings: Settings,
-  input: CreateInput,
-  device: string,
-): Promise<DeviceThread> => {
-  checkReachName(device);
-  // One operation (operation.ts) over the caller's side, its draft pointer and any pointer the
-  // key's create made: held from before the pointer is saved to the create's last write.
-  return withOperation(settings, { caller: true }, () => createOwned(settings, input, device));
-};
-const createOwned = async (
-  settings: Settings,
-  input: CreateInput,
-  device: string,
-): Promise<DeviceThread> => {
-  const key = input.idempotency_key ?? Bun.randomUUIDv7();
-  const harness = input.harness ?? "";
-  // The create owns its pointer (caller-writers.ts) from before the pointer is saved to its last
-  // write: no reader sees the device thread idle while its pointer or alias is unwritten.
-  const draft: Draft = {
-    id: Bun.randomUUIDv7(),
-    kind: "reach",
-    device,
-    reach: transportOf(settings),
-    harness,
-    name: input.name ?? `${harness}-${key.slice(-8)}`,
-    idempotency_key: key,
-    state: "pending",
-    last_seen: null,
-    origin: input.origin ?? (await callerOrigin(settings, { via: transportOf(settings) })),
-    fingerprint: createFingerprint(input, { kind: "reach", harness, device }),
-    ...(input.fork_from !== undefined && { fork: true }),
-    ...(input.alias === undefined ? {} : { alias: input.alias }),
-  };
-  return withCreateDispatch(settings, draft, async () => {
-    const owner = await ownPointer(settings, draft, input);
-    const finish = async () => {
-      const { pointer } = owner;
-      const reached = () =>
-        settings.createPlace
-          ? (settings.createPlace.reachFor(pointer.device) ?? reachOf(settings.createPlace.machine))
-          : device;
-      // Kept in the pointer, so a retry under the key sends the same name and origin.
-      const name = input.name ?? `${harness}-${key.slice(-8)}`;
-      const origin =
-        pointer.origin ??
-        input.origin ??
-        (await callerOrigin(settings, { via: transportOf(settings) }));
-      const params = await withParent(settings, {
-        ...input,
-        harness,
-        name,
-        idempotency_key: key,
-        origin,
-      });
-      const there = async (op: string, json: Json, limits?: CallLimits) =>
-        answered(await linkTo(settings, reached()).call(op, json, limits));
-      // A device whose skill predates origins refuses the field; it gets the create without it.
-      const create = () => {
-        return there("thread_create", params).catch((error: unknown) => {
-          if (!(error instanceof Refusal) || !refusedOrigin(error)) throw error;
-          return there("thread_create", { ...params, origin: undefined });
-        });
-      };
-      const lookup = async () => {
-        const answer = await there(
-          "thread_receipt",
-          { op: "thread_create", ...(owner.confirmedId && { thread: owner.confirmedId }), params },
-          { byId: true },
-        );
-        const created = decodeAs("created", device, answer);
-        if (
-          answer["key"] !== key ||
-          (owner.confirmedId !== undefined && created.thread.thread !== owner.confirmedId)
-        )
-          throw new Refusal(
-            "device_unavailable",
-            "The receiver did not identify the thread of the original create.",
-          );
-        return created;
-      };
-      const answer =
-        owner.confirmedId !== undefined
-          ? await lookup()
-          : await createAnswer(
-              settings,
-              owner,
-              input.fork_from !== undefined,
-              owner.lookupOnly ? lookup : async () => decodeAs("created", device, await create()),
-            );
-      const created = decodeAs("created", device, answer);
-      // Onto the record as it is now: a close that removed it while this create ran keeps it removed.
-      // Its local writes after the answer are one of the device's critical sections.
-      const persist = async () => {
-        await refreshPointer(settings.stateDir, pointer, {
-          thread: created.thread.thread,
-          state: "open",
-          last_seen: now(),
-        });
-        const node = nodeId(device, created.thread.thread);
-        await recordAlias(settings.stateDir, created.thread.thread, {
-          node,
-          origin: rooted(origin, node),
-        });
-      };
-      return cached({ ...created, pointer: pointer.id, idempotency_key: key }, () =>
-        deviceLease(settings, device, persist),
-      );
-    };
-    return owner.pointer.id === draft.id
-      ? finish()
-      : withOperation(settings, { pointers: [owner.pointer.id] }, finish);
-  });
-};
-
 const rowOf = (pointer: Pointer, listed: readonly DeviceThreadView[] | undefined): DeviceRow => {
   const view = listed?.find((candidate) => candidate.thread === pointer.thread);
   return {
@@ -185,6 +54,9 @@ const rowOf = (pointer: Pointer, listed: readonly DeviceThreadView[] | undefined
   };
 };
 
+// One device's threads, or undefined when that device refused the list: it did not answer, or its
+// route did (no transport here, no pipe, a skill there without `link serve`, a pipe that is not
+// private). Each is that device's alone, so only its rows go stale.
 const listOn = async (settings: Settings, device: string, all_scope: boolean) => {
   try {
     const reply = await linkTo(settings, device).call("thread_list", {
@@ -193,31 +65,51 @@ const listOn = async (settings: Settings, device: string, all_scope: boolean) =>
     });
     return decodeThreads(device, answered(reply));
   } catch (error) {
-    if (error instanceof Refusal && error.body.code === "device_unavailable") return undefined;
+    if (error instanceof Refusal) return undefined;
     throw error;
   }
 };
 
-// Asks each device once. A device that answers refreshes its pointers, and a thread it no
-// longer lists is gone; a device that does not answer leaves its rows stale.
+// One device's threads, or undefined when its machine cannot be resolved (a name two relay devices
+// share, a host that could not be asked), is reached through the relay alone, or refuses the list.
+const listedBy = async (
+  settings: Settings,
+  sources: Sources,
+  device: string,
+  all_scope: boolean,
+): Promise<readonly DeviceThreadView[] | undefined> => {
+  let owner: Machine;
+  try {
+    owner = await settled(settings, sources, device);
+  } catch (error) {
+    if (error instanceof Refusal) return undefined;
+    throw error;
+  }
+  return owner.reach === undefined ? undefined : listOn(settings, owner.reach, all_scope);
+};
+
+// Every device's threads, each device resolved on its own over the lists read once for them all.
+const listsOf = async (settings: Settings, devices: readonly string[], all_scope: boolean) => {
+  if (devices.length === 0) return new Map<string, readonly DeviceThreadView[] | undefined>();
+  const sources = await readSources(settings);
+  return new Map(
+    await Promise.all(
+      devices.map(
+        async (device) => [device, await listedBy(settings, sources, device, all_scope)] as const,
+      ),
+    ),
+  );
+};
+
+// Asks each device once. A device that answers refreshes its pointers, and a thread it no longer
+// lists is gone; a device that cannot be resolved or refuses the list leaves its rows stale, and
+// the other devices' rows as they are. Only this machine's own failures fail the list.
 export const deviceRows = async (settings: Settings, params: ListParams): Promise<DeviceRow[]> => {
   const every = await loadPointers(settings.stateDir);
   return withOperation(settings, { pointers: every.map((pointer) => pointer.id) }, async () => {
     const pointers = every.filter(isReachPointer);
     const devices = [...new Set(pointers.map((pointer) => pointer.device))];
-    const lists = new Map(
-      await Promise.all(
-        devices.map(async (device) => {
-          const owner = await resolveMachine(settings, device);
-          return [
-            device,
-            owner.reach === undefined
-              ? undefined
-              : await listOn(settings, owner.reach, params.all_scope === true),
-          ] as const;
-        }),
-      ),
-    );
+    const lists = await listsOf(settings, devices, params.all_scope === true);
     const wanted = params.state ?? ["running", "idle"];
     const rows: DeviceRow[] = [];
     for (const pointer of pointers) {

@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import type {
-  Conversation,
   InterruptAnswer,
   Recorded,
   SessionRef,
@@ -10,39 +9,28 @@ import type {
   TurnIo,
   TurnOutcome,
 } from "../driver/contract.ts";
+import { runChecks } from "./checks.ts";
 import { signalGroup } from "./child.ts";
+import { childEnv } from "./env.ts";
 import { turnRefusal } from "./env-check.ts";
 import { persistenceWarning } from "./result.ts";
 import { narrate } from "./events.ts";
 import { now, writeJson } from "./files.ts";
 import { openInbox, type Inbox } from "./inbox.ts";
-import { spawnFor, type Lifetime } from "./lifetime.ts";
+import { spawnFor } from "./lifetime.ts";
 import { recordSessionAlias } from "./lineage.ts";
 import { unsafeSession } from "./publication.ts";
-import { saveSession, type ThreadRecord } from "./store.ts";
-import { parseStructured, withSchema } from "./structured.ts";
+import { saveSession } from "./store.ts";
+import { withSchema } from "./structured.ts";
 import { rescanOf, watchPaths } from "./tail.ts";
-import {
-  finishTurn,
-  turnFiles,
-  type FinalStatus,
-  type TurnRequest,
-  type TurnResult,
-} from "./turns.ts";
+import { finishTurn, turnFiles, type TurnResult } from "./turns.ts";
 import type { TurnId } from "./ids.ts";
+import { prompted, resultOf, type Ended, type TurnJob } from "./turn-result.ts";
 
-export type TurnJob = {
-  readonly lifetime: Lifetime;
-  readonly conversation: Conversation;
-  readonly record: ThreadRecord;
-  readonly request: TurnRequest;
-  readonly json_schema: unknown;
-};
+export type { TurnJob } from "./turn-result.ts";
 
 /** A step answers undefined when it cannot tell how the turn ended: the turn is then `lost`. */
 type Step = (input: TurnInput, io: TurnIo) => Promise<TurnOutcome | undefined>;
-
-type Ended = Omit<TurnOutcome, "status"> & { readonly status: FinalStatus };
 
 const LOST: Ended = { status: "lost", response: "" };
 
@@ -111,35 +99,14 @@ const armInterrupt = (job: TurnJob) => {
   };
 };
 
-const prompted = (job: TurnJob): boolean =>
-  job.json_schema !== undefined &&
-  job.lifetime.driver.capabilities.structured_output === "prompted";
-
-const structuredOf = (job: TurnJob, outcome: Ended): Partial<TurnResult> => {
-  if (prompted(job) && outcome.status === "success") {
-    const parsed = parseStructured(outcome.response);
-    return parsed.kind === "value"
-      ? { structured_output: parsed.value }
-      : { structured_error: parsed.error };
-  }
-  return outcome.structured_output === undefined
-    ? {}
-    : { structured_output: outcome.structured_output };
+// The runner, not the child, runs the thread's checks once the turn ended, whatever its status;
+// the receipts sit beside that status and never change it.
+const withChecks = async (job: TurnJob, result: TurnResult): Promise<TurnResult> => {
+  const specs = job.record.checks;
+  if (specs === undefined) return result;
+  const { threadDir, env, checks: boundary } = job.lifetime;
+  return { ...result, checks: await runChecks(specs, { threadDir, env: childEnv(env), boundary }) };
 };
-
-const resultOf = (job: TurnJob, outcome: Ended): TurnResult => ({
-  turn_id: job.request.turn_id,
-  status: outcome.status,
-  response: outcome.response,
-  ended_at: now(),
-  ...structuredOf(job, outcome),
-  ...(outcome.harness_status === undefined ? {} : { harness_status: outcome.harness_status }),
-  ...(outcome.error === undefined ? {} : { error: outcome.error }),
-  ...(outcome.usage === undefined ? {} : { usage: outcome.usage }),
-  ...(outcome.cost_usd === undefined ? {} : { cost_usd: outcome.cost_usd }),
-  ...(outcome.duration_seconds === undefined ? {} : { duration_seconds: outcome.duration_seconds }),
-  ...(outcome.exit_code === undefined ? {} : { exit_code: outcome.exit_code }),
-});
 
 const openSteers = (job: TurnJob): Inbox | undefined =>
   job.lifetime.driver.capabilities.steer
@@ -175,8 +142,10 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   const model =
     lifetime.driver.capabilities.live_reconfigure === true ? job.record.model : request.model;
   const turn_id = request.turn_id;
+  const narrator = narrate(lifetime.log, turn_id);
   const finish = async (outcome: Ended): Promise<void> => {
-    await finishTurn(lifetime.threadDir, resultOf(job, outcome), Object.values(lifetime.handed));
+    const result = await withChecks(job, resultOf(job, outcome, narrator));
+    await finishTurn(lifetime.threadDir, result, Object.values(lifetime.handed));
     const { status, response, error } = outcome;
     lifetime.log.append(turn_id, {
       kind: "turn_ended",
@@ -192,7 +161,6 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   }
   const interrupt = armInterrupt(job);
   const inbox = openSteers(job);
-  const narrator = narrate(lifetime.log, turn_id);
   let sessions: Promise<void> = Promise.resolve();
   // A session ref is stored, named in the lineage and handed back on a resume: one holding a
   // handed value is none of these, and its turn fails naming the variable (a masked ref would
@@ -230,7 +198,7 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
       if (answer.interrupted) {
         const outcome = { status: "interrupted", response: "" } as const;
         const files = turnFiles(lifetime.threadDir, turn_id);
-        const result = resultOf(job, outcome);
+        const result = resultOf(job, outcome, narrator);
         // A terminal control receipt is also a recoverable result, independent of the slot.
         const warning = await persistenceWarning(() => writeJson(files.stopped, result));
         if (warning) await finishTurn(lifetime.threadDir, { ...result, warning });

@@ -170,7 +170,8 @@
               "reasoning": [],
               "handover": "native",
               "models": "free",
-              "placement": "local"
+              "placement": "local",
+              "tool_calls_unreported": true
             }
           }
         ]
@@ -280,7 +281,8 @@
               "reasoning": [],
               "handover": "native",
               "models": "free",
-              "placement": "local"
+              "placement": "local",
+              "tool_calls_unreported": true
             }
           }
         ]
@@ -301,7 +303,6 @@
           "models": "free",
           "placement": "local"
         },
-        "default_model": "anthropic/claude-opus-5-5",
         "binary": null,
         "version": null,
         "available": false,
@@ -383,7 +384,7 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens+cost",
-          "presets": ["full-access"],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
           "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
@@ -407,7 +408,7 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens+cost",
-              "presets": ["full-access"],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
               "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",
@@ -761,7 +762,8 @@
               "reasoning": [],
               "handover": "native",
               "models": "free",
-              "placement": "local"
+              "placement": "local",
+              "tool_calls_unreported": true
             }
           }
         ]
@@ -871,7 +873,8 @@
               "reasoning": [],
               "handover": "native",
               "models": "free",
-              "placement": "local"
+              "placement": "local",
+              "tool_calls_unreported": true
             }
           }
         ]
@@ -892,7 +895,6 @@
           "models": "free",
           "placement": "local"
         },
-        "default_model": "anthropic/claude-opus-5-5",
         "binary": null,
         "version": null,
         "available": false,
@@ -974,7 +976,7 @@
           "fork": false,
           "structured_output": "prompted",
           "usage": "tokens+cost",
-          "presets": ["full-access"],
+          "presets": ["full-access", "auto", "accept-edits", "read-only"],
           "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           "handover": "index",
           "models": "free",
@@ -998,7 +1000,7 @@
               "fork": false,
               "structured_output": "prompted",
               "usage": "tokens+cost",
-              "presets": ["full-access"],
+              "presets": ["full-access", "auto", "accept-edits", "read-only"],
               "reasoning": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
               "handover": "index",
               "models": "free",

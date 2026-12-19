@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Harness } from "../../sdk.ts";
+import type { Harness } from "../connect.ts";
 import { clientOf } from "../connect.ts";
 import { signalGroup } from "../core/child.ts";
 import { resolveSettings } from "../core/env.ts";
@@ -228,6 +228,7 @@ export const openBench = (
     [KIT_ENV.record]: record,
     [KIT_ENV.mode]: (setup.modes ?? ["ok"]).join(","),
     [KIT_ENV.hold]: hold,
+    [KIT_ENV.protocol]: join(import.meta.dir, "protocol.ts"),
   };
   const { server } = options;
   const serverHome =

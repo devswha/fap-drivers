@@ -16,12 +16,18 @@ How to write the first message of a thread, what to hand over, how to correct a 
 | `verify` | Commands that must exit 0 before it finishes |
 | `visual` | `{ url, out_dir, widths? }`: pages to screenshot, at 390 and 1440 px unless `widths` says otherwise |
 | `done` | The acceptance criteria you will check afterwards |
+| `task`, `attempt` | The task id the child works and which try this is (1 for the first) |
+| `waits_for` | What must be finished before the work that depends on it starts |
+| `reuse` | What is already done or installed and must be reused, not redone |
+| `report` | `{ to, result_file? }`: where the child reports, and the file it writes the same report into |
 
-The rendered text puts the material first and the task last, each part in its own tag:
+The rendered text puts the material first and the task last, each part in its own tag; a field left out renders nothing:
 
 ```text
-<context> <contract> <files> <constraints> <verification> <acceptance> <task> <rules>
+<lane> <waits_for> <reuse> <context> <contract> <files> <constraints> <verification> <acceptance> <result> <task> <rules>
 ```
+
+`<lane>` holds `task` and `attempt`, and `<result>` holds `report`. To keep two children off one PR, branch or file, pass those resources to `thread_create` as `writes` as well: the brief tells the child, `writes` makes a second live writer impossible (`references/sdk.md` section 4).
 
 `<rules>` is generated from what you filled in: build exactly to the contract and report where it cannot be met; change only the listed files; run every verification command and report each exit code, with a check not run listed as unverified; end with files changed, commands and exit codes, screenshot paths, deviations and what could not be verified.
 
@@ -78,7 +84,7 @@ The contract says a quoted field may hold a newline.
 Fix parseCsv in src/csv.ts. Change nothing else. Then run: bun test src/csv.test.ts
 ```
 
-Send unrelated problems in separate messages. A message sent while a turn runs is queued behind it (`follow_up`). On a harness with steer (`omp`, `omo`, `omo-compatible`), `delivery: "steer"` puts it into the running turn instead; on the others, `thread_interrupt` first and send again. Two corrections that do not land mean the contract was too loose or the task was the wrong one to hand over: take it back.
+Send unrelated problems in separate messages. A message sent while a turn runs is queued behind it (`follow_up`). On a harness with steer (`omp`, `omo`, `omo-compatible`), `delivery: "steer"` puts it into the running turn instead; on the others, `thread_interrupt` first and send again. A queued message you want to replace is withdrawn with `thread_retract({ thread, turn_id })` before the correction is sent, so the wrong one never runs. Two corrections that do not land mean the contract was too loose or the task was the wrong one to hand over: take it back.
 
 ## What the child already has
 

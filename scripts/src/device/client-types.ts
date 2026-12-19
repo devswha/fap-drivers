@@ -1,85 +1,76 @@
-import { type Created } from "../core/create.ts";
-import { type CreateParams } from "../core/create-params.ts";
+import type { Infer } from "../../vendor/surface/index.ts";
+import type { Created } from "../core/create.ts";
 import type { Json } from "../core/files.ts";
-import { type EventsParams } from "../core/follow.ts";
-import {
-  type ListParams,
-  type Models,
-  type ModelsParams,
-  type RenameParams,
-  type SetModelParams,
-  type SetReasoningParams,
-  type Updated as LocalUpdated,
-} from "../core/manage.ts";
 import type { ThreadEvent } from "../core/progress.ts";
-import { type ReadParams, type ReadResult } from "../core/reading.ts";
-import { type Result } from "../core/result.ts";
-import { type SendParams, type Sent } from "../core/send.ts";
-import {
-  type Closed,
-  type CloseParams,
-  type Interrupted,
-  type InterruptParams,
-} from "../core/stop.ts";
-import {
-  type DeviceClosed,
-  type DeviceInterrupted,
-  type DeviceRead,
-  type DeviceSent,
-  type DeviceUpdated,
-} from "./decode.ts";
-import { type FleetLocal, type FleetLocalParams } from "./fleet.ts";
-import { type Harnesses, type HarnessesParams } from "./harnesses.ts";
-import { type Installed, type InstallParams } from "./install.ts";
-import { type DeviceThread, type Listing } from "./threads.ts";
-import type {
-  ToolsClosed,
-  ToolsCreated,
-  ToolsInterrupted,
-  ToolsRead,
-  ToolsReceipt,
-  ToolsUpdated,
-} from "./tools-port.ts";
+import type { Result } from "../core/result.ts";
+import type { inputs } from "../ops/fields.ts";
+import type { ops } from "../ops/index.ts";
+import type { Parsed } from "../ops/parse.ts";
+import type { DeviceThread } from "./create-on-device.ts";
+import type { ToolsCreated } from "./tools-port.ts";
+
+// A client's calls are the registry's (src/ops): one method per call, given the type of the call's
+// input schema and answering what the registry types, so a call or a field added there is the
+// SDK's without a line here.
+
+type Registry = typeof ops;
+
+/**
+ * What the call (or the event stream) `K` is given: the type of its input schema in `ops/fields.ts`,
+ * each optional field given or left out, as the parser hands it on.
+ */
+export type Params<K extends keyof typeof inputs> = Parsed<Infer<(typeof inputs)[K]>>;
+
+/** The calls connect() answers at its top for every machine at once; no machine's client has them. */
+export const FLEET_WIDE = ["fleet", "devices"] as const;
+
+/**
+ * The calls of one machine's client: every registered call but the fleet-wide ones and the
+ * internal ones, which only another machine makes (`call` still reaches them by name). A call is
+ * a method only where its op is typed `internal: false`.
+ */
+export type MachineOp = Exclude<
+  { [K in keyof Registry]: Registry[K]["internal"] extends false ? K : never }[keyof Registry],
+  (typeof FLEET_WIDE)[number]
+>;
+
+/**
+ * What `K` answers on a client: a create, the client's `Answer`; any other call, what the registry
+ * types, less what only the caller's thread tools answer (`transport: "tools"`) on a client that
+ * was connected without them.
+ */
+type Answered<K extends MachineOp, Answer, Tooled extends boolean> = K extends "thread_create"
+  ? Result<Answer>
+  : Tooled extends true
+    ? Awaited<ReturnType<Registry[K]["invoke"]>>
+    : Exclude<Awaited<ReturnType<Registry[K]["invoke"]>>, { readonly transport: "tools" }>;
+
+// As the vendored surface's `bind` types a call: one whose input requires no field may be given none.
+type Method<K extends MachineOp, Answer, Tooled extends boolean> =
+  Readonly<Record<string, never>> extends Params<K>
+    ? (params?: Params<K>) => Promise<Answered<K, Answer, Tooled>>
+    : (params: Params<K>) => Promise<Answered<K, Answer, Tooled>>;
+
+export type MachineCalls<Answer, Tooled extends boolean> = {
+  readonly [K in MachineOp]: Method<K, Answer, Tooled>;
+};
 
 /**
  * The calls of one machine. `Answer` is what a create answers: a thread kept here (every harness
- * on this machine, and a `relay` harness on any), or a thread on that machine.
+ * on this machine, and a `relay` harness on any), or a thread on that machine. `Tooled` is true on
+ * a client connected with the caller's thread tools.
  */
-/** `V` on a client connected with the caller's thread tools, nothing on any other. */
-type Also<Tooled extends boolean, V> = Tooled extends true ? V : never;
-
-export type DeviceCalls<Answer, Tooled extends boolean = false> = {
+export type DeviceCalls<Answer, Tooled extends boolean = false> = MachineCalls<Answer, Tooled> & {
+  /** Any registered call by its name, an internal one too: what `cli.ts call <op>` runs. */
   readonly call: (op: string, json: Json) => Promise<Result<object>>;
-  /** Every harness as that machine has it: binary, version, route and whether it is there. */
-  readonly harnesses: (params?: HarnessesParams) => Promise<Result<Harnesses>>;
-  readonly models: (params: ModelsParams) => Promise<Result<Models>>;
-  readonly thread_create: (params: CreateParams) => Promise<Result<Answer>>;
-  /** The threads on that machine, and only those: a thread it points to lives on another one. */
-  readonly thread_list: (params?: ListParams) => Promise<Result<Listing>>;
-  readonly thread_read: (
-    params: ReadParams,
-  ) => Promise<Result<ReadResult | DeviceRead | Also<Tooled, ToolsRead>>>;
-  readonly thread_send: (
-    params: SendParams,
-  ) => Promise<Result<Sent | DeviceSent | Also<Tooled, ToolsReceipt>>>;
-  readonly thread_interrupt: (
-    params: InterruptParams,
-  ) => Promise<Result<Interrupted | DeviceInterrupted | Also<Tooled, ToolsInterrupted>>>;
-  readonly thread_close: (
-    params: CloseParams,
-  ) => Promise<Result<Closed | DeviceClosed | Also<Tooled, ToolsClosed>>>;
-  readonly thread_rename: (params: RenameParams) => Promise<Result<Updated<Tooled>>>;
-  readonly thread_set_model: (params: SetModelParams) => Promise<Result<Updated<Tooled>>>;
-  readonly thread_set_reasoning: (params: SetReasoningParams) => Promise<Result<Updated<Tooled>>>;
-  /** A thread's events as they happen. Throws the refusal when the thread cannot be found. */
-  readonly events: (params: EventsParams) => AsyncGenerator<ThreadEvent>;
-  /** Clones or updates this skill on that machine and links it into `~/.agents/skills`. */
-  readonly install: (params?: InstallParams) => Promise<Result<Installed>>;
-  /** That machine's own threads as fleet rows, every workspace, with its skill revision. */
-  readonly fleet_local: (params?: FleetLocalParams) => Promise<Result<FleetLocal>>;
+  /**
+   * A thread's events as they happen, until `signal` fires: the stream then ends, a next() still
+   * waiting included. Throws the refusal when the thread cannot be found.
+   */
+  readonly events: (
+    params: Params<"events"> & { readonly signal?: AbortSignal },
+  ) => AsyncGenerator<ThreadEvent>;
 };
-
-type Updated<Tooled extends boolean> = LocalUpdated | DeviceUpdated | Also<Tooled, ToolsUpdated>;
 
 /** What a create answers on any machine: an omo thread of the thread tools is the third kind. */
 export type Made = Created | DeviceThread | ToolsCreated;

@@ -1,7 +1,7 @@
 import { relayTarget } from "../device/machines.ts";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { requireCapability, type Preset } from "../driver/capabilities.ts";
+import { defaultPreset, requireCapability, type Preset } from "../driver/capabilities.ts";
 import type { Driver } from "../driver/contract.ts";
 import type { CreateInput } from "./create-params.ts";
 import { checkModel } from "./drivers.ts";
@@ -45,6 +45,11 @@ export type Plan = {
   readonly device: string | undefined;
 };
 
+const noModel = (driver: Driver): Refusal =>
+  new Refusal("invalid_arguments", `The ${driver.id} harness has no default model.`, {
+    next_action: "Pass model.",
+  });
+
 const isFolder = (path: string): boolean =>
   statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 
@@ -55,7 +60,7 @@ export const plan = async (
   { driver, device }: Placed,
 ): Promise<Plan> => {
   const prompt = input.prompt === undefined ? undefined : checkMessage(input.prompt);
-  const preset = input.permission_preset ?? "full-access";
+  const preset = input.permission_preset ?? defaultPreset(driver.capabilities);
   requireCapability(driver, { kind: "preset", preset });
   if (input.reasoning !== undefined) {
     requireCapability(driver, { kind: "reasoning", level: input.reasoning });
@@ -66,12 +71,9 @@ export const plan = async (
   }
   const cwd = resolve(settings.workspace, input.cwd ?? ".");
   const add_dirs = (input.add_dirs ?? []).map((extra) => resolve(cwd, extra));
-  const wanted = input.model ?? driver.default_model;
-  if (wanted === undefined) {
-    throw new Refusal("invalid_arguments", `The ${driver.id} harness has no default model.`, {
-      next_action: "Pass model.",
-    });
-  }
+  // A driver whose default lives in the harness's own settings reads it in its prepare.
+  const asked = input.model ?? driver.default_model;
+  if (asked === undefined && driver.prepare === undefined) throw noModel(driver);
   const binary = locateBinary(settings, driver);
   const machine = settings.createPlace?.machine;
   const relay_device =
@@ -85,7 +87,7 @@ export const plan = async (
       preset,
       add_dirs,
       extra_args: input.extra_args ?? [],
-      model: wanted,
+      ...(asked === undefined ? {} : { model: asked }),
       ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
       ...(device === undefined ? {} : { device }),
       ...(binary === undefined ? {} : { binary }),
@@ -95,6 +97,8 @@ export const plan = async (
   if ((prepared?.cwd_local ?? true) && !isFolder(cwd)) {
     throw new Refusal("invalid_arguments", `cwd ${cwd} is not a folder on this machine.`);
   }
+  const wanted = asked ?? prepared?.model;
+  if (wanted === undefined) throw noModel(driver);
   const model = await checkModel(settings, driver, wanted);
   return { prompt, preset, cwd, add_dirs, model, binary, device: prepared?.device ?? device };
 };

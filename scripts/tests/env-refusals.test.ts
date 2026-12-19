@@ -89,6 +89,35 @@ test("a name of omo's own namespaces handed explicitly is refused, never withhel
   expect(after.threads.map((row) => row.thread)).toEqual([created.thread.thread]);
 });
 
+test("a value in connect({ env }) that is not a string is refused by name, never echoed", async () => {
+  const plain = reach.client();
+  const created = ok(await plain.thread_create({ harness: "echo", prompt: "plain" }));
+  const secret = "synthetic-".repeat(4);
+  // A JavaScript caller can hand anything: an entry read from a vault whole, a number.
+  const extra: Record<string, string> = {};
+  Reflect.set(extra, "HARNESS_TEST_TOKEN", { access_token: secret });
+  Reflect.set(extra, "HARNESS_TEST_PORT", 48151623);
+  const handed = reach.client(extra);
+
+  const here = await handed.thread_create({ harness: "echo", prompt: "here" });
+  const there = await handed.device("far-box").thread_create({ harness: "echo", prompt: "far" });
+  const sent = await handed.thread_send({ thread: created.thread.thread, message: "again" });
+  const after = ok(await plain.thread_list({}));
+
+  for (const refused of [here, there, sent]) {
+    expect(refused).toMatchObject({
+      kind: "error",
+      error: {
+        code: "invalid_arguments",
+        details: { reason: "env_not_string", names: ["HARNESS_TEST_PORT", "HARNESS_TEST_TOKEN"] },
+      },
+    });
+    expect(JSON.stringify(refused)).not.toContain(secret);
+    expect(JSON.stringify(refused)).not.toContain("48151623");
+  }
+  expect(after.threads.map((row) => row.thread)).toEqual([created.thread.thread]);
+});
+
 test("an omo relay thread, whose session the omo CLI opens on the device, refuses handed names", async () => {
   const env = { ...testEnv(rig), OMO_HARNESS_RELAY_POLL_MS: "0" };
   const plain = connect({ env, home: rig.base, bins: { omo: OMO } });

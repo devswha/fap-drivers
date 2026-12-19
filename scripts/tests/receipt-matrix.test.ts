@@ -19,6 +19,7 @@ for (const op of [
   "close",
   "rename",
   "set_model",
+  "set_reasoning",
 ] as const) {
   for (const effect of ["confirmed", "refused", "unknown", "unchanged"] as const) {
     if (effect === "unchanged" && op !== "close" && op !== "interrupt") continue;
@@ -99,7 +100,9 @@ for (const op of [
                   ? client.thread_close({ thread })
                   : op === "set_model"
                     ? client.thread_set_model({ thread, model: "new", ...key })
-                    : client.thread_rename({ thread, name: "after", ...key }));
+                    : op === "set_reasoning"
+                      ? client.thread_set_reasoning({ thread, level: "high", ...key })
+                      : client.thread_rename({ thread, name: "after", ...key }));
           if (effect === "unchanged") {
             expect(result).toMatchObject({
               kind: "ok",

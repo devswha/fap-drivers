@@ -4,18 +4,22 @@ import { basename } from "node:path";
 
 // An interrupt is answered by the runner only once it sees the interrupt file, so the caller's
 // watch must exist before that file does: an answer written at once is then seen at once, never
-// after the slow rescan. Whether the interrupt file existed is recorded the moment each watch is
-// made. The mock is installed before anything that loads the watch helper is imported.
+// after the slow rescan. Whether the interrupt file existed is recorded the moment each watch of
+// the thread folder is made: those are the caller's, never the test's own wait for the file, which
+// watches the turn's folder alone. The mock is installed before anything that loads the watch
+// helper is imported.
 
 const tail = await import("../src/core/tail.ts");
 const realWatch = tail.watchPaths;
 const seen: boolean[] = [];
 let interruptFile = "";
+let threadFolder = "";
 await mock.module("../src/core/tail.ts", () => ({
   ...tail,
-  watchPaths: (paths: readonly string[], rescan?: number) => {
-    if (interruptFile !== "") seen.push(existsSync(interruptFile));
-    return realWatch(paths, rescan);
+  watchPaths: (...args: Parameters<typeof realWatch>) => {
+    const [paths] = args;
+    if (interruptFile !== "" && paths.includes(threadFolder)) seen.push(existsSync(interruptFile));
+    return realWatch(...args);
   },
 }));
 const { connect } = await import("../sdk.ts");
@@ -46,6 +50,7 @@ test("an interrupt's caller is watching before it writes the interrupt", async (
   const started_at = await processStart(process.pid);
   await writeJson(lockPath(dir, 1), { at: now(), pid: process.pid, started_at, turn_id: T1 });
   const files = turnFiles(dir, T1);
+  threadFolder = dir;
   interruptFile = files.interrupt;
 
   const stopping = interruptThread(client.settings, { thread: basename(dir) }).catch(

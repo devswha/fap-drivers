@@ -6,7 +6,7 @@ import type { TurnId } from "./ids.ts";
 import { listSlots, takeSteer, turnFiles } from "./slots.ts";
 import {
   markDispatching,
-  publishReceipt,
+  publishSettlement,
   readSteer,
   settleSteer,
   type SteerSlot,
@@ -31,7 +31,7 @@ export const promote = async (
     created_at: now(),
     ...(request.env === undefined ? {} : { env: request.env }),
   });
-  await publishReceipt(threadDir, slot);
+  await publishSettlement(threadDir, slot);
 };
 
 // Every steer of the thread, those promoted to a turn included: one may still lack its receipt.
@@ -52,7 +52,7 @@ const settleAll = async (
 ): Promise<void> => {
   for (const steer of await steerSlots(threadDir)) {
     if (steer.outcome !== undefined) {
-      await publishReceipt(threadDir, steer.slot);
+      await publishSettlement(threadDir, steer.slot);
       continue;
     }
     if (steer.state === "pending") await take(steer);

@@ -23,6 +23,15 @@ export const sentPolicy = {
   },
 };
 
+// The thread tools refuse every retract before asking (tools-route.ts), so no key is kept for one.
+export const retractPolicy = {
+  op: "thread_retract",
+  reach: (device: string, first: Json) => decodeAs("retracted", device, first),
+  tools: (): never => {
+    throw new CorruptStateError("forwarded key", "holds a retract the thread tools never answer");
+  },
+};
+
 export const updatePolicy = (op: string) => ({
   op,
   reach: (device: string, first: Json) => decodeAs("updated", device, first),

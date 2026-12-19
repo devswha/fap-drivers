@@ -37,9 +37,33 @@ test("an existing test that doesn't call the operation is not proof", () => {
 });
 
 test("a cited repository path that does not exist fails", () => {
-  const verdict = { kind: "spec" as const, topic: "see references/no-such.md" };
+  const verdict = {
+    kind: "spec" as const,
+    waits: ["thread_rewind"],
+    topic: "see references/no-such.md",
+  };
 
   expect(() => render([{ ...action, verdict }])).toThrow(
     "cited path does not exist: references/no-such.md",
+  );
+});
+
+test("a planned row names a slice of the legend, not one made up for it", () => {
+  const verdict = { kind: "planned" as const, slice: "compaction", call: "thread_compact" };
+
+  expect(() => render([{ ...action, verdict }])).toThrow(
+    "probe: slice compaction is not in the legend",
+  );
+});
+
+test("a spec row names what it waits on: a pull request's section or a call, not prose", () => {
+  const verdict = {
+    kind: "spec" as const,
+    waits: ["approvals answered through request events"],
+    topic: "approvals",
+  };
+
+  expect(() => render([{ ...action, verdict }])).toThrow(
+    "probe: approvals answered through request events is neither a pull request section nor a call",
   );
 });

@@ -1,5 +1,6 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { terminalName } from "../bridges/terminal-name.ts";
+import { bunBinary } from "../core/env.ts";
 import { LEVELS, PRESETS, type Capabilities } from "./capabilities.ts";
 import {
   CONTRACT_VERSION,
@@ -32,6 +33,17 @@ const endTerminal = async (thread: string, host: Host): Promise<void> => {
 
 export const TERMINAL_BRIDGE = join(import.meta.dir, "..", "bridges", "hc-terminal.ts");
 
+const INTERPRETER = /^(?:bun|node|deno|python[\d.]*|ruby|perl|sh|bash|zsh)$/;
+
+// Which word of the command is the agent: its script when an interpreter runs a path
+// (`bun ./agent.ts`, `python3 /opt/agent.py`), else the first word.
+const agentAt = (command: readonly string[]): number => {
+  const [first = "", script = ""] = command;
+  return INTERPRETER.test(basename(first)) && script.includes("/") && !script.startsWith("-")
+    ? 1
+    : 0;
+};
+
 const capabilitiesOf = (spec: FapSpec): Capabilities => ({
   steer: spec.wire === "fap" && spec.steer === true,
   // A terminal agent keeps its conversation in its terminal, which outlives every runner.
@@ -39,16 +51,22 @@ const capabilitiesOf = (spec: FapSpec): Capabilities => ({
   fork: false,
   structured_output: "prompted",
   usage: spec.wire === "fap" ? (spec.usage ?? "tokens") : "none",
-  presets: [...PRESETS],
-  reasoning: [...LEVELS],
+  // The terminal bridge cannot answer a dialog and hands the agent no preset or level.
+  presets: spec.wire === "fap" ? [...PRESETS] : ["full-access"],
+  reasoning: spec.wire === "fap" ? [...LEVELS] : [],
   handover: "native",
   models: "free",
   placement: "local",
+  // The terminal bridge sees the agent's answer, never its tool calls.
+  ...(spec.wire === "terminal" ? { tool_calls_unreported: true } : {}),
 });
 
 /** The driver a spec file describes: either wire runs as one FAP child per runner. */
 export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
-  const [program = "", ...args] = spec.command;
+  // The thread's binary is the agent's own, so harnesses() reports it and a caller's `bins` entry
+  // names it; an interpreter or the bridge only runs it.
+  const at = agentAt(spec.command);
+  const interpreter = at === 0 ? undefined : spec.command[0];
   const identity = {
     id: spec.id,
     contract_version: CONTRACT_VERSION,
@@ -56,17 +74,27 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     capabilities: capabilitiesOf(spec),
     default_model: spec.default_model ?? "default",
     locate: (host: Host): string | undefined => {
-      const agent = which(host, program);
+      const agent = which(host, spec.command[at] ?? "");
       if (agent === undefined) return undefined;
+      if (interpreter !== undefined && which(host, interpreter) === undefined) return undefined;
       if (spec.wire === "fap") return agent;
       // The bridge is a bun script; the bun on PATH runs it, as it runs the turn runner.
-      return host.which("hc") === undefined ? undefined : (host.which("bun") ?? undefined);
+      return host.which("hc") === undefined || host.which("bun") === undefined ? undefined : agent;
     },
   } as const;
+  const launch = (
+    thread: ThreadContext,
+  ): { readonly program?: string; readonly argv: string[] } => {
+    const [first = "", ...rest] = spec.command.with(at, thread.binary);
+    if (spec.wire === "terminal")
+      return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
+    if (interpreter === undefined) return { argv: rest };
+    return { program: Bun.which(first, { PATH: thread.env["PATH"] ?? "" }) ?? first, argv: rest };
+  };
   const rpc: RpcSpec<Fap> = {
     ...identity,
     command: (thread, ref) => ({
-      argv: spec.wire === "fap" ? args : [TERMINAL_BRIDGE, "--", ...spec.command],
+      ...launch(thread),
       env: {
         ...spec.env,
         FAP_VERSION: String(FAP_VERSION),
@@ -82,7 +110,7 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
       probe: { type: "hello", id, fap: FAP_VERSION },
       read: (frame) => frame["type"] === "ready" && frame["id"] === id,
     }),
-    init: (_turn, id) => ({ id, text: "" }),
+    init: (turn, id) => ({ id, turn_id: turn.turn_id, acked: false, text: "" }),
     reduce,
     session: (state) => state.session,
     prompt: (turn, id) => ({
@@ -104,7 +132,8 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
         }
       : {}),
     abort: () => ({ type: "abort" }),
-    settled: (_state, frame) => frame["type"] === "turn_ended",
+    // The turn's own turn_ended, as reduce took it: a dropped late frame settles nothing.
+    settled: (state) => state.ended !== undefined,
     finish: (state) => Promise.resolve(outcomeOf(state)),
   };
   // The thread's context goes in front of the first message, as for every native handover.

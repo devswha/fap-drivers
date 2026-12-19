@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import {
   host,
   Refusal,
+  same_node,
   type ErrorCode,
   type FleetEvent,
   type FleetParams,
@@ -13,7 +14,7 @@ import {
 // A read-only view of the fleet over HTTP for a frontend: GET only, rows only (never a message,
 // a response or a transcript), on the loopback unless a bearer token guards it.
 
-export type ServeOptions = {
+type ServeOptions = {
   readonly host?: string;
   /** Default 7787; 0 picks a free port. */
   readonly port?: number;
@@ -37,8 +38,15 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
 const json = (body: unknown, status = 200): Response =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-const failure = (code: ErrorCode, message: string): Response =>
-  json({ kind: "error", error: { code, message } }, STATUS[code] ?? 500);
+const failure = (
+  code: ErrorCode,
+  message: string,
+  details?: Readonly<Record<string, unknown>>,
+): Response =>
+  json(
+    { kind: "error", error: { code, message, ...(details === undefined ? {} : { details }) } },
+    STATUS[code] ?? 500,
+  );
 
 const digest = (text: string): Buffer =>
   Buffer.from(new Bun.CryptoHasher("sha256").update(text).digest());
@@ -143,12 +151,11 @@ const route = async (
   if (node !== null) {
     const [, machine = "", thread = ""] = node;
     // The whole fleet, so the node keeps the children and chain the overview shows for it. A
-    // fleet that cannot be read fails the request, as a thrown refusal always has here.
+    // fleet that cannot be read is answered as /v1/fleet answers it. The node is found under its
+    // id, or under the one a skill from before #87 gave its machine.
     const snapshot = await client.fleet({ include_archived: true });
-    if (snapshot.kind === "error") {
-      throw new Refusal(snapshot.error.code, snapshot.error.message, snapshot.error);
-    }
-    const found = snapshot.nodes.find((each) => each.id === `${machine}/${thread}`);
+    if (snapshot.kind === "error") return failure(snapshot.error.code, snapshot.error.message);
+    const found = snapshot.nodes.find((each) => same_node(`${machine}/${thread}`, each.id));
     return found === undefined
       ? failure("not_found", `No thread ${machine}/${thread} in the fleet.`)
       : json(found);
@@ -168,6 +175,7 @@ export const serve = (client: Harness, options: ServeOptions = {}) => {
   if (!LOOPBACK.includes(hostname) && token === undefined) {
     throw new Refusal("scope_denied", `Serving on ${hostname} needs OMO_HARNESS_SERVE_TOKEN.`, {
       next_action: "Bind 127.0.0.1, or set OMO_HARNESS_SERVE_TOKEN and send it as a bearer token.",
+      details: { reason: "serve_token_required" },
     });
   }
   return Bun.serve({
@@ -177,7 +185,10 @@ export const serve = (client: Harness, options: ServeOptions = {}) => {
     idleTimeout: 0,
     fetch: async (request) => {
       if (!authorized(request, token)) {
-        return withCors(request, failure("scope_denied", "A bearer token is required."));
+        return withCors(
+          request,
+          failure("scope_denied", "A bearer token is required.", { reason: "bearer_required" }),
+        );
       }
       return withCors(request, await route(client, request, options));
     },

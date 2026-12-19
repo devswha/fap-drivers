@@ -1,22 +1,17 @@
 import { callerFrame, hostFrame, type CallerFrame, type HostFrame } from "../../src/link/frames.ts";
-import {
-  linesOf,
-  type Clock,
-  type Exit,
-  type Pipe,
-  type PipeProvider,
-} from "../../src/link/pipe.ts";
+import { linesOf, type Exit, type Pipe, type PipeProvider } from "../../src/link/pipe.ts";
 
 // An in-memory pipe pair for the Link kit: the near end is the caller's, the far end the host's.
 // Bytes cross it as a real pipe carries them, so the line reader under test receives them whole,
 // one byte at a time (every character of more than one byte split between two reads), or cut. A
 // fault strikes once, at the first line it matches: `before` refuses the caller's write and ends
 // the pipe, `after` delivers the caller's line and then ends the pipe, `inside` delivers the first
-// bytes of a host's line and then ends the pipe. Time is a clock that moves only when a test
-// advances it.
+// bytes of a host's line and then ends the pipe, `held` takes the caller's line and keeps it, and
+// every line after it, from the host until the test releases them, as a slow network does. Time is
+// virtual-clock.ts's: it moves only when a test moves it.
 
 export type Fault =
-  | { readonly at: "before" | "after"; readonly when: (line: string) => boolean }
+  | { readonly at: "before" | "after" | "held"; readonly when: (line: string) => boolean }
   | {
       readonly at: "inside";
       readonly when: (line: string) => boolean;
@@ -71,6 +66,8 @@ export type PipePair = {
   readonly replied: () => readonly string[];
   /** Ends the pipe at both ends, as a dropped connection does. */
   readonly cut: () => void;
+  /** Hands the host what a `held` fault kept back, in order; lines after it cross again. */
+  readonly release: () => void;
 };
 
 export type PairOptions = {
@@ -89,6 +86,7 @@ export const pipePair = (options: PairOptions = {}): PipePair => {
   const replied: string[] = [];
   const encoder = new TextEncoder();
   let open = true;
+  let held: Uint8Array[] | undefined;
   const { promise: ended, resolve } = Promise.withResolvers<Exit | undefined>();
   const cut = (): void => {
     if (!open) return;
@@ -118,7 +116,10 @@ export const pipePair = (options: PairOptions = {}): PipePair => {
         cut();
         return Promise.reject(new Error("the pipe ended before the line was written"));
       }
-      deliver(toFar, encoder.encode(`${line}\n`));
+      const bytes = encoder.encode(`${line}\n`);
+      if (fault?.at === "held") held = [];
+      if (held === undefined) deliver(toFar, bytes);
+      else held.push(bytes);
       sent.push(line);
       if (fault?.at === "after") cut();
       return Promise.resolve();
@@ -141,7 +142,12 @@ export const pipePair = (options: PairOptions = {}): PipePair => {
       return Promise.resolve();
     },
   };
-  return { near, far, sent: () => sent, replied: () => replied, cut };
+  const release = (): void => {
+    const kept = held ?? [];
+    held = undefined;
+    for (const bytes of kept) deliver(toFar, bytes);
+  };
+  return { near, far, sent: () => sent, replied: () => replied, cut, release };
 };
 
 /** A provider whose every open makes a fresh pair through `make`, kept for the test to read. */
@@ -173,46 +179,3 @@ export const callOf =
       frame !== undefined && "id" in frame && frame.method === "call" && frame.params.op === op
     );
   };
-
-/** Lets every task already queued run, the event loop's own turns included; no time passes. */
-export const settle = async (turns = 8): Promise<void> => {
-  for (let turn = 0; turn < turns; turn += 1)
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve);
-    });
-};
-
-export const virtualClock = (start = Date.parse("2026-11-28T00:00:00.000Z")) => {
-  let time = start;
-  let timers: { readonly at: number; readonly fire: () => void }[] = [];
-  const clock: Clock = {
-    now: () => time,
-    after: (ms, signal) =>
-      new Promise<void>((resolve) => {
-        if (signal?.aborted === true) return resolve();
-        const timer = { at: time + ms, fire: resolve };
-        timers.push(timer);
-        signal?.addEventListener(
-          "abort",
-          () => {
-            timers = timers.filter((each) => each !== timer);
-            resolve();
-          },
-          { once: true },
-        );
-      }),
-  };
-  return {
-    clock,
-    pending: () => timers.length,
-    /** Lets what is under way set its timers, moves time on by `ms`, and runs what that woke. */
-    advance: async (ms: number): Promise<void> => {
-      await settle();
-      time += ms;
-      const due = timers.filter((timer) => timer.at <= time).sort((a, b) => a.at - b.at);
-      timers = timers.filter((timer) => timer.at > time);
-      for (const timer of due) timer.fire();
-      await settle();
-    },
-  };
-};

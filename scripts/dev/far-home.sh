@@ -45,13 +45,23 @@ case $1 in
     # The final argument is the single remote line from reach.ts. Keep every
     # preceding ssh option and the destination as separate arguments.
     remote=${3//\'/\'\\\'\'}
+    log=$dir/ssh.log
     {
       printf '#!/usr/bin/env bash\nset -eu\n'
       printf 'prefix=%q\n' "export HOME='$remote'; "
+      printf 'log=%q\n' "$log"
+      # One line per start, the remote line with its newlines folded, so a check
+      # can count the ssh processes a caller started and what each one ran.
+      cat <<'WRAPPER'
+line=${!#}
+printf '%s\n' "${line//$'\n'/ }" >>"$log"
+WRAPPER
       printf 'exec %q "${@:1:$#-1}" "$prefix${!#}"\n' "$ssh"
     } > "$dir/bin/ssh"
     chmod 700 "$dir/bin/ssh"
+    : > "$log"
     printf 'REACH_PATH=%s\n' "$dir/bin"
+    printf 'SSH_LOG=%s\n' "$log"
     ;;
   remove)
     [[ $# == 2 ]] || usage

@@ -1,6 +1,6 @@
 import { PROTOCOL, outdatedSkill, versionedOp } from "../device/protocol.ts";
 import { subscribed } from "../device/subscription.ts";
-import type { Link } from "./link.ts";
+import type { Delivered, Link } from "./link.ts";
 import { gateOf, type ExecClock } from "./gate.ts";
 import { handedEnv, type Settings } from "../core/env.ts";
 import { admitCall } from "../core/handed.ts";
@@ -10,6 +10,9 @@ import { checkReachName } from "../core/target.ts";
 import { LOCAL, runOn, transportOf } from "../device/reach.ts";
 import { ENV_CARRIED, HANDED_OPS } from "../ops/index.ts";
 import { decorate } from "./decorate.ts";
+import { resumed } from "./exec-stream.ts";
+import { linkFailure, reachLost, refusedStream } from "./outcome.ts";
+import { systemClock } from "./pipe.ts";
 
 export const REMOTE_CLI = '"$HOME/.agents/skills/omo-harness/scripts/cli.ts"';
 // A remote command starts with a bare PATH that on some machines lacks the folders bun and the
@@ -22,7 +25,7 @@ export const TOOL_PATH = 'PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin"';
 // skill too old to read them cannot dispatch: it answers with its usage and a nonzero exit, so
 // the call fails as unavailable instead of being read without them. Every other call (reads,
 // lists, events) keeps the plain form any skill version answers.
-export const FORWARDED_CALL = "call-forwarded";
+const FORWARDED_CALL = "call-forwarded";
 export const REMOTE_CALL = `exec bun ${REMOTE_CLI} call "$1" --device ${LOCAL}`;
 const CARRYING_CALL = `exec bun ${REMOTE_CLI} ${FORWARDED_CALL} "$1"`;
 export const CALL_TIMEOUT_S = 120;
@@ -133,7 +136,7 @@ export const callOn = async (
   });
   if (versionedOp(op) && output.exit_code === 2 && /^usage:/m.test(output.stderr))
     throw outdatedSkill(device);
-  if (output.exit_code !== 0) throw unavailable(device, `${output.stdout}${output.stderr}`);
+  if (output.exit_code !== 0) throw reachLost(transportOf(settings), device, output);
   try {
     return decode(settings, device, output.stdout);
   } catch (error) {
@@ -142,13 +145,16 @@ export const callOn = async (
 };
 
 /** The slice bound and clock of a long read, injected so a test can slice without waiting. */
-export type SliceClock = {
+type SliceClock = {
   readonly slice_ms?: number;
   readonly now?: () => number;
 };
 
 // One remote call may not outlive the reach's own timeout, so a long wait is several calls that
-// each wait at most 45 s and stop as soon as the device reports the turns ended.
+// each wait at most 45 s and stop as soon as the device reports the turns ended. The read is the
+// caller's JSON as a Link call carries it, sent on as it came: only `wait_ms` is read here, and
+// the device judges every other field. (Before the Link this took the parsed ReadParams, which
+// would mean refusing here, in this machine's words, a read the device may take.)
 export const readOn = async (
   settings: Settings,
   device: string,
@@ -172,9 +178,13 @@ export const readOn = async (
 export function execLink(settings: Settings, device: string, opts: ExecClock = {}): Link {
   const stop = new AbortController();
   const clock = opts.clock?.now ?? Date.now;
+  const after = opts.clock?.after ?? systemClock.after;
   const { gate, handshake, dispatched } = gateOf(settings, device, clock);
   const signalFor = (signal?: AbortSignal) =>
     signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+  // Once closed, a call answers link_closed and a new subscription refuses with it: nothing more
+  // starts on the reach.
+  const closed = () => linkFailure(device, "not_reached", "link_closed", undefined, "exec");
   const ask = async (op: string, params: Json, limits: CallLimits): Promise<Result<Json>> => {
     try {
       const reply =
@@ -188,23 +198,44 @@ export function execLink(settings: Settings, device: string, opts: ExecClock = {
     }
   };
   const call = async (op: string, params: Json, options?: CallLimits): Promise<Result<Json>> => {
+    if (stop.signal.aborted) return { kind: "error", error: closed().body };
     const limits = { ...options, signal: signalFor(options?.signal) };
     if (op !== "hello") {
       const gated = await gate(op, limits);
       if (gated !== undefined) return gated;
     }
-    return dispatched(op, await ask(op, params, limits));
+    return dispatched(op, await ask(op, params, limits), (next) => ask(next, {}, limits));
   };
   return {
     call,
-    hello: async () => handshake({ signal: signalFor() }),
-    subscribe: ({ thread, signal, all_scope, byId, ...options }) =>
-      subscribed(
-        settings,
-        { device, thread, allScope: all_scope === true, byId: byId === true },
-        options,
-        signalFor(signal),
-      ),
+    hello: async () => {
+      if (stop.signal.aborted) throw closed();
+      return handshake({ signal: signalFor() });
+    },
+    subscribe: ({ thread, signal, all_scope, byId, ...options }) => {
+      if (stop.signal.aborted) return refusedStream(closed());
+      const route = { device, thread, allScope: all_scope === true, byId: byId === true };
+      // A generator's return() would wait behind a next() still waiting on the reach; this one
+      // ends the subscription's own signal first, which stops its reach and ends that next().
+      const own = new AbortController();
+      const ending = AbortSignal.any([signalFor(signal), own.signal]);
+      const values = resumed(options, {
+        device,
+        dial: (next) => subscribed(settings, route, next, ending),
+        signal: ending,
+        pause: (ms) => after(ms, ending),
+        now: clock,
+      });
+      const iterator: AsyncIterableIterator<Delivered> = {
+        next: () => values.next(),
+        return: () => {
+          own.abort();
+          return values.return(undefined);
+        },
+        [Symbol.asyncIterator]: () => iterator,
+      };
+      return iterator;
+    },
     close: () => {
       stop.abort();
       return Promise.resolve();

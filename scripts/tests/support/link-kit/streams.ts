@@ -1,20 +1,17 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import type { WatchLine } from "../../../src/core/follow.ts";
-import { Refusal } from "../../../src/core/result.ts";
-import { savePointer } from "../../../src/device/pointers.ts";
 import { LOCAL } from "../../../src/device/reach.ts";
-import { pointerLines } from "../../../src/device/streams.ts";
 import { callerFrame } from "../../../src/link/frames.ts";
-import { linkTo, type Delivered, type Link } from "../../../src/link/link.ts";
-import { callerFrames, hostFrames, settle, type PipePair } from "../fault-pipe.ts";
-import type { Kit } from "./kit.ts";
+import { linkTo } from "../../../src/link/link.ts";
+import { callerFrames, hostFrames, type PipePair } from "../fault-pipe.ts";
+import { settle } from "../virtual-clock.ts";
+import { execStreamClauses } from "./exec-streams.ts";
+import { PIPE_LINKS, ROUTES, type Kit, type Route } from "./kit.ts";
+import { endOf, firstWatchLine, seqOf, startLostNotice } from "./stream-reads.ts";
 
 // L14 to L18: one subscribe contract on every route: the start first, a resume without a repeat
 // or a gap, a cut before the start said out loud, credit per subscription, and an end on demand.
-
-const seqOf = (value: Delivered): number | undefined =>
-  value.kind === "cursor" || "seq" in value ? value.seq : undefined;
+// The per-call route's clauses, over each of its reaches, are exec-streams.ts's.
 
 const subscriptions = (pair: PipePair | undefined) =>
   callerFrames(pair?.sent() ?? []).flatMap((frame) =>
@@ -38,19 +35,12 @@ const subscribeCut = (open: number) =>
       }
     : {};
 
-export const streamClauses = (kit: () => Kit, routed: Map<string, Link>) => {
-  for (const route of ["local", "exec", "pipe"] as const)
+export const streamClauses = (kit: () => Kit, routes: readonly Route[] = ROUTES) => {
+  for (const route of routes.filter((each) => each !== "exec"))
     test(`L14 [${route}] the first value of a subscription is the cursor`, async () => {
       const { rig, reach, farState, piped, stored } = kit();
-      const settings = reach.client().settings;
-      const state = {
-        local: join(rig.base, "state"),
-        exec: reach.there.settings.stateDir,
-        pipe: farState,
-      };
-      const thread = await stored(state[route], 3);
-      const link =
-        route === "pipe" ? piped().link : linkTo(settings, route === "local" ? LOCAL : "peer");
+      const thread = await stored(route === "pipe" ? farState : join(rig.base, "state"), 3);
+      const link = route === "pipe" ? piped().link : linkTo(reach.client().settings, LOCAL);
       const params = { thread, all_scope: true, from_seq: 2, until_idle: true };
 
       const [first] = await Array.fromAsync(link.subscribe(params));
@@ -58,6 +48,8 @@ export const streamClauses = (kit: () => Kit, routed: Map<string, Link>) => {
 
       expect(first).toEqual({ kind: "cursor", seq: 1 });
     });
+
+  if (routes.includes("exec")) execStreamClauses(kit);
 
   test("L15 [pipe] a pipe that dies after seq 4 was handed over is redialled from seq 5, with no repeat and no gap", async () => {
     const { farState, piped, stored } = kit();
@@ -83,45 +75,18 @@ export const streamClauses = (kit: () => Kit, routed: Map<string, Link>) => {
   });
 
   test("L16 [pipe] a cut before the cursor with no start ends with cursor_unknown, and watch --all prints one notice", async () => {
-    const { farState, piped, reach, stored } = kit();
+    const { farState, piped, passing, stored } = kit();
     const thread = await stored(farState, 2);
-    const direct = piped({ pair: subscribeCut });
-    const ended = await Array.fromAsync(direct.link.subscribe({ thread, all_scope: true })).then(
-      () => undefined,
-      (error: unknown) => (error instanceof Refusal ? error.body.details?.["reason"] : error),
+    const ended = await endOf(
+      piped({ pair: subscribeCut }).link.subscribe({ thread, all_scope: true }),
     );
-    routed.set("watched", piped({ pair: subscribeCut, device: "watched" }).link);
-    const { settings } = reach.client();
-    await savePointer(settings.stateDir, {
-      id: "p1",
-      kind: "reach",
-      reach: "ssh",
-      device: "watched",
-      harness: "echo",
-      name: "afar",
-      thread,
-      idempotency_key: "k1",
-      state: "open",
-      last_seen: null,
-    });
-    // The first line watch --all prints: the notice, or, had the cut gone unsaid, an event of the
-    // subscription redialled after it.
-    const stop = new AbortController();
-    const lines: WatchLine[] = [];
-    try {
-      for await (const line of pointerLines(settings, stop.signal)) {
-        lines.push(line);
-        stop.abort();
-      }
-    } finally {
-      routed.delete("watched");
-    }
+    // watch --all reaches the device through the route its client's passed pipe selects.
+    const watching = passing({ pair: subscribeCut, device: "watched" }).client;
+    const lines = await firstWatchLine(watching.settings, "watched", thread);
 
     expect({ ended, lines }).toEqual({
       ended: "cursor_unknown",
-      lines: [
-        { name: "watched/afar", notice: expect.stringContaining("before its start was known") },
-      ],
+      lines: startLostNotice("watched"),
     });
   });
 
@@ -143,37 +108,42 @@ export const streamClauses = (kit: () => Kit, routed: Map<string, Link>) => {
       ).length - 1;
     await stalled.return?.();
 
-    expect({ withinWindow: further <= 64, flowing: flowing.length }).toEqual({
-      withinWindow: true,
+    // The stalled subscription is on the record and was sent its first event, then no more than
+    // its window: a pipe that recorded no subscription would count -1 further.
+    expect({ subscribed: first !== undefined, flowing: flowing.length }).toEqual({
+      subscribed: true,
       flowing: 202,
     });
+    expect(further).toBeWithin(0, 65);
   });
 
-  test("L18 [pipe] return() on one iterator cancels that subscription only, and its pending next() resolves done", async () => {
-    const { farState, piped, stored } = kit();
-    const threads = [await stored(farState, 1), await stored(farState, 1)];
-    const route = piped();
-    const [first, second] = threads.map((thread) =>
-      route.link.subscribe({ thread, all_scope: true, replay: true })[Symbol.asyncIterator](),
-    );
-    if (first === undefined || second === undefined) throw new Error("two subscriptions expected");
-    for (const iterator of [first, second])
-      for (let taken = 0; taken < 2; taken += 1) await iterator.next();
-    const pending = first.next();
-    let other = "pending";
-    void second.next().then(() => (other = "settled"));
-    await first.return?.();
-    const done = await pending;
-    await settle();
-    const [pair] = route.opened;
-    const [firstSub] = subscriptions(pair);
-    const sent = { cancels: cancels(pair), other };
-    await second.return?.();
+  for (const via of PIPE_LINKS)
+    test(`L18 [${via}] return() on one iterator cancels that subscription only, and its pending next() resolves done`, async () => {
+      const { farState, over, stored } = kit();
+      const threads = [await stored(farState, 1), await stored(farState, 1)];
+      const route = over(via);
+      const [first, second] = threads.map((thread) =>
+        route.link.subscribe({ thread, all_scope: true, replay: true })[Symbol.asyncIterator](),
+      );
+      if (first === undefined || second === undefined)
+        throw new Error("two subscriptions expected");
+      for (const iterator of [first, second])
+        for (let taken = 0; taken < 2; taken += 1) await iterator.next();
+      const pending = first.next();
+      let other = "pending";
+      void second.next().then(() => (other = "settled"));
+      await first.return?.();
+      const done = await pending;
+      await settle();
+      const [pair] = route.opened;
+      const [firstSub] = subscriptions(pair);
+      const sent = { cancels: cancels(pair), other };
+      await second.return?.();
 
-    expect({ done, ...sent }).toEqual({
-      done: { done: true, value: undefined },
-      cancels: [firstSub?.id ?? 0],
-      other: "pending",
+      expect({ done, ...sent }).toEqual({
+        done: { done: true, value: undefined },
+        cancels: [firstSub?.id ?? 0],
+        other: "pending",
+      });
     });
-  });
 };

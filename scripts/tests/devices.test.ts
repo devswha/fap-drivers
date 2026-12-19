@@ -55,6 +55,20 @@ test("a create on a device writes an open pointer to the device thread", async (
   ]);
 });
 
+test("a create's first-message receipt is addressed by the device name, as a send's is", async () => {
+  const created = ok(
+    await client.device("far-box").thread_create({ harness: "echo", name: "afar", prompt: "hi" }),
+  );
+  const { thread } = created.thread;
+  await quietAll(reach.there);
+  const sent = ok(await client.device("far-box").thread_send({ thread, message: "again" }));
+
+  expect([created.prompt?.address, sent.address]).toEqual([
+    `far-box/${thread}`,
+    `far-box/${thread}`,
+  ]);
+});
+
 test("the top-level list shows a local thread and a device thread, each client its own machine's", async () => {
   ok(await client.thread_create({ harness: "echo", name: "near", prompt: "a" }));
   const afar = await onDevice("afar");
@@ -272,10 +286,16 @@ test("over herdr-core, watch --all wakes on each turn of a device thread", async
     stderr: "ignore",
   });
 
+  // The turn is held until the watcher shows it started: a turn that ended before the watcher
+  // first listed the device thread would never be shown to it.
+  const hold = rig.held.slice(0, -".held".length);
+  const holding = reach.client({ [KIT_ENV.mode]: "hold", [KIT_ENV.hold]: hold });
   let second: string;
   let third: string;
   try {
-    ok(await client.thread_send({ thread: "afar", message: "second" }));
+    ok(await holding.thread_send({ thread: "afar", message: "second" }));
+    await readUntil(watcher.stdout, (text) => text.includes("far-box/afar turn_started t0002"));
+    rig.release();
     second = await readUntil(watcher.stdout, (text) =>
       text.includes("far-box/afar turn_ended t0002"),
     );

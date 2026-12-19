@@ -18,8 +18,9 @@ export type Context = {
 };
 
 // The library's op (vendor/surface) is a description and an input schema; a registry op adds what
-// the reach and the outcome table read, and runs in a context.
-type Spec<N extends string, I extends object> = Pick<
+// the reach and the outcome table read, and runs in a context. Whether it is internal stays in its
+// type, which is how the SDK's typed client leaves internal calls out.
+type Spec<N extends string, I extends object, X extends boolean> = Pick<
   SurfaceOp<I, unknown>,
   "description" | "input"
 > & {
@@ -28,37 +29,47 @@ type Spec<N extends string, I extends object> = Pick<
   readonly retry: "read" | "write";
   readonly mutation: Mutation | null;
   readonly carries: "env" | "env_given" | "both" | "neither";
-  readonly internal: boolean;
+  readonly internal: X;
   /** Only for a call that refuses more than its schema says; any other is read by `parseInput`. */
   readonly parse?: (json: Json) => Parsed<I>;
 };
 
-export type Op<N extends string, I extends object, R extends object> = Spec<N, I> & {
+export type Op<
+  N extends string,
+  I extends object,
+  R extends object,
+  X extends boolean = boolean,
+> = Spec<N, I, X> & {
   readonly parse: (json: Json) => Parsed<I>;
-  readonly run: (ctx: Context, params: Parsed<I>) => Promise<Result<R>>;
   readonly invoke: (ctx: Context, json: Json) => Promise<Result<R>>;
 };
 
 // Admission inspects the original arguments. Addressed calls also parse under their selection
 // lease, so give the dispatch boundary the parser rather than running it before admission.
-export function operation<const N extends string, I extends object, R extends object>(
-  spec: Spec<N, I>,
+export function operation<
+  const N extends string,
+  I extends object,
+  R extends object,
+  const X extends boolean,
+>(
+  spec: Spec<N, I, X>,
   dispatch: (ctx: Context, parse: () => Parsed<I>, input: Json) => Promise<Result<R>>,
-): Op<N, I, R> {
+): Op<N, I, R, X> {
   const read = spec.parse ?? ((json: Json) => parseInput(spec.input, json));
   return {
     ...spec,
     parse: read,
-    run: (ctx, params) => dispatch(ctx, () => params, params),
     invoke: (ctx, json) => dispatch(ctx, () => read(json), json),
   };
 }
 
-export function define<const N extends string, I extends object, R extends object>(
-  spec: Spec<N, I>,
-  execute: (ctx: Context, params: Parsed<I>) => Promise<R>,
-) {
-  return operation<N, I, R>(spec, (ctx, parse, input) =>
+export function define<
+  const N extends string,
+  I extends object,
+  R extends object,
+  const X extends boolean,
+>(spec: Spec<N, I, X>, execute: (ctx: Context, params: Parsed<I>) => Promise<R>) {
+  return operation<N, I, R, X>(spec, (ctx, parse, input) =>
     settle(() => {
       const run = () => execute(ctx, parse());
       return spec.carries === "neither" || spec.internal

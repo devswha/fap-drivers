@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SpawnCommand } from "../src/driver/contract.ts";
+import { systemChecks } from "../src/core/check-exec.ts";
 import { signalGroup } from "../src/core/child.ts";
 import { bunBinary } from "../src/core/env.ts";
 import { hasCode } from "../src/core/files.ts";
@@ -32,8 +33,9 @@ const lifetimeIn = (threadDir: string): Lifetime => ({
   handed: {},
   threadDir,
   driver: echo(kit),
-  log: { append: () => undefined },
+  log: { append: () => undefined, end: () => false },
   killAfterMs: 10_000,
+  checks: systemChecks,
   children: new Set(),
   turn: T1,
   setLock: () => undefined,

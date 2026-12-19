@@ -2,11 +2,13 @@ import { LEVELS, type Capabilities } from "../driver/capabilities.ts";
 import type {
   Driver,
   DriverKit,
+  Host,
   SessionRef,
   ThreadContext,
   TurnOutcome,
 } from "../driver/contract.ts";
 import { answerDialog } from "../driver/omo-dialogs.ts";
+import { listOmoModels, omoDefaultModel } from "../driver/omo-models.ts";
 import {
   fields,
   isResponse,
@@ -36,12 +38,18 @@ const capabilities: Capabilities = {
   presets: ["full-access", "auto", "accept-edits"],
   reasoning: [...LEVELS],
   handover: "native",
-  // The help text lists no machine-readable model command, so any `provider/id` is passed on.
+  // `--list-models` lists the catalog, but omo also takes patterns, so any name is passed on.
   models: "free",
   placement: "local",
 };
 
 const PARENT = /^You were started by omo thread `([^`]+)`/;
+
+const SCRUB = ["PI_*", "SENPI_*", "OMO_*"];
+
+// Any of the three serves the wire; `bins["omo-compatible"]` names another one.
+const locate = (host: Host): string | undefined =>
+  host.which("omo") ?? host.which("senpi") ?? host.which("pi");
 
 // The native handover text names the parent thread first; that thread is the parent session.
 const spawnedBy = (thread: ThreadContext): string[] => {
@@ -88,12 +96,18 @@ const identity = {
   contract_version: 1,
   label: "omo-compatible (omo, senpi or pi in RPC mode)",
   capabilities,
-  default_model: "anthropic/claude-opus-5-5",
+  // No default_model: with none named, the child runs the machine's own omo default (prepare).
   // A child started from inside an omo session refuses to load its trust state while these
   // are set (exit 78, trust-load-mismatch); the parent is already in the handover text.
-  scrub_env: ["PI_*", "SENPI_*", "OMO_*"],
-  // Any of the three serves the wire; `bins["omo-compatible"]` names another one.
-  locate: (host) => host.which("omo") ?? host.which("senpi") ?? host.which("pi"),
+  scrub_env: SCRUB,
+  locate,
+  models: (host, binary) => listOmoModels(host, binary, SCRUB),
+  prepare: async (params, host) => {
+    if (params.model !== undefined) return { cwd_local: true };
+    const binary = params.binary ?? locate(host);
+    if (binary === undefined) return { cwd_local: true };
+    return { cwd_local: true, model: await omoDefaultModel(host, binary, SCRUB) };
+  },
 } as const satisfies Omit<Driver, "open">;
 
 // The spec is built per thread: the prompt frame names the thread, the parent pointer depends

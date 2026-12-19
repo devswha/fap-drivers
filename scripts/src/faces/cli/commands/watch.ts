@@ -1,5 +1,16 @@
-import { connect, eventLine } from "../../../../sdk.ts";
-import { option, reported, stopSignal } from "../io.ts";
+import { constants } from "node:os";
+import { connect, eventLine, option, release_watches } from "../../../../sdk.ts";
+import { reported, stopSignal } from "../io.ts";
+
+// A stop signal drops a one-thread watch's watcher marker (core/watchers.ts) and then exits as
+// the signal would; a default kill would leave the marker for the next fleet read to clear.
+const exitOnStop = (): void => {
+  for (const name of ["SIGTERM", "SIGINT"] as const) {
+    process.once(name, () => {
+      void release_watches().finally(() => process.exit(128 + constants.signals[name]));
+    });
+  }
+};
 
 export const usage = `  cli.ts watch <thread> [--from <turn>] [--follow]
                             print one short line per event; exits when the thread is idle
@@ -15,8 +26,11 @@ export const run = async ([target, ...args]: readonly string[]): Promise<boolean
         const text = "event" in line ? eventLine(line.event) : `notice ${line.notice}`;
         console.log(`${line.name} ${text}`);
       }
+      // The per-thread streams end on their own once stopped; their markers go before the exit.
+      await release_watches();
       return;
     }
+    exitOnStop();
     const from_turn = option(args, "--from");
     const stream = client.events({
       thread: target,
