@@ -1,24 +1,26 @@
 let phase = "running";
 let listener = false;
-let inboxFailed = false;
+let openAtExit = false;
 export function firstReader() {
+  if (phase !== "running") return;
   listener = true;
 }
 export function endStep() {
-  if (phase === "running") phase = "disarming";
+  if (phase !== "running") return;
+  openAtExit = listener;
+  phase = "disarming";
 }
 export function inboxClosed() {
   if (phase === "disarming") phase = "retiring";
 }
 export function inboxError() {
   if (phase !== "disarming") return;
-  inboxFailed = true;
-  phase = "ended";
+  phase = "retiringAfterError";
 }
 export function closeControls() {
-  if (phase !== "retiring") return;
+  if (phase !== "retiring" && phase !== "retiringAfterError") return;
   listener = false;
   phase = "ended";
 }
 export const noLateListener = () => phase !== "ended" || !listener;
-export const cleanupAfterFailure = () => !inboxFailed || phase !== "ended" || !listener;
+export const noNewAcquisition = () => phase === "running" || openAtExit || !listener;

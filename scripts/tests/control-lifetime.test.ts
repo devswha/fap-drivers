@@ -63,15 +63,15 @@ test("failure removing the steer bell still retires the controls bell", async ()
   const file = join(dir, "turns", ".inbox");
   let opened = false;
   try {
-    await expect(
-      run((io) => {
-        io.controls[Symbol.asyncIterator]();
-        opened = bellSocket(dir, "controls") !== undefined;
-        // Make unlink fail only for the inbox pointer, not for the socket or controls.
-        unlinkSync(file);
-        mkdirSync(file);
-      }),
-    ).rejects.toThrow(/directory|EISDIR|EPERM/i);
+    const error = await run((io) => {
+      io.controls[Symbol.asyncIterator]();
+      opened = bellSocket(dir, "controls") !== undefined;
+      // Make unlink fail only for the inbox pointer, not for the socket or controls.
+      unlinkSync(file);
+      mkdirSync(file);
+    }).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).toMatch(/directory|EISDIR|EPERM/i);
     expect(opened).toBe(true);
     expect(bellSocket(dir, "controls")).toBeUndefined();
   } finally {
