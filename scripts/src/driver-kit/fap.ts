@@ -173,12 +173,10 @@ export const fapWire = (
   settled: (state) => state.ended !== undefined,
   finish: (state) => {
     const outcome = outcomeOf(state);
-    // Only the bundled interactive bridge can attest to an abort before typing. Preserve the
+    // Only the bundled terminal bridge can attest to an abort before typing. Preserve the
     // first turn's activation header for the next prompt in that case.
     const held =
-      identity.capabilities.interactive_terminal &&
-      outcome.status === "interrupted" &&
-      state.ended?.["undispatched"] === true;
+      terminal && outcome.status === "interrupted" && state.ended?.["undispatched"] === true;
     return Promise.resolve(held ? { ...outcome, undispatched: true } : outcome);
   },
 });

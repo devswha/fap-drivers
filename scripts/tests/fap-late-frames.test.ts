@@ -105,3 +105,31 @@ for (const resume of [false, true]) {
     ]);
   });
 }
+
+for (const wire of ["terminal", "fap"] as const) {
+  test(`only a bundled terminal attests to a pre-send interruption (${wire})`, async () => {
+    const messages: unknown[] = [];
+    const { handle } = scriptedChild((frame, out) => {
+      if (frame["type"] === "hello") out({ type: "ready", id: frame["id"] });
+      if (frame["type"] !== "prompt") return;
+      messages.push(frame["message"]);
+      out({ type: "ack", id: frame["id"], status: "active" });
+      if (messages.length === 1)
+        out({ type: "turn_ended", status: "interrupted", undispatched: true });
+      else out({ type: "turn_ended", status: "success", response: "ok" });
+    });
+    const conversation = fapDriver({ ...SPEC, wire }, kit).open({ ...THREAD, context: "parent" });
+    try {
+      for (const message of ["first", "second", "third"]) {
+        await conversation.run({ turn_id: message, message, model: "m" }, ioFor(handle, []));
+      }
+    } finally {
+      await conversation.close();
+    }
+    expect(messages).toEqual([
+      "parent\n\nfirst",
+      wire === "terminal" ? "parent\n\nsecond" : "second",
+      "third",
+    ]);
+  });
+}

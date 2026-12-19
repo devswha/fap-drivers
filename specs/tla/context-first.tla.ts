@@ -20,6 +20,12 @@ export function sendBlocks() {
   mismatch = blocks !== pending;
   phase = "sent";
 }
+// A prompt ACK from the terminal bridge is not a receipt for typing it.
+export function heldByBridge() {
+  if (phase !== "sent") return;
+  phase = "idle";
+  if (pending !== text) mismatch = true;
+}
 export function accept() {
   if (phase !== "sent") return;
   pending = false;

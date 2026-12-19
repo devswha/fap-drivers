@@ -1,6 +1,9 @@
 // One socket per read. An EOF or invalid envelope is an unavailable roster,
 // not evidence that the reach has no machines. A retry must forget that error.
-let phase = "reading";
+let phase = "connecting";
+export function connected() {
+  if (phase === "connecting") phase = "reading";
+}
 let reply = "none";
 let error = false;
 let rows = 0;
@@ -35,7 +38,7 @@ export function publish() {
 export function retry() {
   if (phase !== "published" || retried) return;
   retried = true;
-  phase = "reading";
+  phase = "connecting";
   reply = "none";
   error = false;
   rows = 0;

@@ -159,10 +159,25 @@ const rawHc = async (...args: string[]): Promise<{ code: number; out: string }> 
   return { code, out: `${out}${err}` };
 };
 
+type Dispatch = {
+  aborted: boolean;
+  sent: boolean;
+  interrupt?: ReturnType<typeof rawHc>;
+};
+let active: Dispatch | undefined;
+
 const hc = verifiedHc(
   thread,
   process.env["FAP_TERMINAL_DIR"],
-  rawHc,
+  (...args) => {
+    // The ownership check awaits terminal.get. Commit only after it returns,
+    // with no await between checking cancellation and entering the transport.
+    if (args[0] === "send") {
+      if (!active || active.aborted) return Promise.resolve({ code: 1, out: "interrupted" });
+      active.sent = true;
+    }
+    return rawHc(...args);
+  },
   process.env["FAP_TERMINAL_RESUME"] === "1",
 );
 
@@ -177,43 +192,43 @@ const waitedOf = (code: number, out: string): Waited => {
   return { ended: wait["ended"] === true, status: asText(wait["status"]) ?? "" };
 };
 
-let aborted = false;
-let sentPrompt = false;
-const dialog = () =>
+const dialog = (dispatch: Dispatch) =>
   afterDialog(
     name,
     { hc, pause: Bun.sleep },
     (text) => emit({ type: "notice", text }),
-    () => aborted,
+    () => dispatch.aborted,
   );
-const held = (state: string | undefined): void =>
+const held = (aborted: boolean, state?: string): void =>
   emit({
     type: "turn_ended",
     status: aborted ? "interrupted" : "error",
     ...(aborted ? { undispatched: true } : {}),
-    error: `No message sent. Check interactive terminal ${name} (${state ?? "unverified"}).`,
+    error: `No message sent. Check terminal ${name} (${state ?? "unverified"}).`,
   });
 
-const turn = async (id: string, message: string): Promise<void> => {
-  if (!interactive) aborted = false;
+const turn = async (id: string, message: string, dispatch: Dispatch): Promise<void> => {
   emit({ type: "ack", id, status: "active" });
   emit({ type: "session", id: name });
   if (interactive) {
-    const state = await dialog();
-    if (aborted || !acceptsInput(state)) {
-      held(state);
+    const state = await dialog(dispatch);
+    if (dispatch.aborted || !acceptsInput(state)) {
+      held(dispatch.aborted, state);
       return;
     }
   }
   const before = await hc("read", name, "--lines", String(HISTORY_LINES));
+  if (dispatch.aborted) {
+    held(true);
+    return;
+  }
   if (interactive) {
     const state = asText((await statusOf(hc, name))["state"]);
-    if (aborted || before.code !== 0 || !acceptsInput(state)) {
-      held(state);
+    if (dispatch.aborted || before.code !== 0 || !acceptsInput(state)) {
+      held(dispatch.aborted, state);
       return;
     }
   }
-  sentPrompt = true;
   // After `--` a message that starts with "-" is text, not an option of hc's.
   const sent = await hc(
     "send",
@@ -225,12 +240,16 @@ const turn = async (id: string, message: string): Promise<void> => {
     name,
     message,
   );
+  if (!dispatch.sent) {
+    held(dispatch.aborted);
+    return;
+  }
   let waited = waitedOf(sent.code, sent.out);
   for (;;) {
-    if (interactive && aborted) break;
+    if (interactive && dispatch.aborted) break;
     if (interactive && waited.status === "blocked") {
-      const state = await dialog();
-      if (state !== "working" || aborted) {
+      const state = await dialog(dispatch);
+      if (state !== "working" || dispatch.aborted) {
         waited = { ended: true, status: state ?? "unknown" };
         break;
       }
@@ -238,11 +257,13 @@ const turn = async (id: string, message: string): Promise<void> => {
     const again = await hc("wait", name, "--json", "--timeout", String(TURN_WAIT_S));
     waited = waitedOf(again.code, again.out);
   }
-  sentPrompt = false;
-  if (interactive && (aborted || !acceptsInput(waited.status))) {
+  dispatch.sent = false;
+  // Never leave an interrupt in flight when the next prompt is admitted.
+  if (dispatch.interrupt) await dispatch.interrupt;
+  if (interactive && (dispatch.aborted || !acceptsInput(waited.status))) {
     emit({
       type: "turn_ended",
-      status: aborted ? "interrupted" : "error",
+      status: dispatch.aborted ? "interrupted" : "error",
       error: `Check interactive terminal ${name} (${waited.status}). Do not resend the message.`,
     });
     return;
@@ -250,7 +271,7 @@ const turn = async (id: string, message: string): Promise<void> => {
   const read = async (lines: number) => (await hc("read", name, "--lines", String(lines))).out;
   const response = await readAnswer(before.out, message, read, HISTORY_LINES);
   if (response !== "") emit({ type: "assistant", text: response });
-  if (aborted) emit({ type: "turn_ended", status: "interrupted", response });
+  if (dispatch.aborted) emit({ type: "turn_ended", status: "interrupted", response });
   else if (
     waited.failed !== undefined ||
     waited.status === "error" ||
@@ -285,16 +306,26 @@ const handle = async (frame: Frame): Promise<void> => {
       }
       return;
     }
-    case "prompt":
-      await turn(id, typeof frame["message"] === "string" ? frame["message"] : "");
-      aborted = false;
+    case "prompt": {
+      if (active) {
+        emit({ type: "ack", id, status: "rejected", reason: "terminal busy" });
+        return;
+      }
+      active = { sent: false, aborted: false };
+      try {
+        await turn(id, typeof frame["message"] === "string" ? frame["message"] : "", active);
+      } finally {
+        active = undefined;
+      }
       return;
+    }
     case "steer":
       emit({ type: "ack", id, status: "not_applied" });
       return;
     case "abort":
-      aborted = true;
-      if (!interactive || sentPrompt) await hc("interrupt", name);
+      if (!active || active.aborted) return;
+      active.aborted = true;
+      if (active.sent) active.interrupt = hc("interrupt", name);
       return;
     default:
       return;
