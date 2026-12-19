@@ -3,7 +3,8 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, type Harness } from "../sdk.ts";
 import { resolveSettings } from "../src/core/env-secrets/env.ts";
-import { ThreadId } from "../src/core/primitives/ids.ts";
+import { openSubagents } from "../src/core/subagents/subagents.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
 import {
   ANCESTORS_CAP,
   callerOrigin,
@@ -284,3 +285,37 @@ test("a keyed device create whose answer was lost recovers its recorded origin w
   expect(recorded?.by).toMatchObject({ kind: "omo_session", id: "session:caller-7" });
   expect(ok(await reach.there.thread_list({ all_scope: true })).threads).toHaveLength(1);
 });
+
+for (const [length, truncated, expected] of [
+  [ANCESTORS_CAP - 1, false, false],
+  [ANCESTORS_CAP, false, true],
+  [2, true, true],
+] as const) {
+  test(`thread and subagent extend ${length} ancestors (truncated=${truncated})`, async () => {
+    const ancestors = Array.from({ length }, (_, index) => `${MACHINE}/a${index}`);
+    const id = `${MACHINE}/a${length - 1}`;
+    const parent = await parentWith({
+      by: { kind: "harness_thread", id, machine: MACHINE },
+      parent: id,
+      root: `${MACHINE}/a0`,
+      ancestors,
+      truncated,
+      via: "local",
+      recorded_at: "2026-11-24T00:00:00.000Z",
+    });
+    const record = await recordOf(stateDir(), parent);
+    if (!record) throw new Error("missing parent");
+    const children = openSubagents(record, threadPath(stateDir(), record.thread), MACHINE);
+    const child = children.row({ kind: "subagent", thread: "worker", state: "idle" }, TurnId("t0001"));
+    const node = `${MACHINE}/${parent}`;
+    const extension = {
+      root: `${MACHINE}/a0`,
+      parent: node,
+      ancestors: [...ancestors, node].slice(-ANCESTORS_CAP),
+      truncated: expected,
+    };
+    expect((await recordOf(stateDir(), child.thread))?.origin).toMatchObject(extension);
+    const caller = await callerOrigin(settingsWith({ FAP_DRIVERS_THREAD: parent }), { via: "hc" });
+    expect(caller).toMatchObject({ ...extension, via: "hc" });
+  });
+}
