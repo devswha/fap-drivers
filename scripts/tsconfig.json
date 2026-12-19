@@ -29,6 +29,7 @@
     "examples/**/*.ts",
     "vendor/**/*.ts",
     "tools/check-vendor.ts",
+    "tools/generate-hc.ts",
     "tools/render-events-schema.ts",
     "tools/render-ops-schema.ts"
   ]
