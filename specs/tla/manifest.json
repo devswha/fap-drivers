@@ -264,6 +264,16 @@
         "scripts/src/core/events/event-append.ts",
         "scripts/src/core/turn-runner/recover.ts"
       ]
+    },
+    {
+      "id": "handover-budget",
+      "spec": "specs/tla/handover-budget.tla.ts",
+      "watch": [
+        "scripts/src/handover/context.ts",
+        "scripts/src/handover/skills.ts",
+        "scripts/src/handover/memory.ts",
+        "scripts/src/handover/build.ts"
+      ]
     }
   ]
 }
