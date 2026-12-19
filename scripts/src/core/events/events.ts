@@ -5,7 +5,7 @@ import { now } from "../disk/files.ts";
 import type { TurnId } from "../primitives/ids.ts";
 import { maskJson } from "../redaction/redact.ts";
 import { storedJson } from "../redaction/publication.ts";
-import type { FinalStatus } from "../thread-store/turns.ts";
+import { cancelTurn, type FinalStatus } from "../thread-store/turns.ts";
 import type { VocabularyBody } from "./vocabulary.ts";
 
 export type EventBody =
@@ -57,4 +57,12 @@ export const openEventLog = (threadDir: string, hide: readonly string[] = []): E
     },
     end: (turn_id, body) => appendEvent(path, line(turn_id, body), turn_id),
   };
+};
+
+// A closer, runner or retract caller can win the same claim. The event must
+// follow the stored result, even if this is the last writer before archival.
+export const cancelAndAnnounce = async (dir: string, turn: TurnId): Promise<boolean> => {
+  if (!(await cancelTurn(dir, turn))) return false;
+  openEventLog(dir).end(turn, { kind: "turn_ended", status: "canceled", response: "" });
+  return true;
 };

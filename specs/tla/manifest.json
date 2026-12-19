@@ -259,6 +259,8 @@
         "scripts/src/core/turn-runner/runner.ts",
         "scripts/src/core/calls/close-partial.ts",
         "scripts/src/core/calls/retract.ts",
+        "scripts/src/core/events/events.ts",
+        "scripts/src/core/events/transcript.ts",
         "scripts/src/core/events/event-append.ts",
         "scripts/src/core/turn-runner/recover.ts"
       ]

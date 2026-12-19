@@ -22,10 +22,13 @@ export function recover() {
   if (owner === "cut") owner = "closer";
 }
 export function announce() {
-  if (owner === "retract" && stored && events === 0) events++;
+  if (owner !== "cut" && stored && events === 0) events++;
 }
 export function archive() {
-  if (stored && owner !== "cut") archived = true;
+  if (!stored || owner === "cut") return;
+  // Closing also repairs a result-only cancellation before returning.
+  if (events === 0) events++;
+  archived = true;
 }
 export const resultBeforeEvent = () => events === 0 || stored;
 export const terminalOnce = () => events <= 1;
