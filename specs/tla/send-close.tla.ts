@@ -5,6 +5,7 @@ let turn = "new";
 let steer = "new";
 let atClose = 0;
 let published = 0;
+let lease = "free";
 
 export function validateTurn() {
   if (turn === "new" && lifecycle === "open") turn = "ready";
@@ -12,18 +13,38 @@ export function validateTurn() {
 export function validateSteer() {
   if (steer === "new" && lifecycle === "open") steer = "ready";
 }
+export function reserveTurn() {
+  if (turn !== "ready" || lease !== "free") return;
+  if (lifecycle !== "open") {
+    turn = "refused";
+    return;
+  }
+  lease = "turn";
+  turn = "reserved";
+}
 export function publishTurn() {
-  if (turn !== "ready") return;
+  if (turn !== "reserved") return;
+  lease = "free";
   turn = "published";
   published++;
 }
+export function reserveSteer() {
+  if (steer !== "ready" || lease !== "free") return;
+  if (lifecycle !== "open") {
+    steer = "refused";
+    return;
+  }
+  lease = "steer";
+  steer = "reserved";
+}
 export function publishSteer() {
-  if (steer !== "ready") return;
+  if (steer !== "reserved") return;
+  lease = "free";
   steer = "published";
   published++;
 }
 export function beginClose() {
-  if (lifecycle !== "open") return;
+  if (lease !== "free" || lifecycle !== "open") return;
   lifecycle = "closing";
   atClose = published;
 }

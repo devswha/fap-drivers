@@ -3,6 +3,25 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createExclusive, hasCode, now, readJson } from "../disk/files.ts";
 import { isTurnId, TurnId } from "../primitives/ids.ts";
+import { threadPath, withRecord, type ThreadRecord } from "./store.ts";
+import { requireOpen } from "./target.ts";
+
+export type SlotOwner =
+  | string
+  | { readonly stateDir: string; readonly thread: ThreadRecord["thread"] };
+
+// Standalone queue fixtures have no thread record. SDK sends share close's lease from
+// the final lifecycle check through publication, never through runner or receipt waits.
+export const publishSlot = <T>(
+  owner: SlotOwner,
+  publish: (dir: string) => Promise<T>,
+): Promise<T> => {
+  if (typeof owner === "string") return publish(owner);
+  return withRecord(owner.stateDir, owner.thread, async (current) => {
+    requireOpen(current);
+    return publish(threadPath(owner.stateDir, owner.thread));
+  });
+};
 
 // A slot folder is a place in the thread's queue. It holds a turn (request.json) or a steer
 // (steer.json and no request.json); a promoted steer gains request.json and becomes a turn.

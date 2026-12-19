@@ -84,11 +84,14 @@ export const deliver = async (
   const busy = statusOf(record, await readTurns(dir)) === "running";
   const delivery = turn.delivery ?? (busy ? "follow_up" : "new_turn");
   const check = checkOf(handedEnv(settings));
-  const request = await openTurn(dir, {
-    ...turn,
-    delivery,
-    ...(check === undefined ? {} : { env: check }),
-  });
+  const request = await openTurn(
+    { stateDir: settings.stateDir, thread: record.thread },
+    {
+      ...turn,
+      delivery,
+      ...(check === undefined ? {} : { env: check }),
+    },
+  );
   await ensureRunner(settings, dir, request.turn_id);
   return receiptOf(settings, record, request.turn_id, delivery);
 };
@@ -108,7 +111,10 @@ const steer = async (
   const settled = steerDeadline(settings.steerClock);
   const check = checkOf(handedEnv(settings));
   const env = check === undefined ? {} : { env: check };
-  const { slot } = await openSteer(dir, { target, ...prompt, ...keyed, ...env });
+  const { slot } = await openSteer(
+    { stateDir: settings.stateDir, thread: record.thread },
+    { target, ...prompt, ...keyed, ...env },
+  );
   // The runner seen working the target may have made its last queue scan before the steer
   // existed; a runner started now promotes it, and one still working loses this claim. A steer a
   // runner already settled needs none: starting one then would only write after its end.
