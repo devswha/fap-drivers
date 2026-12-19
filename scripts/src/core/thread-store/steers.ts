@@ -6,7 +6,7 @@ import { storedCheck, type EnvCheck } from "../env-secrets/env-check.ts";
 import { asText, CorruptStateError, now, readJson, writeJson, type Json } from "../disk/files.ts";
 import { isTurnId, TurnId } from "../primitives/ids.ts";
 import { assertNever } from "../primitives/result.ts";
-import { reserveSlot, takeSteer, turnFiles } from "./slots.ts";
+import { publishSlot, reserveSlot, type SlotOwner, takeSteer, turnFiles } from "./slots.ts";
 import { storedJson } from "../redaction/publication.ts";
 import { ringBell } from "./inbox-bell.ts";
 import type { TurnResult } from "./turns.ts";
@@ -77,10 +77,11 @@ export const publishSteer = async (
   return { slot, request, state: "pending" };
 };
 
-export const openSteer = async (
-  threadDir: string,
+export const openSteer = (
+  owner: SlotOwner,
   steer: Omit<SteerRequest, "id" | "created_at">,
-): Promise<SteerSlot> => publishSteer(threadDir, await reserveSlot(threadDir), steer);
+): Promise<SteerSlot> =>
+  publishSlot(owner, async (dir) => publishSteer(dir, await reserveSlot(dir), steer));
 
 type Unsettled = Omit<SteerSlot, "outcome"> & { readonly promoted: boolean };
 

@@ -18,7 +18,7 @@ import {
 import { TurnId } from "../primitives/ids.ts";
 import { isLive, readLock, systemLiveness, type HeldLock, type Liveness } from "../process/lock.ts";
 import { maskJson } from "../redaction/redact.ts";
-import { listSlots, reserveSlot, turnFiles } from "./slots.ts";
+import { listSlots, publishSlot, reserveSlot, type SlotOwner, turnFiles } from "./slots.ts";
 import { readSteer, type SteerSlot } from "./steers.ts";
 
 export { turnFiles } from "./slots.ts";
@@ -180,12 +180,13 @@ export type NewTurn = {
   readonly env?: EnvCheck;
 };
 
-export const openTurn = async (threadDir: string, turn: NewTurn): Promise<TurnRequest> => {
-  const turn_id = await reserveSlot(threadDir);
-  const request: TurnRequest = { turn_id, created_at: now(), ...turn };
-  await writeJson(turnFiles(threadDir, turn_id).request, request);
-  return request;
-};
+export const openTurn = (owner: SlotOwner, turn: NewTurn): Promise<TurnRequest> =>
+  publishSlot(owner, async (threadDir) => {
+    const turn_id = await reserveSlot(threadDir);
+    const request: TurnRequest = { turn_id, created_at: now(), ...turn };
+    await writeJson(turnFiles(threadDir, turn_id).request, request);
+    return request;
+  });
 
 // The claim says why the turn was taken: a turn claimed to be canceled is never run, so one
 // whose canceler died before writing the result still reads `canceled`, not `lost`.
