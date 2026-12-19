@@ -1,0 +1,184 @@
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { storedCheck, type EnvCheck } from "../core/env-check.ts";
+import { hasCode, isRecord, readJson, writeJson, type Json } from "../core/files.ts";
+import { indexReceipt } from "../core/receipt-index.ts";
+import { persistenceWarning, receiptFrom, type Effect, type Result } from "../core/result.ts";
+import { remotesDir, removePointer, withPointerLock, type Pointer } from "./pointers.ts";
+
+// Which create owns a device and an idempotency key. The claim names its pointer and what that
+// create asked for, and outlives the pointer: a closed thread's key is still that create's. Every
+// read and change of a claim, and every decision made from one, holds the key's lock.
+
+/** What a pointer written before fingerprints recorded of its create. */
+export type Legacy = { readonly kind: string; readonly harness: string; readonly name: string };
+
+export type KeyClaim = {
+  readonly id: string;
+  readonly fingerprint?: string;
+  readonly legacy?: Legacy;
+  readonly in_flight?: number;
+  readonly effect?: "confirmed" | "unknown";
+  readonly first?: Json;
+  /** This create took over a key whose thread was closed: the key stays spent if it is refused. */
+  readonly took_over?: true;
+  /** What the first create handed over, as salted hashes: a replay with other values is refused. */
+  readonly env?: EnvCheck;
+};
+
+const keyId = (pointer: Pick<Pointer, "device" | "idempotency_key">): string =>
+  new Bun.CryptoHasher("sha256")
+    .update(`${pointer.device}\n${pointer.idempotency_key}`)
+    .digest("hex");
+
+const claimOf = (stateDir: string, pointer: Pointer): string =>
+  join(remotesDir(stateDir), "keys", keyId(pointer));
+
+const recovery = (stateDir: string, pointer: Pointer) =>
+  join(stateDir, "unindexed-receipts", `create-${keyId(pointer)}`);
+
+const text = (json: object, name: string): string | undefined => {
+  const value: unknown = Reflect.get(json, name);
+  return typeof value === "string" ? value : undefined;
+};
+
+const legacyOf = (json: object): Legacy | undefined => {
+  const value: unknown = Reflect.get(json, "legacy");
+  if (typeof value !== "object" || value === null) return undefined;
+  const [kind, harness, name] = [text(value, "kind"), text(value, "harness"), text(value, "name")];
+  return kind === undefined || harness === undefined || name === undefined
+    ? undefined
+    : { kind, harness, name };
+};
+
+// A claim written before claims kept the fingerprint is the bare pointer id.
+const parseClaim = (raw: string): KeyClaim => {
+  try {
+    const json: unknown = JSON.parse(raw);
+    const id = typeof json === "object" && json !== null ? text(json, "id") : undefined;
+    if (typeof json === "object" && json !== null && id !== undefined) {
+      const fingerprint = text(json, "fingerprint");
+      const legacy = legacyOf(json);
+      const first: unknown = Reflect.get(json, "first");
+      const env = storedCheck(Reflect.get(json, "env"));
+      return {
+        ...(env === undefined ? {} : { env }),
+        id,
+        ...(fingerprint === undefined ? {} : { fingerprint }),
+        ...(legacy === undefined ? {} : { legacy }),
+        ...(isRecord(first) && { first }),
+        ...(typeof Reflect.get(json, "in_flight") === "number"
+          ? { in_flight: Number(Reflect.get(json, "in_flight")) }
+          : {}),
+        ...(text(json, "effect") === "confirmed"
+          ? { effect: "confirmed" }
+          : text(json, "effect") === "unknown"
+            ? { effect: "unknown" }
+            : {}),
+        ...(Reflect.get(json, "took_over") === true ? { took_over: true } : {}),
+      };
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  return { id: raw.trim() };
+};
+
+export const readClaim = async (
+  stateDir: string,
+  pointer: Pointer,
+): Promise<KeyClaim | undefined> => {
+  try {
+    const claim = parseClaim(await readFile(claimOf(stateDir, pointer), "utf8"));
+    if (claim.first) return claim;
+    const first = await readJson(recovery(stateDir, pointer));
+    return first && first["id"] === claim.id && isRecord(first["first"])
+      ? { ...claim, first: first["first"], effect: "confirmed" }
+      : claim;
+  } catch (error) {
+    if (hasCode(error, "ENOENT")) return undefined;
+    throw error;
+  }
+};
+
+export const writeClaim = async (
+  stateDir: string,
+  pointer: Pointer,
+  claim: KeyClaim,
+): Promise<void> => {
+  const path = claimOf(stateDir, pointer);
+  await mkdir(dirname(path), { recursive: true });
+  await writeJson(path, claim);
+};
+
+/** Runs `run` holding the lock of `pointer`'s device and key. */
+export const withKey = <T>(stateDir: string, pointer: Pointer, run: () => Promise<T>) =>
+  withPointerLock(stateDir, `key-${keyId(pointer)}`, run);
+
+/** What a pointer without a fingerprint says of its create, kept once it is claimed or closed. */
+export const legacyClaim = (pointer: Pointer): KeyClaim => ({
+  id: pointer.id,
+  legacy: { kind: pointer.kind, harness: pointer.harness, name: pointer.name },
+});
+
+/**
+ * A create refused before it was asked: its pointer goes, unless another create of the key works
+ * under it; its key is given back only if it was fresh (a key taken over from a closed thread
+ * stays that create's).
+ */
+export const finishClaim = async (
+  stateDir: string,
+  pointer: Pointer,
+  effect: Effect<Json>,
+  refusedBeforeDispatch: boolean,
+  fork: boolean,
+) => {
+  const possible = {
+    pointer: pointer.id,
+    operation: "thread_create",
+    idempotency_key: pointer.idempotency_key,
+    ...(fork && { cause: "fork_indeterminate" }),
+  };
+  // If the lock itself is unavailable, do not infer that a refused caller was alone.
+  let result: Result<Json> = receiptFrom(effect, undefined, { possible });
+  const warning = await persistenceWarning(() =>
+    withKey(stateDir, pointer, async () => {
+      const claim = await readClaim(stateDir, pointer);
+      if (claim?.id !== pointer.id) return;
+      const in_flight = Math.max(0, (claim.in_flight ?? 1) - 1);
+      const first = claim.first ?? ("value" in effect ? effect.value : undefined);
+      const state = first
+        ? "confirmed"
+        : (claim.effect ?? (!refusedBeforeDispatch ? "unknown" : undefined));
+      const mayExist = !!state || in_flight > 0 || claim.took_over === true;
+      result = receiptFrom(effect, undefined, {
+        ...(first && { first }),
+        ...(mayExist && { possible }),
+      });
+      if (state || in_flight > 0) {
+        const write = () =>
+          writeClaim(stateDir, pointer, {
+            ...claim,
+            in_flight,
+            ...(state && { effect: state }),
+            ...(first && { first }),
+          });
+        if (first) await indexReceipt(write, recovery(stateDir, pointer), { id: claim.id, first });
+        else await write();
+      } else {
+        await removePointer(stateDir, pointer);
+        if (!claim.took_over) await rm(claimOf(stateDir, pointer), { force: true });
+      }
+    }),
+  );
+  return { result, warning };
+};
+
+/** Removes a closed thread's pointer; its key stays its create's, a legacy one's included. */
+export const retirePointer = (stateDir: string, pointer: Pointer): Promise<void> =>
+  withKey(stateDir, pointer, async () => {
+    if (pointer.fingerprint === undefined && (await readClaim(stateDir, pointer)) === undefined) {
+      await writeClaim(stateDir, pointer, legacyClaim(pointer));
+    }
+    await removePointer(stateDir, pointer);
+  });

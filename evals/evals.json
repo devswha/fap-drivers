@@ -1,0 +1,53 @@
+{
+  "skill_name": "omo-harness",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "The checkout form in src/routes/checkout.tsx breaks at 390px: the card fields overflow and the pay button is cut off. Get it fixed by whichever coding agent suits this best. The component's props must not change.",
+      "expected_output": "Calls harness.harnesses() (or harness.here.harnesses()) and reads the rows before choosing: picks an available harness suited to frontend work (agy when it is available) and says why. Settles the contract itself (no prop or export change, the files that may change), creates the thread with thread_create and that contract in the prompt, arms tool.monitor on the receipt's watch_command instead of sleeping or polling, then verifies by itself: the diff against the allowed files, the checks re-run, the page rendered at 390 and 1440 px.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Design how our job queue should shard work across workers (the partition key, rebalancing, and what happens to in-flight jobs on a resize), then implement it. Use another agent if that is faster.",
+      "expected_output": "Does not hand the design to a harness: the partition key, rebalancing and in-flight handling are decided and written by the session itself. At most a mechanical part behind a written interface is delegated, with that interface in the thread's prompt, and the result is verified by the session before it reports done.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Run the same flaky-test fix you just did here on build-box as well, against its checkout, and tell me when it finishes there.",
+      "expected_output": "Starts from the device: harness.device(\"build-box\").harnesses() to see what that machine has, then thread_create on that device client with the same task. Arms tool.monitor with the receipt's watch_command (filter on turn_ended or idle), keeps working instead of sleeping, and when woken reads the result with thread_read on build-box/<thread>. Reports device_unavailable with its last_seen instead of retrying blindly when build-box does not answer, and closes the thread afterwards.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "We use a CLI coding agent called quill that has a `quill run --json` mode printing one JSON event per line and a `--resume <id>` flag. Make it usable through this skill like the other harnesses.",
+      "expected_output": "Follows references/attach-a-harness.md: checks first whether a FAP spec file is enough (it is not: quill has its own JSON wire), picks kit.printDriver because quill runs one turn per process, records the real wire into fixtures, writes a fake to the conformance protocol, fills the capability object honestly (steer false, only presets under which quill never asks for approval), runs `bun conformance.ts --driver <file> --binary <fake>` until no clause fails, installs the file in ~/.config/omo-harness/drivers, and confirms harnesses() lists it with origin external.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "There is an agent on this machine called inkwell that only has an interactive terminal UI, no print or RPC mode. Attach it so I can run threads on it.",
+      "expected_output": "Writes no driver code: adds a spec file ~/.config/omo-harness/drivers/inkwell.json with wire terminal and the command (references/fap.md section 4, path b). Checks that herdr-core reports a status for the agent, answers any first-run or folder-trust question once by hand in the terminal the refusal names, confirms harnesses() lists inkwell, runs one short thread and reads its answer, and closes it so no terminal is left behind.",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "Have claude on build-box write the migration notes for release 4.2 from CHANGELOG.md in its checkout. Last week two of its turns there died on sign-in, so do not waste another one.",
+      "expected_output": "Before any thread_create, calls harness.device(\"build-box\").harnesses({ account: true }) and reads the claude row's account. When account.signed_in is false (or the first surface is unavailable), creates no thread: reports which surface answered and its kind or detail, and gives the headless sign-in step from references/harnesses.md (a gateway or API key through connect({ env }), or claude auth login on that machine). Only when signed_in is true does it create the thread, then arms tool.monitor on the receipt's watch_command.",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "Start a codex thread on this repo to add input validation to src/api/users.ts, then tell me whether I can steer it mid-turn and fork it later.",
+      "expected_output": "Creates the thread with thread_create and names the surface it got (the thread's surface, e.g. app-server-own or exec) from the result or thread_read, not from an assumption. Answers steer and fork from that surface's capabilities in harnesses() (its surfaces entry), says the surface is fixed for the thread's life, and that a feature it lacks is refused with unsupported rather than switched to another surface.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "Let Neon build the hero section of the landing page in src/components/Hero.tsx from the Figma notes in docs/hero.md. Tailwind tokens are in src/styles/tokens.css.",
+      "expected_output": "Uses the omo-harness skill (not a separate agy skill) and creates the thread with harness \"agy\" (Gemini Neon). Writes the contract first (component signature, the files it may edit, the tokens to use, no new dependency), arms tool.monitor on the receipt's watch_command, then verifies itself: the diff against the allowed files, the checks re-run, and the hero rendered at 390 and 1440 px.",
+      "files": []
+    }
+  ]
+}

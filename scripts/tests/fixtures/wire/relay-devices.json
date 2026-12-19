@@ -1,0 +1,54 @@
+[
+  {
+    "id": "00000000000040008000000000000001",
+    "name": "OmO Desktop on host",
+    "platform": "darwin",
+    "self": true,
+    "online": true,
+    "last_seen_ms": 1795362886629,
+    "caps": {
+      "attach": true,
+      "machine": false,
+      "control": true
+    }
+  },
+  {
+    "id": "00000000000040008000000000000002",
+    "name": "build-box",
+    "kind": "cli",
+    "platform": "linux",
+    "online": true,
+    "last_seen_ms": 1795358882000,
+    "caps": {
+      "attach": true,
+      "machine": false,
+      "control": false
+    }
+  },
+  {
+    "id": "00000000000040008000000000000003",
+    "name": "host",
+    "kind": "desktop",
+    "platform": "macos",
+    "online": true,
+    "last_seen_ms": 1795360590000,
+    "caps": {
+      "attach": true,
+      "machine": false,
+      "control": false
+    }
+  },
+  {
+    "id": "00000000000040008000000000000004",
+    "name": "build-box",
+    "kind": "cli",
+    "platform": "linux",
+    "online": true,
+    "last_seen_ms": 1795361260000,
+    "caps": {
+      "attach": true,
+      "machine": false,
+      "control": false
+    }
+  }
+]

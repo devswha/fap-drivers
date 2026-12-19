@@ -1,0 +1,184 @@
+import { mkdirSync, rmSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { hasCode } from "./files.ts";
+import type { Driver, Env, SpawnCommand } from "../driver/contract.ts";
+import { signalGroup, spawnChild, type Spawned } from "./child.ts";
+import { childEnv } from "./env.ts";
+import { turnRefusal, type EnvCheck } from "./env-check.ts";
+import type { EventLog } from "./events.ts";
+import type { TurnId } from "./ids.ts";
+import { machineId } from "./origin.ts";
+import { appendTextSync } from "./publication.ts";
+import { processStart, releaseLock, updateLock, ZOMBIE, type RunnerLock } from "./lock.ts";
+import { turnFiles } from "./slots.ts";
+
+export const KILL_AFTER_MS = 10_000;
+
+export type RunnerOptions = {
+  readonly env?: Env;
+  /** What a launcher handed this runner over its pipe, already part of `env`. */
+  readonly handed?: Readonly<Record<string, string>>;
+  /** How long an interrupted turn may take to end before its process group is killed. */
+  readonly kill_after_ms?: number;
+  /** The lock generation a launcher claimed for this runner. */
+  readonly generation?: number;
+  /** Where built-in drivers live; tests point it elsewhere. */
+  readonly builtin_dir?: string;
+};
+
+// Everything one runner process holds for its thread: the lock it owns, the event log, the
+// children it started and the turn whose raw file an rpc child's lines are copied into.
+export type Lifetime = {
+  readonly env: Env;
+  /** What this runner was handed, by name: every child inherits it, so no log of any keeps it. */
+  readonly handed: Readonly<Record<string, string>>;
+  readonly threadDir: string;
+  readonly driver: Driver;
+  readonly log: EventLog;
+  readonly killAfterMs: number;
+  readonly children: Set<Spawned>;
+  /** The open turn, or undefined between turns. */
+  turn: TurnId | undefined;
+  /** What the live conversation child was started with, which every later turn runs in. */
+  conversationEnv?: Readonly<Record<string, string>> | undefined;
+  /**
+   * Set when a turn's session ref held a handed value: the conversation, which keeps that ref to
+   * resume with, is closed and opened again before the next turn.
+   */
+  sessionUnsafe?: boolean;
+  readonly setLock: (patch: Partial<RunnerLock>) => void;
+  readonly release: () => Promise<void>;
+};
+
+export type LockSeat = {
+  readonly threadDir: string;
+  readonly generation: number;
+  readonly lock: RunnerLock;
+};
+
+// Lock writes are queued, so a child pid recorded from a synchronous spawn can never be
+// overwritten by an older write landing late. A patch that arrives after the release (a child's
+// start time read slowly) is dropped: written, it would bring the released lock back to life.
+export const lockWriter = (seat: LockSeat) => {
+  let lock = seat.lock;
+  let writes: Promise<void> = Promise.resolve();
+  let released = false;
+  return {
+    setLock: (patch: Partial<RunnerLock>): Promise<void> => {
+      if (released) return writes;
+      lock = { ...lock, ...patch };
+      const snapshot = lock;
+      writes = writes.then(() => updateLock(seat.threadDir, seat.generation, snapshot));
+      return writes;
+    },
+    release: async (): Promise<void> => {
+      released = true;
+      await writes;
+      await releaseLock(seat.threadDir, seat.generation, lock);
+    },
+  };
+};
+
+// One counter for this runner's whole lifetime, so two conversation children that start in the
+// same millisecond (a relay turn starts one short child per step) still get their own logs.
+let spawnSeq = 0;
+
+const outputOf = (lifetime: Lifetime, command: SpawnCommand, turn: TurnId) => {
+  if (command.scope === "turn") {
+    const files = turnFiles(lifetime.threadDir, turn);
+    return { stdout: files.raw, stderr: files.stderr, onLine: () => undefined };
+  }
+  const dir = join(lifetime.threadDir, "rpc");
+  // Made inside the thread's own folder, never with it: a removed thread is not made again.
+  try {
+    mkdirSync(dir);
+  } catch (error) {
+    if (!hasCode(error, "EEXIST")) throw error;
+  }
+  spawnSeq += 1;
+  const stamp = `${spawnSeq}-${Date.now()}`;
+  return {
+    stdout: join(dir, `${stamp}.ndjson`),
+    stderr: join(dir, `${stamp}.stderr.log`),
+    onLine: (line: string) => {
+      const open = lifetime.turn;
+      if (open !== undefined) appendTextSync(turnFiles(lifetime.threadDir, open).raw, `${line}\n`);
+    },
+  };
+};
+
+// Every child is told which thread it is and on which machine, after the driver's scrub, so a
+// thread it creates records this one as its parent whatever the harness hides from it.
+const identityEnv = (threadDir: string) => ({
+  OMO_HARNESS_THREAD: basename(threadDir),
+  OMO_HARNESS_MACHINE: machineId(process.env),
+});
+
+// A turn's child is started with what its sender handed over, as the child gets it, or not at all.
+export const spawnFor = (
+  lifetime: Lifetime,
+  command: SpawnCommand,
+  turn: TurnId,
+  check?: EnvCheck,
+): Spawned => {
+  const env: Record<string, string> = {
+    ...childEnv(command.env, { scrub: lifetime.driver.scrub_env ?? [] }),
+    ...identityEnv(lifetime.threadDir),
+  };
+  const refused = turnRefusal(check, lifetime.env, env);
+  if (refused !== undefined) throw new Error(refused);
+  // Neither what this turn's sender handed over nor what the runner was handed (which a later
+  // turn's child inherits, whoever sent it) reaches the child's logs as it is, nor its argv.
+  const named = Object.fromEntries(
+    Object.keys(check?.hashes ?? {}).flatMap((name) => {
+      const value = env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+  const handed = { ...named, ...lifetime.handed };
+  const output = outputOf(lifetime, command, turn);
+  const child = spawnChild({ ...command, env }, { ...output, handed });
+  if (command.scope === "conversation") {
+    lifetime.conversationEnv = env;
+    void child.exited.then(() => {
+      if (lifetime.conversationEnv === env) lifetime.conversationEnv = undefined;
+    });
+    // Once the tail has handed a conversation child's every line to the open turn's raw record,
+    // its own log is spent: a relay turn would otherwise leave one file per poll behind it. The
+    // removal is best effort on purpose; after the child is gone a leftover costs disk, while a
+    // thrown cleanup in a healthy runner costs the turn after it.
+    void Promise.all([child.exited, child.drained]).then(
+      () => {
+        try {
+          rmSync(output.stdout, { force: true });
+          // Its stderr log goes too unless the child wrote something there worth keeping.
+          if ((statSync(output.stderr, { throwIfNoEntry: false })?.size ?? 0) === 0) {
+            rmSync(output.stderr, { force: true });
+          }
+        } catch {
+          // nothing more this runner can do for a log it can no longer remove
+        }
+      },
+      () => undefined,
+    );
+  }
+  lifetime.children.add(child);
+  void child.exited.then(() => {
+    lifetime.children.delete(child);
+  });
+  void processStart(child.pid).then((started) => {
+    lifetime.setLock({
+      child_pid: child.pid,
+      ...(started === undefined || started === ZOMBIE ? {} : { child_started_at: started }),
+    });
+  });
+  return child;
+};
+
+/** Kills every child group this runner started that is still running and waits for it. */
+export const killChildren = async (lifetime: Lifetime): Promise<void> => {
+  const running = [...lifetime.children];
+  for (const child of running) signalGroup(child.pid, "SIGKILL");
+  await Promise.all(running.map((child) => child.exited));
+  await Promise.all(running.map((child) => child.drained));
+};

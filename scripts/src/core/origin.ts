@@ -1,0 +1,243 @@
+import { hostname } from "node:os";
+import { basename } from "node:path";
+import type { Env } from "../driver/contract.ts";
+import type { Settings } from "./env.ts";
+import { asNumber, asText, CorruptStateError, isRecord, now, type Json } from "./files.ts";
+import { isThreadId } from "./ids.ts";
+import { Refusal } from "./result.ts";
+import { readRecord, threadPath, type ThreadRecord } from "./store.ts";
+
+// Who created a thread is written once, when it is created, and never guessed afterwards. A
+// thread that creates threads of its own tells its children who it is through the environment
+// (OMO_HARNESS_THREAD and OMO_HARNESS_MACHINE), so the tree holds across harnesses and machines.
+
+export const CREATOR_KINDS = [
+  "harness_thread",
+  "omo_session",
+  "terminal",
+  "process",
+  "legacy",
+] as const;
+export type CreatorKind = (typeof CREATOR_KINDS)[number];
+
+export const VIAS = ["local", "hc", "ssh", "relay", "tools"] as const;
+
+export type Creator = {
+  readonly kind: CreatorKind;
+  readonly id: string;
+  readonly machine: string;
+  readonly harness?: string;
+  readonly session_file?: string;
+  readonly pid?: number;
+  readonly ppid?: number;
+  readonly command?: string;
+};
+
+export type Origin = {
+  readonly by: Creator;
+  /** The creator's id; left out when the creator is a plain process and the thread is a root. */
+  readonly parent?: string;
+  readonly root: string;
+  /** Oldest first, the parent last; at most ANCESTORS_CAP, the newest kept. */
+  readonly ancestors: readonly string[];
+  readonly truncated: boolean;
+  readonly via: (typeof VIAS)[number];
+  readonly recorded_at: string;
+};
+
+export const ANCESTORS_CAP = 32;
+
+const set = (env: Env, name: string): string | undefined => {
+  const value = env[name];
+  return value === undefined || value === "" ? undefined : value;
+};
+
+/** A host name as a machine id: up to its first dot, lowercased. */
+export const hostId = (host: string): string => (host.split(".")[0] ?? host).toLowerCase();
+
+/** This machine's name in node ids: OMO_HARNESS_MACHINE, else the short host name, lowercased. */
+export const machineId = (env: Env): string =>
+  set(env, "OMO_HARNESS_MACHINE") ?? hostId(hostname());
+
+export const nodeId = (machine: string, thread: string): string => `${machine}/${thread}`;
+
+const capped = (ancestors: readonly string[]) =>
+  ancestors.length > ANCESTORS_CAP
+    ? { ancestors: ancestors.slice(-ANCESTORS_CAP), truncated: true }
+    : { ancestors, truncated: false };
+
+/** The origin of a thread written before origins were recorded, derived from `parent_thread`. */
+export const legacyOrigin = (record: ThreadRecord, machine: string): Origin => {
+  const self = nodeId(machine, record.thread);
+  const parent = record.parent_thread === undefined ? undefined : `session:${record.parent_thread}`;
+  return {
+    by: { kind: "legacy", id: parent ?? self, machine },
+    ...(parent === undefined ? {} : { parent }),
+    root: parent ?? self,
+    ancestors: parent === undefined ? [] : [parent],
+    truncated: false,
+    via: "local",
+    recorded_at: record.created_at,
+  };
+};
+
+// The creating thread's own record, when it lives in this state folder. A record that cannot be
+// read leaves the chain starting at that thread, which is still the right parent.
+const creatingRecord = async (
+  settings: Settings,
+  thread: string,
+): Promise<ThreadRecord | undefined> => {
+  if (!isThreadId(thread)) return undefined;
+  try {
+    return await readRecord(threadPath(settings.stateDir, thread));
+  } catch (error) {
+    if (error instanceof CorruptStateError) return undefined;
+    throw error;
+  }
+};
+
+const chained = (by: Creator, above: readonly string[], root: string, via: Origin["via"]) => ({
+  by,
+  parent: by.id,
+  root,
+  ...capped(above),
+  via,
+  recorded_at: now(),
+});
+
+/**
+ * Who is creating a thread right now: the harness thread this process runs in, else the omo
+ * session, else the herdr-core terminal, else the process itself. A process creator makes the
+ * thread a root, whose `root` the create fills with the thread's own node id (`root` is empty
+ * until then).
+ */
+export const callerOrigin = async (
+  settings: Settings,
+  opts: { readonly via: Origin["via"] },
+): Promise<Origin> => {
+  const { env } = settings;
+  const machine = machineId(env);
+  const thread = set(env, "OMO_HARNESS_THREAD");
+  if (thread !== undefined) {
+    const id = nodeId(machine, thread);
+    const record = await creatingRecord(settings, thread);
+    if (record === undefined) {
+      return chained({ kind: "harness_thread", id, machine }, [id], id, opts.via);
+    }
+    const above = record.origin ?? legacyOrigin(record, machine);
+    const by: Creator = { kind: "harness_thread", id, machine, harness: record.harness };
+    return chained(by, [...above.ancestors, id], above.root, opts.via);
+  }
+  const session = set(env, "PI_SESSION_ID");
+  if (session !== undefined) {
+    const id = `session:${session}`;
+    const session_file = set(env, "PI_SESSION_FILE");
+    const by: Creator = {
+      kind: "omo_session",
+      id,
+      machine,
+      ...(session_file === undefined ? {} : { session_file }),
+    };
+    return chained(by, [id], id, opts.via);
+  }
+  const terminal = set(env, "HC_TERMINAL_ID");
+  if (terminal !== undefined) {
+    const id = `terminal:${terminal}@${machine}`;
+    return chained({ kind: "terminal", id, machine }, [id], id, opts.via);
+  }
+  return {
+    by: {
+      kind: "process",
+      id: `process:${process.ppid}@${machine}`,
+      machine,
+      pid: process.pid,
+      ppid: process.ppid,
+      command: basename(process.argv0),
+    },
+    root: "",
+    ancestors: [],
+    truncated: false,
+    via: opts.via,
+    recorded_at: now(),
+  };
+};
+
+/** The origin a create records for the thread `node`: a root's `root` is the thread itself. */
+export const rooted = (origin: Origin, node: string): Origin =>
+  origin.root === "" ? { ...origin, root: node } : origin;
+
+const refuse = (what: string): never => {
+  throw new Refusal("invalid_arguments", `origin ${what}.`);
+};
+
+const optionalText = (json: Json, key: string): string | undefined => {
+  const value = json[key];
+  if (value === undefined) return undefined;
+  return asText(value) ?? refuse(`.${key} must be a string`);
+};
+
+const optionalCount = (json: Json, key: string): number | undefined => {
+  const value = json[key];
+  if (value === undefined) return undefined;
+  return asNumber(value) ?? refuse(`.${key} must be a number`);
+};
+
+const parseCreator = (value: unknown): Creator => {
+  if (!isRecord(value)) return refuse(".by must be an object");
+  const kind = CREATOR_KINDS.find((candidate) => candidate === value["kind"]);
+  const id = asText(value["id"]);
+  const machine = asText(value["machine"]);
+  if (kind === undefined) return refuse(`.by.kind must be one of ${CREATOR_KINDS.join(", ")}`);
+  if (id === undefined || machine === undefined) return refuse(".by needs id and machine");
+  const harness = optionalText(value, "harness");
+  const session_file = optionalText(value, "session_file");
+  const pid = optionalCount(value, "pid");
+  const ppid = optionalCount(value, "ppid");
+  const command = optionalText(value, "command");
+  return {
+    kind,
+    id,
+    machine,
+    ...(harness === undefined ? {} : { harness }),
+    ...(session_file === undefined ? {} : { session_file }),
+    ...(pid === undefined ? {} : { pid }),
+    ...(ppid === undefined ? {} : { ppid }),
+    ...(command === undefined ? {} : { command }),
+  };
+};
+
+/** Reads an origin handed over by a caller or kept in a record; throws invalid_arguments. */
+export const parseOrigin = (json: Json): Origin => {
+  const by = parseCreator(json["by"]);
+  const parent = optionalText(json, "parent");
+  const root = asText(json["root"]) ?? refuse(".root must be a string");
+  const ancestors = json["ancestors"];
+  if (!Array.isArray(ancestors) || !ancestors.every((item) => typeof item === "string")) {
+    return refuse(".ancestors must be a list of strings");
+  }
+  const truncated = json["truncated"];
+  if (typeof truncated !== "boolean") return refuse(".truncated must be true or false");
+  const via = VIAS.find((candidate) => candidate === json["via"]);
+  if (via === undefined) return refuse(`.via must be one of ${VIAS.join(", ")}`);
+  const recorded_at = asText(json["recorded_at"]) ?? refuse(".recorded_at must be a string");
+  return {
+    by,
+    ...(parent === undefined ? {} : { parent }),
+    root,
+    ...capped(ancestors.map(String)),
+    ...(truncated ? { truncated } : {}),
+    via,
+    recorded_at,
+  };
+};
+
+/** An origin kept in a state file: absent, or one parseOrigin reads; anything else is corrupt. */
+export const storedOrigin = (value: unknown, path: string): Origin | undefined => {
+  if (value === undefined) return undefined;
+  try {
+    if (isRecord(value)) return parseOrigin(value);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+  }
+  throw new CorruptStateError(path, "holds an origin that is not one");
+};

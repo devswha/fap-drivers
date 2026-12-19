@@ -1,0 +1,89 @@
+import { signalGroup } from "../core/child.ts";
+import { hasCode } from "../core/files.ts";
+import type { ChildHandle } from "./contract.ts";
+import { parseFrame } from "./frames.ts";
+import type { Frame } from "./specs.ts";
+
+const CLOSE_GRACE_MS = 5_000;
+
+export type Launched = { readonly model: string; readonly reasoning: string | undefined };
+
+// One long-lived harness process and the frames it writes. Every frame goes to whoever listens
+// at that moment; a listener is registered before the frame it waits for is written.
+export type RpcChild = {
+  readonly child: ChildHandle;
+  readonly launched: Launched;
+  readonly alive: () => boolean;
+  readonly listen: (listener: (frame: Frame) => void) => () => void;
+  /** Writes one frame; false when the harness has already exited. */
+  readonly send: (frame: Frame) => boolean;
+  /**
+   * Resolves with the first value `pick` returns for a frame, or undefined once the child has
+   * exited and every frame it wrote has reached the listeners. The exit alone may come first:
+   * stdout is a file the tail reads after the process is gone.
+   */
+  readonly expect: <T>(pick: (frame: Frame) => T | undefined) => Promise<T | undefined>;
+  readonly stop: () => Promise<void>;
+};
+
+export const startRpcChild = (child: ChildHandle, launched: Launched): RpcChild => {
+  const listeners = new Set<(frame: Frame) => void>();
+  let alive = true;
+  const gone = child.exited.then(() => {
+    alive = false;
+  });
+  const delivered = (async () => {
+    for await (const line of child.lines) {
+      const frame = parseFrame(line);
+      if (frame === undefined) continue;
+      for (const listener of [...listeners]) listener(frame);
+    }
+  })();
+  // Delivery that failed (a listener threw, the tail could not read) is over too: ended still
+  // resolves, as the exit alone did, and the failure goes to the runner's log.
+  const ended = Promise.allSettled([gone, delivered]).then(() => undefined);
+  void delivered.catch((error: unknown) => {
+    console.error("the harness's frames stopped reaching the turn:", error);
+  });
+  const listen = (listener: (frame: Frame) => void): (() => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  const send = (frame: Frame): boolean => {
+    if (!alive || child.stdin === undefined) return false;
+    try {
+      child.stdin.write(`${JSON.stringify(frame)}\n`);
+      return true;
+    } catch (error) {
+      if (hasCode(error, "EPIPE")) return false;
+      throw error;
+    }
+  };
+  const expect = <T>(pick: (frame: Frame) => T | undefined): Promise<T | undefined> => {
+    const { promise, resolve } = Promise.withResolvers<T | undefined>();
+    const drop = listen((frame) => {
+      const value = pick(frame);
+      if (value === undefined) return;
+      drop();
+      resolve(value);
+    });
+    void ended.then(() => {
+      drop();
+      resolve(undefined);
+    });
+    return promise;
+  };
+  // The harness ends its session when its input closes; one that does not is killed with its
+  // whole group, so no child outlives the conversation.
+  const stop = async (): Promise<void> => {
+    if (alive) child.stdin?.end();
+    const timer = setTimeout(() => {
+      signalGroup(child.pid, "SIGKILL");
+    }, CLOSE_GRACE_MS);
+    await child.exited;
+    clearTimeout(timer);
+  };
+  return { child, launched, alive: () => alive, listen, send, expect, stop };
+};

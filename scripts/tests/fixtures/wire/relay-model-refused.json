@@ -1,0 +1,12 @@
+{
+  "kind": "error",
+  "error": {
+    "code": "unsupported",
+    "message": "Device 00000000000040008000000000000001 refused the command (Model \"anthropic/claude-haiku-5-5\" cannot switch: target context window 100000 tokens is 484 tokens short of the 100484-token requirement (live context 13829, system prompt 10088, active tool schemas 11799, output reserve 32000, compaction reserve 16384, speculation lead 0, safety margin 16384 [anthropic]). Compact the session, then reva…",
+    "next_action": "Update omo on that device, or address a thread on this device.",
+    "details": {
+      "device": "00000000000040008000000000000001",
+      "reason": "Model \"anthropic/claude-haiku-5-5\" cannot switch: target context window 100000 tokens is 484 tokens short of the 100484-token requirement (live context 13829, system prompt 10088, active tool schemas 11799, output reserve 32000, compaction reserve 16384, speculation lead 0, safety margin 16384 [anthropic]). Compact the session, then revalidate and retry the model switch."
+    }
+  }
+}

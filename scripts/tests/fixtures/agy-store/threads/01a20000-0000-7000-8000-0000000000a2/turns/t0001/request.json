@@ -1,0 +1,6 @@
+{
+  "turn_id": "t0001",
+  "created_at": "2026-11-20T10:30:00.000Z",
+  "message": "Build the pricing page.",
+  "model": "gemini-4-neon-high"
+}

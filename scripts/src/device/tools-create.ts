@@ -1,0 +1,207 @@
+import { resolve } from "node:path";
+import type { CreateInput } from "../core/create-params.ts";
+import type { Settings } from "../core/env.ts";
+import { asText, isRecord, now, type Json } from "../core/files.ts";
+import { recordAlias } from "../core/lineage.ts";
+import { callerOrigin, machineId, nodeId, rooted } from "../core/origin.ts";
+import { cached, recoveryAction, Refusal } from "../core/result.ts";
+import { checkMessage } from "../core/send.ts";
+import { createFingerprint, createAnswer, ownPointer } from "./create-pointer.ts";
+import { refreshPointer } from "./pointers.ts";
+import { outcomeOf } from "./omo-outcome.ts";
+import { refusalFromTool } from "./tools-answer.ts";
+import { LOCAL } from "./reach.ts";
+import { monitorFor } from "./tools-calls.ts";
+import {
+  deliveryOf,
+  invokeTool,
+  threadIdOf,
+  toolViewOf,
+  type ThreadTools,
+  type ToolsCreated,
+  type ToolsReceipt,
+} from "./tools-port.ts";
+
+// A first prompt omo answered with an error: what it says, and whether it may have run (its
+// delivery is then uncertain, never retried).
+const promptError = (answer: Json) => {
+  const prompt = answer["prompt"];
+  const error = isRecord(prompt) ? prompt["error"] : undefined;
+  if (!isRecord(error)) return {};
+  const code = asText(error["code"]) ?? "unknown";
+  const message = asText(error["message"]) ?? code;
+  // A first prompt that did not start was not delivered: its next action is to send it.
+  const refusal = refusalFromTool("thread_send", { error });
+  const failed =
+    outcomeOf("create", refusal) === "opened" || outcomeOf("send", refusal) === "not_delivered";
+  const delivery = failed ? "failed" : "uncertain";
+  const next_action = recoveryAction(
+    asText(error["next_action"]),
+    failed ? refusal.body.details : { ...refusal.body.details, reason: "delivery_unknown" },
+  );
+  return {
+    delivery,
+    error: { code, message },
+    ...(next_action === undefined ? {} : { next_action }),
+  };
+};
+
+// A create omo answered `prompt_not_started` opened its thread: the answer of that create, its
+// first prompt's error kept, as omo answers a first prompt that failed outright.
+const openedBy = (error: Refusal): Json | undefined => {
+  const { code, message, next_action, details } = error.body;
+  const thread = asText(details?.["thread"]);
+  if (outcomeOf("create", error) !== "opened" || thread === undefined) return undefined;
+  const device = asText(details?.["device"]);
+  const tool = asText(details?.["tool_code"]) ?? code;
+  return {
+    kind: "ok",
+    thread: { thread, ...(device === undefined ? {} : { device }) },
+    prompt: {
+      error: { code: tool, message, ...(next_action === undefined ? {} : { next_action }) },
+    },
+  };
+};
+
+// omo's thread tools open nothing for a create with no name, alias or prompt; it is refused here,
+// before a pointer is written, as they would refuse it.
+const checkNamed = (input: CreateInput, prompt: string | undefined): void => {
+  if (input.name !== undefined || input.alias !== undefined || prompt !== undefined) return;
+  throw new Refusal("invalid_arguments", "An omo thread needs a name, an alias or a prompt.", {
+    next_action: "Pass name, alias or prompt to thread_create.",
+  });
+};
+
+/**
+ * Creates an `omo` thread through the caller's thread tools, keeping only a write-ahead pointer
+ * record in `remotes/` (kind `omo-threads`) so later calls forward straight to the tools.
+ */
+export const createWithTools = async (
+  settings: Settings,
+  tools: ThreadTools,
+  input: CreateInput,
+  device?: string,
+): Promise<ToolsCreated> => {
+  if (input.fork_from !== undefined) {
+    throw new Refusal("unsupported", "The omo harness does not support fork.", {
+      next_action: "Create a fresh thread and hand it the context in the prompt.",
+      details: { harness: "omo", reason: "fork_unsupported" },
+    });
+  }
+  const prompt = input.prompt === undefined ? undefined : checkMessage(input.prompt);
+  checkNamed(input, prompt);
+  const targetDevice = device ?? LOCAL;
+  const key = input.idempotency_key ?? Bun.randomUUIDv7();
+  const owner = await ownPointer(
+    settings,
+    {
+      id: Bun.randomUUIDv7(),
+      kind: "omo-threads",
+      device: targetDevice,
+      harness: "omo",
+      name: input.name ?? `omo-${key.slice(-8)}`,
+      idempotency_key: key,
+      state: "pending",
+      last_seen: null,
+      origin: input.origin ?? (await callerOrigin(settings, { via: "tools" })),
+      created_at: now(),
+      fingerprint: createFingerprint(input, {
+        kind: "omo-threads",
+        harness: "omo",
+        device: targetDevice,
+      }),
+      ...(input.alias === undefined ? {} : { alias: input.alias }),
+    },
+    input,
+  );
+  const { pointer } = owner;
+  const cwd =
+    input.cwd === undefined
+      ? undefined
+      : device === undefined
+        ? resolve(settings.workspace, input.cwd)
+        : input.cwd;
+  const args: Readonly<Record<string, unknown>> = {
+    ...(device === undefined ? {} : { device }),
+    ...(input.name === undefined ? {} : { name: input.name }),
+    ...(input.alias === undefined ? {} : { alias: input.alias }),
+    ...(cwd === undefined ? {} : { cwd }),
+    ...(input.model === undefined ? {} : { model: input.model }),
+    ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+    ...(input.permission_preset === undefined
+      ? {}
+      : { permission_preset: input.permission_preset }),
+    ...(input.skills === undefined ? {} : { skills: input.skills }),
+    ...(prompt === undefined ? {} : { prompt }),
+    idempotency_key: key,
+  };
+  const answer = await createAnswer(settings, owner, false, async () => {
+    const result = await invokeTool(tools, "thread_create", args).catch((error: unknown) => {
+      if (error instanceof Refusal) {
+        const opened = openedBy(error);
+        if (opened) return opened;
+      }
+      throw error;
+    });
+    if (threadIdOf(result) === undefined)
+      throw new Refusal("device_unavailable", "tools.thread_create named no thread it opened.");
+    return result;
+  });
+  const threadId = threadIdOf(answer);
+  if (threadId === undefined)
+    throw new Refusal("device_unavailable", "The stored create receipt has no thread.");
+  const view = toolViewOf(answer, {
+    thread: threadId,
+    name: input.name ?? `omo-${key.slice(-8)}`,
+    device: targetDevice,
+    ...(input.alias === undefined ? {} : { alias: input.alias }),
+  });
+  const machine = targetDevice === LOCAL ? machineId(settings.env) : targetDevice;
+  const node = nodeId(machine, threadId);
+  const model = view.model ?? input.model;
+  const where = view.cwd ?? cwd;
+  const origin = pointer.origin === undefined ? undefined : rooted(pointer.origin, node);
+  // The thread's id is its omo session id: a child created inside that session names it.
+  const persist = async () => {
+    if (origin !== undefined) await recordAlias(settings.stateDir, threadId, { node, origin });
+    // Onto the record as it is now: a close that removed it while this create ran keeps it removed.
+    await refreshPointer(
+      settings.stateDir,
+      pointer,
+      {
+        ...(origin === undefined ? {} : { origin }),
+        ...(model === undefined ? {} : { model }),
+        ...(where === undefined ? {} : { cwd: where }),
+        thread: threadId,
+        state: "open",
+        last_seen: now(),
+      },
+      input.name ?? view.name,
+    );
+  };
+  const monitor = monitorFor(threadId);
+  const receipt: ToolsReceipt | undefined =
+    prompt === undefined && answer["prompt"] === undefined
+      ? undefined
+      : {
+          transport: "tools",
+          thread: threadId,
+          device: view.device,
+          monitor,
+          ...deliveryOf(answer),
+          ...promptError(answer),
+        };
+  return cached<ToolsCreated>(
+    {
+      ...(typeof answer["warning"] === "string" && { warning: answer["warning"] }),
+      transport: "tools",
+      device: view.device,
+      pointer: pointer.id,
+      idempotency_key: key,
+      thread: view,
+      monitor,
+      ...(receipt === undefined ? {} : { prompt: receipt }),
+    },
+    persist,
+  );
+};

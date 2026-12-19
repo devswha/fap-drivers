@@ -1,0 +1,16 @@
+{
+  "turn_id": "t0001",
+  "status": "success",
+  "response": "pong\n",
+  "ended_at": "2026-11-20T10:00:06.000Z",
+  "agy_status": "SUCCESS",
+  "duration_seconds": 4.447544,
+  "exit_code": 0,
+  "usage": {
+    "input_tokens": 8728,
+    "output_tokens": 29,
+    "thinking_tokens": 27,
+    "cache_read_tokens": 0,
+    "total_tokens": 8757
+  }
+}

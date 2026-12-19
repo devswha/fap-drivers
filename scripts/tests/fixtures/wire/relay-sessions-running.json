@@ -1,0 +1,59 @@
+{
+  "revision": 1,
+  "rows": [
+    {
+      "thread": "00000000000040008000000000000002/short-1",
+      "durable_id": "00000000-0000-4000-8000-000000000001",
+      "name": "tmp",
+      "title": "",
+      "device": {
+        "id": "00000000000040008000000000000002",
+        "name": "build-box",
+        "kind": "cli",
+        "platform": "linux",
+        "online": true,
+        "last_seen_ms": 1795362928000,
+        "caps": {
+          "attach": true,
+          "machine": false,
+          "control": false
+        }
+      },
+      "project": "tmp",
+      "path": "/tmp",
+      "state": "running",
+      "archived": false,
+      "model": "anthropic/claude-opus-5-5",
+      "updated_ms": 1795365308712,
+      "source": "live",
+      "unnamed": true
+    },
+    {
+      "thread": "00000000000040008000000000000002/short-2",
+      "durable_id": "00000000-0000-4000-8000-000000000003",
+      "name": "other",
+      "title": "",
+      "device": {
+        "id": "00000000000040008000000000000002",
+        "name": "build-box",
+        "kind": "cli",
+        "platform": "linux",
+        "online": true,
+        "last_seen_ms": 1795362928000,
+        "caps": {
+          "attach": true,
+          "machine": false,
+          "control": false
+        }
+      },
+      "project": "p",
+      "path": "/p",
+      "state": "running",
+      "archived": false,
+      "model": "anthropic/claude-opus-5-5",
+      "updated_ms": 1795365308216,
+      "source": "live"
+    }
+  ],
+  "unanswered": []
+}

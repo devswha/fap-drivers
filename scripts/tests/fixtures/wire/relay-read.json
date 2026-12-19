@@ -1,0 +1,50 @@
+{
+  "kind": "ok",
+  "thread": "00000000-0000-4000-8000-000000000001",
+  "link": "[thread](omo-thread://v1/00000000-0000-4000-8000-000000000001)",
+  "items": [
+    {
+      "seq": 2,
+      "role": "system",
+      "content": "\"<environment_context>\\n  <cwd>/tmp</cwd>\\n  <current_date>2026-11-22</current_date>\\n</environment_context>\""
+    },
+    {
+      "seq": 3,
+      "role": "user",
+      "content": "[{\"text\":\"Reply with exactly the single word: pong\",\"type\":\"text\"}]"
+    },
+    {
+      "seq": 4,
+      "role": "system",
+      "content": "\"<system-reminder>\\nThis is the first request of the session. Before continuing, call the todo tool with op \\\"init\\\" and a phased list covering the whole request end to end, with only the phases this request needs - a question is one task, and its reply is the answer itself, with no handoff block. Give every task a unique 5-10 word label; phase names are short noun phrases. Then continue the reque…"
+    },
+    {
+      "seq": 5,
+      "role": "assistant",
+      "content": "[{\"id\":\"toolu_014faf5tJrh6AousEL5Wxbtu\",\"name\":\"todo\",\"type\":\"toolCall\",\"arguments\":{\"op\":\"init\",\"list\":[{\"items\":[\"Answer with the single word pong\"],\"phase\":\"Reply\"}]}}]"
+    },
+    {
+      "seq": 6,
+      "role": "tool",
+      "content": "[{\"text\":\"Ask: Reply with exactly the single word: pong\\nNow: Answer with the single word pong (Reply)\\nNext: none\\n\\nRemaining items (1):\\n  - Answer with the single word pong [in_progress] (Reply)\\nOverall: 0/1 done, 1 open.\\nActive phase 1/1 \\\"Reply\\\" (0/1).\\n  Reply:\\n    - [ ] Answer with the single word pong (in p…\",\"type\":\"text\"},{\"text\":\"<system-reminder>\\nNew todo tasks were added, but th…"
+    },
+    {
+      "seq": 7,
+      "role": "assistant",
+      "content": "[{\"id\":\"toolu_01RcHimuskJbwYU6qSGQaM8W\",\"name\":\"todo\",\"type\":\"toolCall\",\"arguments\":{\"op\":\"done\",\"task\":\"Answer with the single word pong\"}}]"
+    },
+    {
+      "seq": 8,
+      "role": "tool",
+      "content": "[{\"text\":\"Ask: Reply with exactly the single word: pong\\nNow: none - all tasks closed\\nNext: none\\n\\nRemaining items: none.\\nOverall: 1/1 done, 0 open.\\nActive phase 1/1 \\\"Reply\\\" (1/1).\\n  Reply:\\n    - [X] Answer with the single word pong\",\"type\":\"text\"}]"
+    },
+    {
+      "seq": 9,
+      "role": "assistant",
+      "content": "[{\"text\":\"pong\",\"type\":\"text\",\"index\":0}]"
+    }
+  ],
+  "truncated": false,
+  "source": "live_host",
+  "device": "00000000000040008000000000000002"
+}

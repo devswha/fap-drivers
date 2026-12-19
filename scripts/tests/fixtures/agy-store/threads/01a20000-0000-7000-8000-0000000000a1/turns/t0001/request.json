@@ -1,0 +1,7 @@
+{
+  "turn_id": "t0001",
+  "created_at": "2026-11-20T10:00:01.000Z",
+  "message": "Remember the word BANANA. Reply with exactly: pong",
+  "model": "gemini-4-neon-high",
+  "summary": "remember a word"
+}

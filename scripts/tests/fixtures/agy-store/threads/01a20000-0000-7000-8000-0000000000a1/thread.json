@@ -1,0 +1,17 @@
+{
+  "thread": "01a20000-0000-7000-8000-0000000000a1",
+  "name": "landing-hero",
+  "cwd": "/work/site",
+  "workspace": "/work",
+  "model": "gemini-4-neon-high",
+  "permission_preset": "full-access",
+  "add_dirs": [],
+  "handed_skills": 1,
+  "memory_dirs": [
+    "/work/memory"
+  ],
+  "created_at": "2026-11-20T10:00:00.000Z",
+  "updated_at": "2026-11-20T10:05:00.000Z",
+  "alias": "hero",
+  "handover_dir": "/state/threads/01a20000-0000-7000-8000-0000000000a1/handover"
+}

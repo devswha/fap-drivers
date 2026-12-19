@@ -1,0 +1,7 @@
+{"__sent":{"event":"user","message":{"content":"Which word did I ask you to remember? Answer with that one word."}}}
+{"event":"init","conversation_id":"00000000-0000-4000-8000-000000000001","init":{"model":"gemini-4-neon-high","cwd":"/work","tools":["ask_custom_permission","ask_permission","ask_question"],"permission_mode":"always-proceed"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":2,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":3,"state":"DONE","step_type":"system_message","duration_seconds":0.000163}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":4,"state":"ACTIVE","step_type":"agent_response","text_delta":"BANANA"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":4,"state":"DONE","step_type":"agent_response","text_delta":"\n","duration_seconds":3.759719,"usage":{"input_tokens":2304,"output_tokens":41,"thinking_tokens":38,"cache_read_tokens":6671,"total_tokens":2345}}}
+{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"BANANA\n","duration_seconds":12.936682,"num_turns":2,"usage":{"input_tokens":11032,"output_tokens":70,"thinking_tokens":65,"cache_read_tokens":6671,"total_tokens":11102}}}

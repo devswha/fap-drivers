@@ -1,0 +1,44 @@
+import { CorruptStateError, type Json, isRecord } from "../core/files.ts";
+import { decodeAs, decodeSent } from "./decode.ts";
+import { monitorFor, toolWarning } from "./tools-calls.ts";
+import { deliveryOf, toolViewOf, type ToolsReceipt, type ToolsUpdated } from "./tools-port.ts";
+
+export const sentPolicy = {
+  op: "thread_send",
+  reach: decodeSent,
+  tools: (first: Json): ToolsReceipt => {
+    const { thread, device } = first;
+    if (typeof thread !== "string" || typeof device !== "string")
+      throw new CorruptStateError("forwarded key", "has no tools receipt");
+    return {
+      transport: "tools",
+      thread,
+      device,
+      monitor: monitorFor(thread),
+      ...deliveryOf(first),
+      ...toolWarning(first),
+    };
+  },
+};
+
+export const updatePolicy = (op: string) => ({
+  op,
+  reach: (device: string, first: Json) => decodeAs("updated", device, first),
+  tools: (first: Json): ToolsUpdated => {
+    const view = first["thread"];
+    const device = first["device"];
+    if (
+      !isRecord(view) ||
+      typeof view["thread"] !== "string" ||
+      typeof view["name"] !== "string" ||
+      typeof device !== "string"
+    )
+      throw new CorruptStateError("forwarded key", "has no tools view");
+    return {
+      transport: "tools",
+      device,
+      thread: toolViewOf(first, { thread: view["thread"], name: view["name"], device }),
+      ...toolWarning(first),
+    };
+  },
+});

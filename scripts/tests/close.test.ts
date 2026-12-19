@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { Harness } from "../sdk.ts";
+import { contextFile } from "../src/core/context.ts";
+import { CorruptStateError, now, waitForFile, writeJson } from "../src/core/files.ts";
+import { TurnId } from "../src/core/ids.ts";
+import { lockPath, processStart } from "../src/core/lock.ts";
+import { claimTurn, readResult } from "../src/core/turns.ts";
+import { clientFor, ok, quietAll, WAIT_MS } from "./support/client.ts";
+import { armPsGate, hidePs } from "./support/ps-gate.ts";
+import { makeRig, type Rig } from "./support/rig.ts";
+
+let rig: Rig;
+let client: Harness;
+
+beforeEach(() => {
+  rig = makeRig();
+  client = clientFor(rig);
+});
+
+afterEach(async () => {
+  await quietAll(client);
+  rig.dispose();
+});
+
+const codeOf = (result: { readonly kind: string; readonly error?: { readonly code: string } }) =>
+  result.error?.code ?? result.kind;
+
+test("a close cut short by a changed driver refuses sends and finishes its cleanup when called again", async () => {
+  const dir = await rig.thread({ mode: "rpc", context: "read the memory index" });
+  const thread = basename(dir);
+  const driverFile = join(rig.base, "echo-rpc.ts");
+  const original = readFileSync(driverFile, "utf8");
+  appendFileSync(driverFile, "// changed after the thread was created\n");
+  const first = await client.thread_close({ thread });
+  const send = await client.thread_send({ thread, message: "hello" });
+  writeFileSync(driverFile, original);
+
+  const second = await client.thread_close({ thread });
+
+  expect([codeOf(first), codeOf(send)]).toEqual(["driver_changed", "closed"]);
+  expect(second).toMatchObject({ kind: "ok", closed: true, reason: "closed" });
+  expect(existsSync(join(dir, "handover"))).toBe(false);
+  expect(existsSync(contextFile(dir))).toBe(false);
+});
+
+test("an idle thread closes on a machine whose process table utility cannot be started", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const restore = hidePs(rig.base);
+
+  const closed = await client.thread_close({ thread: basename(dir) }).finally(restore);
+
+  expect(closed).toMatchObject({ kind: "ok", closed: true, reason: "closed" });
+  expect(existsSync(join(dir, "handover"))).toBe(false);
+});
+
+test("a close resumed after another close finished reports the thread closed and leaves it closed", async () => {
+  const dir = await rig.thread({ mode: "rpc" });
+  const thread = basename(dir);
+  const closedAt = (): unknown =>
+    JSON.parse(readFileSync(join(dir, "thread.json"), "utf8")).closed_at;
+  const lock = { at: now(), pid: process.pid, started_at: await processStart(process.pid) };
+  await writeJson(lockPath(dir, 1), lock);
+  const gate = armPsGate(rig.base, process.pid);
+  try {
+    const first = client.thread_close({ thread });
+    expect(await waitForFile(gate.observed, WAIT_MS)).toBe(true);
+    // The first close is held inside its busy check while a second one runs to its end.
+    const second = await client.thread_close({ thread });
+    const finished = closedAt();
+    appendFileSync(join(rig.base, "echo-rpc.ts"), "// changed after the second close\n");
+    await writeJson(lockPath(dir, 1), { ...lock, released_at: now() });
+    gate.open();
+
+    const resumed = await first;
+
+    expect(second).toMatchObject({ kind: "ok", closed: true, reason: "closed" });
+    expect(resumed).toMatchObject({ kind: "ok", closed: true, reason: "already_closed" });
+    expect([typeof finished, closedAt()]).toEqual(["string", finished]);
+  } finally {
+    gate.close();
+  }
+});
+
+test("two closes started together close the thread once and the other reports it closed", async () => {
+  rig.hold();
+  client = clientFor(rig);
+  const { thread } = ok(await client.thread_create({ harness: "echo", prompt: "a" })).thread;
+  expect(await waitForFile(rig.held, WAIT_MS)).toBe(true);
+
+  const closes = await Promise.all([
+    client.thread_close({ thread, force: true }),
+    client.thread_close({ thread, force: true }),
+  ]);
+
+  expect(closes.map((close) => (close.kind === "ok" ? close.reason : close.error.code))).toEqual(
+    expect.arrayContaining(["closed", "already_closed"]),
+  );
+});
+
+test("a record naming a handover folder outside its thread is refused and that folder kept", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const elsewhere = join(rig.base, "elsewhere");
+  mkdirSync(elsewhere);
+  const recordFile = join(dir, "thread.json");
+  const record: unknown = JSON.parse(readFileSync(recordFile, "utf8"));
+  writeFileSync(recordFile, JSON.stringify({ ...Object(record), handover_dir: elsewhere }));
+
+  const caught = await client
+    .thread_close({ thread: basename(dir) })
+    .catch((error: unknown) => error);
+
+  expect(caught).toBeInstanceOf(CorruptStateError);
+  expect(existsSync(elsewhere)).toBe(true);
+});
+
+test("a close that died after claiming a queued turn is finished as a cancellation by the next close", async () => {
+  const dir = await rig.thread({ mode: "print" });
+  const thread = basename(dir);
+  const turn = TurnId("t0001");
+  await rig.queue(dir, "a");
+  // A closer killed right after its claim: the turn is claimed to be canceled and has no result.
+  await claimTurn(dir, turn, "cancel");
+
+  const read = ok(await client.thread_read({ thread }));
+  const closed = ok(await client.thread_close({ thread }));
+
+  expect(read.turn).toMatchObject({ turn_id: "t0001", status: "canceled" });
+  expect(closed).toMatchObject({ closed: true, canceled_turns: ["t0001"] });
+  expect(await readResult(dir, turn)).toMatchObject({ status: "canceled" });
+});

@@ -1,0 +1,13 @@
+{
+  "kind": "timeout",
+  "thread": "00000000-0000-4000-8000-000000000001",
+  "link": "[thread](omo-thread://v1/00000000-0000-4000-8000-000000000001)",
+  "delivery": {
+    "kind": "started",
+    "turn_id": "1"
+  },
+  "deduplicated": false,
+  "device": "00000000000040008000000000000002",
+  "waited_ms": 120000,
+  "next_action": "The message was delivered; read the thread to see its answer when the turn settles."
+}

@@ -1,0 +1,121 @@
+import type { Level, Preset } from "../driver/capabilities.ts";
+import { eventsFile } from "./events.ts";
+import type { ThreadId, TurnId } from "./ids.ts";
+import type { Origin } from "./origin.ts";
+import { readSession, threadPath, type ThreadRecord } from "./store.ts";
+import {
+  readTurns,
+  turnFiles,
+  type Turns,
+  type TurnState,
+  type TurnStatus,
+  type Usage,
+} from "./turns.ts";
+
+export type ThreadStatus = "running" | "idle" | "archived";
+
+export type TurnView = {
+  readonly turn_id: TurnId;
+  readonly status: TurnStatus;
+  /** Appears when the turn ends: watch it with a file monitor to be woken. */
+  readonly result_path: string;
+  /** The thread's event log, one JSON object per line, written while turns run. */
+  readonly events_path: string;
+  readonly summary?: string;
+  readonly response?: string;
+  readonly error?: string;
+  readonly structured_output?: unknown;
+  readonly structured_error?: string;
+  readonly usage?: Usage;
+  readonly cost_usd?: number;
+  readonly duration_seconds?: number;
+};
+
+export type ThreadView = {
+  readonly thread: ThreadId;
+  readonly name: string;
+  readonly alias?: string;
+  readonly harness: string;
+  /** The surface the thread runs on; absent on threads created before surfaces. */
+  readonly surface?: string;
+  readonly status: ThreadStatus;
+  readonly cwd: string;
+  readonly model: string;
+  readonly reasoning?: Level;
+  readonly permission_preset: Preset;
+  readonly parent_thread?: string;
+  /** Who created the thread; absent on threads created before origins were recorded. */
+  readonly origin?: Origin;
+  readonly handed_skills: number;
+  readonly memory_dirs: readonly string[];
+  readonly session_id?: string;
+  readonly turns: number;
+  readonly queued: number;
+  readonly last_turn?: TurnView;
+  readonly created_at: string;
+  readonly updated_at: string;
+};
+
+export const turnView = (threadDir: string, state: TurnState): TurnView => {
+  const { request, result } = state;
+  return {
+    turn_id: request.turn_id,
+    status: state.status,
+    result_path: turnFiles(threadDir, request.turn_id).result,
+    events_path: eventsFile(threadDir),
+    ...(request.summary === undefined ? {} : { summary: request.summary }),
+    ...(result === undefined ? {} : { response: result.response }),
+    ...(result?.error === undefined ? {} : { error: result.error }),
+    ...(result?.structured_output === undefined
+      ? {}
+      : { structured_output: result.structured_output }),
+    ...(result?.structured_error === undefined
+      ? {}
+      : { structured_error: result.structured_error }),
+    ...(result?.usage === undefined ? {} : { usage: result.usage }),
+    ...(result?.cost_usd === undefined ? {} : { cost_usd: result.cost_usd }),
+    ...(result?.duration_seconds === undefined
+      ? {}
+      : { duration_seconds: result.duration_seconds }),
+  };
+};
+
+export const isOpen = (state: TurnState): boolean =>
+  state.status === "running" || state.status === "queued";
+
+export const statusOf = (record: ThreadRecord, turns: Turns): ThreadStatus => {
+  if (record.closed_at !== undefined) return "archived";
+  const busy = turns.states.some(
+    (state) => state.status === "running" || (state.status === "queued" && turns.live),
+  );
+  return busy ? "running" : "idle";
+};
+
+export const threadView = async (stateDir: string, record: ThreadRecord): Promise<ThreadView> => {
+  const dir = threadPath(stateDir, record.thread);
+  const turns = await readTurns(dir);
+  const session = await readSession(dir);
+  const last = turns.states.at(-1);
+  return {
+    thread: record.thread,
+    name: record.name,
+    harness: record.harness,
+    status: statusOf(record, turns),
+    cwd: record.cwd,
+    model: record.model,
+    permission_preset: record.permission_preset,
+    handed_skills: record.handed_skills,
+    memory_dirs: record.memory_dirs,
+    turns: turns.states.length,
+    queued: turns.states.filter((state) => state.status === "queued").length,
+    created_at: record.created_at,
+    updated_at: record.updated_at,
+    ...(record.alias === undefined ? {} : { alias: record.alias }),
+    ...(record.surface === undefined ? {} : { surface: record.surface }),
+    ...(record.reasoning === undefined ? {} : { reasoning: record.reasoning }),
+    ...(record.parent_thread === undefined ? {} : { parent_thread: record.parent_thread }),
+    ...(record.origin === undefined ? {} : { origin: record.origin }),
+    ...(session === undefined ? {} : { session_id: session.id }),
+    ...(last === undefined ? {} : { last_turn: turnView(dir, last) }),
+  };
+};

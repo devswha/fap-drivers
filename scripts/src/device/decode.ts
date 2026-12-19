@@ -1,0 +1,114 @@
+import type { Json } from "../core/files.ts";
+import { conforms, opt, TURN, THREAD, STATUS, type Out } from "../core/view-codec.ts";
+import { unavailable } from "./remote.ts";
+
+const RECEIPT = {
+  fields: {
+    device: "text",
+    thread: "text",
+    turn_id: "text",
+    delivery: ["new_turn", "steer", "follow_up", "uncertain"],
+    remote_result_path: "text",
+    remote_events_path: "text",
+    watch_command: "text",
+  },
+} as const;
+const PENDING = {
+  fields: {
+    thread: "text",
+    delivery: ["steer"],
+    status: ["pending"],
+    remote_receipt_path: "text",
+  },
+} as const;
+const ITEM = {
+  fields: {
+    seq: "number",
+    turn_id: "text",
+    role: ["user", "assistant", "tool"],
+    content: "text",
+    name: opt("text"),
+  },
+} as const;
+const DEVICE = "text";
+
+const SHAPES = {
+  created: {
+    fields: {
+      device: DEVICE,
+      thread: THREAD,
+      prompt: opt(RECEIPT),
+      skipped: opt({ list: { fields: { path: "text", reason: "text" } } }),
+    },
+  },
+  read: {
+    fields: {
+      device: DEVICE,
+      thread: THREAD,
+      items: { list: ITEM },
+      truncated: "flag",
+      next_cursor: opt("text"),
+      turn: opt(TURN),
+      wait: opt({ fields: { waited_ms: "number", ended: "flag" } }),
+    },
+  },
+  receipt: RECEIPT,
+  pending: { fields: { device: DEVICE, ...PENDING.fields } },
+  failed: { fields: { device: DEVICE, ...PENDING.fields, status: ["failed"], reason: "text" } },
+  interrupted: {
+    fields: {
+      device: DEVICE,
+      thread: "text",
+      interrupted: "flag",
+      turn_id: opt("text"),
+      status: opt(STATUS),
+    },
+  },
+  closed: {
+    fields: {
+      device: DEVICE,
+      thread: "text",
+      closed: "flag",
+      reason: ["closed", "already_closed", "turn_running"],
+      canceled_turns: opt({ list: "text" }),
+    },
+  },
+  updated: { fields: { device: DEVICE, thread: THREAD } },
+} as const;
+
+type Shapes = typeof SHAPES;
+export type DeviceThreadView = Out<typeof THREAD>;
+export type DeviceCreated = Out<Shapes["created"]>;
+export type DeviceRead = Out<Shapes["read"]>;
+export type DeviceSent = Out<Shapes["receipt"]> | Out<Shapes["pending"]> | Out<Shapes["failed"]>;
+export type DeviceInterrupted = Out<Shapes["interrupted"]>;
+export type DeviceClosed = Out<Shapes["closed"]>;
+export type DeviceUpdated = Out<Shapes["updated"]>;
+
+/** Types a device's answer as `name`, or reports the device as not answering in a known form. */
+export const decodeAs = <N extends keyof Shapes>(
+  name: N,
+  device: string,
+  answer: Json,
+): Out<Shapes[N]> => {
+  const shape: Shapes[N] = SHAPES[name];
+  if (conforms(shape, answer)) return answer;
+  throw unavailable(device, `answer is not a ${name} result: ${JSON.stringify(answer)}`);
+};
+
+/**
+ * The device's own threads in a list answer. A row of another shape is a thread that device only
+ * points to, which lives on a third machine and is left out.
+ */
+export const decodeThreads = (device: string, answer: Json): DeviceThreadView[] => {
+  const rows = answer["threads"];
+  if (Array.isArray(rows)) {
+    return rows.filter((row: unknown): row is DeviceThreadView => conforms(THREAD, row));
+  }
+  throw unavailable(device, `answer is not a list result: ${JSON.stringify(answer)}`);
+};
+
+export const decodeSent = (device: string, answer: Json): DeviceSent =>
+  conforms(SHAPES.pending, answer) || conforms(SHAPES.failed, answer)
+    ? answer
+    : decodeAs("receipt", device, answer);

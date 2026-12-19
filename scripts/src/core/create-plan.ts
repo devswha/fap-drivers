@@ -1,0 +1,91 @@
+import { statSync } from "node:fs";
+import { resolve } from "node:path";
+import { requireCapability, type Preset } from "../driver/capabilities.ts";
+import type { Driver } from "../driver/contract.ts";
+import type { CreateInput } from "./create-params.ts";
+import { checkModel } from "./drivers.ts";
+import { hostOf, locateBinary, type Settings } from "./env.ts";
+import { assertNever, Refusal } from "./result.ts";
+import { checkMessage } from "./send.ts";
+
+/** Where a create runs: here (a relay harness with the device it is to reach) or on a machine. */
+export type DeviceRoute =
+  | { readonly kind: "here"; readonly device?: string }
+  | { readonly kind: "device"; readonly device: string };
+
+// The route is a property of the harness. A `relay` harness reaches its device itself, so the
+// thread stays here and the device goes to its prepare; a `local` harness is a process on the
+// device, created there through the reach.
+export const routeDevice = (driver: Driver, device: string | undefined): DeviceRoute => {
+  if (device === undefined) return { kind: "here" };
+  const { placement } = driver.capabilities;
+  switch (placement) {
+    case "relay":
+      return { kind: "here", device };
+    case "local":
+      return { kind: "device", device };
+    default:
+      return assertNever(placement);
+  }
+};
+
+/** The driver a create runs, and the device a `relay` one was asked to reach. */
+export type Placed = { readonly driver: Driver; readonly device: string | undefined };
+
+export type Plan = {
+  readonly prompt: string | undefined;
+  readonly preset: Preset;
+  readonly cwd: string;
+  readonly model: string;
+  readonly add_dirs: readonly string[];
+  readonly binary: string | undefined;
+  /** What the driver's prepare resolved the device to, else the device it was asked to reach. */
+  readonly device: string | undefined;
+};
+
+const isFolder = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/** Everything that can refuse, run before the thread folder exists. */
+export const plan = async (
+  settings: Settings,
+  input: CreateInput,
+  { driver, device }: Placed,
+): Promise<Plan> => {
+  const prompt = input.prompt === undefined ? undefined : checkMessage(input.prompt);
+  const preset = input.permission_preset ?? "full-access";
+  requireCapability(driver, { kind: "preset", preset });
+  if (input.reasoning !== undefined) {
+    requireCapability(driver, { kind: "reasoning", level: input.reasoning });
+  }
+  if (input.skills !== undefined && prompt === undefined) {
+    throw new Refusal("invalid_arguments", "skills applies to the first turn, so it needs prompt.");
+  }
+  const cwd = resolve(settings.workspace, input.cwd ?? ".");
+  const add_dirs = (input.add_dirs ?? []).map((extra) => resolve(cwd, extra));
+  const wanted = input.model ?? driver.default_model;
+  if (wanted === undefined) {
+    throw new Refusal("invalid_arguments", `The ${driver.id} harness has no default model.`, {
+      next_action: "Pass model.",
+    });
+  }
+  const binary = locateBinary(settings, driver);
+  const prepared = await driver.prepare?.(
+    {
+      cwd,
+      preset,
+      add_dirs,
+      extra_args: input.extra_args ?? [],
+      model: wanted,
+      ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+      ...(device === undefined ? {} : { device }),
+      ...(binary === undefined ? {} : { binary }),
+    },
+    hostOf(settings),
+  );
+  if ((prepared?.cwd_local ?? true) && !isFolder(cwd)) {
+    throw new Refusal("invalid_arguments", `cwd ${cwd} is not a folder on this machine.`);
+  }
+  const model = await checkModel(settings, driver, wanted);
+  return { prompt, preset, cwd, add_dirs, model, binary, device: prepared?.device ?? device };
+};

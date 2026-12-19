@@ -1,0 +1,7 @@
+{
+  "name": "fake-claude-agent-sdk",
+  "version": "0.3.332",
+  "private": true,
+  "type": "module",
+  "main": "sdk.ts"
+}

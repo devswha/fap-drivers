@@ -1,0 +1,8 @@
+{
+  "kind": "ok",
+  "thread": "00000000-0000-4000-8000-000000000001",
+  "device": "00000000000040008000000000000002",
+  "closed": true,
+  "reason": "closed",
+  "dropped_deliveries": []
+}

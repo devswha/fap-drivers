@@ -1,0 +1,8 @@
+{
+  "turn_id": "t0001",
+  "status": "error",
+  "response": "",
+  "ended_at": "2026-11-20T10:30:02.000Z",
+  "error": "agy: quota exhausted",
+  "exit_code": 1
+}
