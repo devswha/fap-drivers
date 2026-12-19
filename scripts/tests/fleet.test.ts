@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { localNodes, scanLocal } from "../src/core/fleet/fleet.ts";
 import { fleetSnapshot } from "../src/device/fleet.ts";
@@ -158,4 +158,53 @@ test("a thread.json whose thread is not a thread id is skipped and named in the 
 
   expect(snapshot.nodes.map((row) => row.thread)).toEqual([good.id]);
   expect(snapshot.machines[0]?.error).toContain(bad.id);
+});
+
+test("a queued fleet snapshot does not borrow a later claim time", async () => {
+  const { dir } = await thread();
+  const queued = await rig.queue(dir, "first");
+  const files = turnFiles(dir, TurnId(queued.turn_id));
+  const session = join(dir, "session.json");
+  const claimed = new Date(Date.parse(queued.created_at) + 1000).toISOString();
+  await writeJson(join(dir, "runner.1.json"), { at: queued.created_at, pid: process.pid });
+  expect(Bun.spawnSync(["mkfifo", session]).exitCode).toBe(0);
+  // Opening the session for writing meets the scanner after readTurns. Publish
+  // the claim before letting the scanner finish reading the session.
+  const writer = Bun.spawn([
+    "sh",
+    "-ec",
+    'exec 3>"$1"; printf %s "$2" >"$3"; printf %s "{}" >&3',
+    "claim",
+    session,
+    JSON.stringify({ pid: process.pid, at: claimed, intent: "run" }),
+    files.claim,
+  ]);
+  try {
+    const before = only(await localNodes(settings(), { now }));
+    expect(await writer.exited).toBe(0);
+    expect(before.current).toMatchObject({ status: "queued", started_at: queued.created_at });
+    expect(before.current).not.toHaveProperty("running_for_s");
+  } finally {
+    if (writer.exitCode === null) writer.kill();
+    await writer.exited;
+    unlinkSync(session);
+  }
+  const after = only(await localNodes(settings(), { now }));
+  expect(after.current).toMatchObject({ status: "running", started_at: claimed });
+});
+
+test("fleet current prefers running, then the oldest queued turn, never a lost claim", async () => {
+  const { dir } = await thread();
+  await turn(dir);
+  await turn(dir, "2026-11-24T00:59:00.000Z");
+  await turn(dir);
+  const runner = join(dir, "runner.1.json");
+  await writeJson(runner, { at: new Date().toISOString(), pid: process.pid });
+  const live = only(await localNodes(settings(), { now }));
+  expect(live.current).toMatchObject({ turn_id: "t0002", status: "running" });
+  expect(live.queued).toBe(2);
+  unlinkSync(runner);
+  const lost = only(await localNodes(settings(), { now }));
+  expect(lost.current).toMatchObject({ turn_id: "t0001", status: "queued" });
+  expect(lost.queued).toBe(2);
 });

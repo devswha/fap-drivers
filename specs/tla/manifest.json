@@ -11,6 +11,16 @@
       ]
     },
     {
+      "id": "fleet-current",
+      "spec": "specs/tla/fleet-current.tla.ts",
+      "watch": [
+        "scripts/src/core/fleet/fleet.ts",
+        "scripts/src/core/thread-store/turns.ts",
+        "scripts/src/core/views/views.ts",
+        "scripts/tests/fleet.test.ts"
+      ]
+    },
+    {
       "id": "lineage-extension",
       "spec": "specs/tla/lineage-extension.tla.ts",
       "watch": [
