@@ -14,7 +14,10 @@ import {
 } from "../src/device/pointers.ts";
 import type { Transport } from "../src/device/reach.ts";
 import { pointerLines } from "../src/device/streams.ts";
-import { ok, quietAll, WAIT_MS } from "./support/client.ts";
+import { ThreadId, TurnId } from "../src/core/primitives/ids.ts";
+import { threadPath } from "../src/core/thread-store/store.ts";
+import { turnFiles } from "../src/core/thread-store/turns.ts";
+import { ok, quietAll, WAIT_MS, waitForHeld } from "./support/client.ts";
 import { makeReach, type Reach } from "./support/reach.ts";
 import { relayList } from "./support/relay-list.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -243,6 +246,19 @@ test("an error that is neither a refusal nor a system error ends the device stre
   );
 
   expect(ended).toBeInstanceOf(TypeError);
+});
+
+test("the replay barrier holds even for a far-side client created before the outage", async () => {
+  const created = ok(
+    await client.device("far-box").thread_create({ harness: "echo", name: "afar" }),
+  );
+  const thread = created.thread.thread;
+  const dir = threadPath(reach.there.settings.stateDir, ThreadId(thread));
+  rig.hold();
+  ok(await reach.there.thread_send({ thread, message: "hold on the original client" }));
+  expect(await waitForHeld(rig.held, turnFiles(dir, TurnId("t0001")).result, WAIT_MS)).toBe(true);
+  rig.release();
+  await quietAll(reach.there);
 });
 
 test("an initial outage before any cursor replays turns from the initial turn forward including completed mid-outage turns", async () => {

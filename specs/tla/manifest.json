@@ -150,6 +150,17 @@
         "scripts/src/driver-kit/rpc-answers.ts",
         "scripts/src/driver-kit/rpc.ts"
       ]
+    },
+    {
+      "id": "watch-outage",
+      "spec": "specs/tla/watch-outage.tla.ts",
+      "watch": [
+        "scripts/tests/device-streams.test.ts",
+        "scripts/tests/support/reach.ts",
+        "scripts/tests/support/rig.ts",
+        "scripts/src/device/streams.ts",
+        "scripts/src/device/pointers.ts"
+      ]
     }
   ]
 }
