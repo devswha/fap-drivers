@@ -34,7 +34,7 @@ const ESC_STRINGS = new Set(["]", "P", "X", "^", "_"]);
 // fillers, the Khmer inherent vowels), and four that draw nothing: the braille blank, the object
 // replacement character, the musical null notehead and a Khitan filler.
 const HIDDEN =
-  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u2800\ufffc\u{1d159}\u{16fe4}]|(?! )\p{Zs}/u;
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u2800\ufffc\u{1d159}]|\u{16fe4}|(?! )\p{Zs}/u;
 
 /** Whether the code point is hidden: see HIDDEN. */
 export const isHidden = (code: number): boolean => HIDDEN.test(String.fromCodePoint(code));

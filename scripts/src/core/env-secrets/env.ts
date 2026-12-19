@@ -329,7 +329,7 @@ export const bunBinary = (): string => {
   if (onPath !== null) return onPath;
   if (basename(process.execPath).startsWith("bun")) return process.execPath;
   throw new Refusal("unsupported", "No bun binary on PATH to run the turn runner with.", {
-    next_action: "Put Bun 1.4 or newer on PATH.",
+    next_action: "Put Bun 1.5.0 or newer on PATH.",
   });
 };
 

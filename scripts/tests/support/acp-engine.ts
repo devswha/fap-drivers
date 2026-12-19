@@ -105,17 +105,20 @@ export const acpEngine =
     }
     switch (method) {
       case "initialize":
-        return reply({ protocolVersion: 1, agentCapabilities: AGY_CAPABILITIES });
+        reply({ protocolVersion: 1, agentCapabilities: AGY_CAPABILITIES });
+        return;
       case "session/new":
       case "session/resume":
-        return reply({ sessionId: SESSION, ...AGY_SESSION });
+        reply({ sessionId: SESSION, ...AGY_SESSION });
+        return;
       case "session/prompt": {
         const result = play?.(out);
         if (result !== undefined) reply(result);
         return;
       }
       default:
-        return reply({});
+        reply({});
+        return;
     }
   };
 

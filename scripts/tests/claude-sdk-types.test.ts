@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type * as Real from "@anthropic-ai/claude-agent-sdk";
-import { SDK_PACKAGE, SDK_PIN, type ClaudeSdk } from "../src/drivers/claude-sdk/load.ts";
+import { SDK_PACKAGE, SDK_PIN, SDK_RANGE, type ClaudeSdk } from "../src/drivers/claude-sdk/load.ts";
 
 // The transport loads the SDK at run time and sees it through its own types. `bun check` fails
 // this file when the pinned package stops fitting them.
@@ -15,4 +15,5 @@ test("the devDependency is the version the install step pins", async () => {
 
   expect(fits).toBe(true);
   expect(manifest).toMatchObject({ version: SDK_PIN });
+  expect(Bun.semver.satisfies(SDK_PIN, SDK_RANGE)).toBe(true);
 });

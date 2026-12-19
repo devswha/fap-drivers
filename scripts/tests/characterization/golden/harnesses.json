@@ -200,7 +200,7 @@
             "label": "Claude Agent SDK",
             "available": false,
             "reason": "sdk_not_installed",
-            "next_action": "Run `bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
+            "next_action": "Run `bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@0.3.353` on that machine, or device(name).install().",
             "capabilities": {
               "steer": true,
               "resume": true,
@@ -1016,7 +1016,7 @@
             "label": "Claude Agent SDK",
             "available": false,
             "reason": "sdk_not_installed",
-            "next_action": "Run `bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@0.3.332` on that machine, or device(name).install().",
+            "next_action": "Run `bun add --cwd ~/.config/fap-drivers @anthropic-ai/claude-agent-sdk@0.3.353` on that machine, or device(name).install().",
             "capabilities": {
               "steer": true,
               "resume": true,

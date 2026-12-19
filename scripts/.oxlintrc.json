@@ -1,5 +1,4 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "import", "oxc"],
   "jsPlugins": [
     {
@@ -27,6 +26,14 @@
     "typescript/no-empty-object-type": "error",
     "typescript/no-wrapper-object-types": "error",
     "typescript/no-floating-promises": "error",
+    "programming/effect-return": "error",
+    "no-restricted-syntax": [
+      "error",
+      {
+        "selector": "UnaryExpression[operator=\"void\"] > AwaitExpression",
+        "message": "Use await directly rather than discarding an already awaited result."
+      }
+    ],
     "typescript/no-misused-promises": "error",
     "typescript/switch-exhaustiveness-check": "error",
     "import/no-default-export": "error",

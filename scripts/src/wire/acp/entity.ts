@@ -109,7 +109,10 @@ export const entityCanceller = (
     }
   };
   const cancel = async (control: Extract<Control, { kind: "cancel_entity" }>): Promise<void> => {
-    if (control.entity === "subagent") return cancelChild(control);
+    if (control.entity === "subagent") {
+      await cancelChild(control);
+      return;
+    }
     const shape = ENTITY_OF[control.entity];
     const found = known.get(keyOf(control.entity, control.entity_id));
     // ACP v1 has no method that cancels one entity: the turn can only be interrupted whole.

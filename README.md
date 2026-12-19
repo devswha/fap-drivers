@@ -24,7 +24,7 @@ Run `harnesses()` on any machine to see which drivers and modes are available th
 
 ## Install
 
-Requirements: [Bun](https://bun.com) 1.4 or newer, macOS or Linux, and at least one supported agent installed and signed in. Nothing builds at install time because Bun runs the TypeScript sources directly with no runtime dependencies.
+Requirements: [Bun](https://bun.com) 1.5.0 or newer, macOS or Linux, and at least one supported agent installed and signed in. Nothing builds at install time because Bun runs the TypeScript sources directly with no runtime dependencies.
 
 ```sh
 gh repo clone sisyphuslabs/fap-drivers ~/.fap-drivers-skill-src
@@ -53,7 +53,7 @@ const made = await fap.thread_create({
   json_schema: REPORT_SCHEMA,
   prompt: brief({
     goal: "Implement parseCsv in src/csv.ts so src/csv.test.ts passes.",
-    context: "Bun 1.4, TypeScript strict, no runtime dependencies.",
+    context: "Bun 1.5.0, TypeScript strict, no runtime dependencies.",
     contract: "export function parseCsv(text: string): string[][]",
     files: { edit: ["src/csv.ts"], read: ["src/csv.test.ts"] },
     verify: ["bun test src/csv.test.ts"],
@@ -128,7 +128,7 @@ bun install
 bun run verify
 ```
 
-`bun run verify` runs TypeScript type checking, type-aware `oxlint`, format checks, and the full test suite against recorded stand-in binaries under `scripts/tests/support/`, so it needs no live accounts, no network access, and no second machine.
+`bun run verify` runs TypeScript type checking, type-aware linting, format checks, and the full test suite against recorded stand-in binaries under `scripts/tests/support/`, so it needs no live accounts, no network access, and no second machine. Lint runs both `bun lint` and `oxlint` because Bun 1.5.0 does not enforce all the same rules, including `typescript/no-unsafe-enum-assignment`.
 
 ## License
 

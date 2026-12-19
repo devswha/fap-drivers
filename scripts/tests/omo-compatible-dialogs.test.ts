@@ -32,16 +32,21 @@ const readyEngine = (frame: Frame, out: (frame: Frame) => void): void => {
     out({ id: frame["id"], type: "response", command, success: true, data });
   switch (frame["type"]) {
     case "get_state":
-      return reply("get_state", { sessionId: "s1" });
+      reply("get_state", { sessionId: "s1" });
+      break;
     case "prompt":
       reply("prompt", { disposition: "started", admission: { durableSessionId: "s1" } });
-      return out({ type: "agent_settled" });
+      out({ type: "agent_settled" });
+      break;
     case "get_last_assistant_text":
-      return reply("get_last_assistant_text", { text: "done" });
+      reply("get_last_assistant_text", { text: "done" });
+      break;
     case "get_session_stats":
-      return reply("get_session_stats", {});
+      reply("get_session_stats", {});
+      break;
     case "extension_ui_response":
-      return reply("extension_ui_response", {});
+      reply("extension_ui_response", {});
+      break;
   }
 };
 

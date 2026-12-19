@@ -235,14 +235,16 @@ export const openSubagents = (
 export const routed =
   (subagents: Subagents, emit: (event: HarnessEvent) => void, turn: TurnId) =>
   (event: HarnessEvent): void => {
-    if (event.type !== "vocabulary") return emit(event);
+    if (event.type !== "vocabulary") {
+      emit(event);
+      return;
+    }
     const { subagent: native, ...rest } = event;
     if (native !== undefined && subagents.knows(native)) {
       const row = subagents.tell(native, event.event);
       if (row !== undefined) emit({ type: "vocabulary", event: row });
       return;
     }
-    if (event.event.kind === "subagent")
-      return emit({ ...rest, event: subagents.row(event.event, turn) });
-    emit(rest);
+    if (event.event.kind === "subagent") emit({ ...rest, event: subagents.row(event.event, turn) });
+    else emit(rest);
   };

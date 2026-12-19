@@ -116,7 +116,12 @@ test("the codex terminal needs a codex whose help lists --no-daemon and never re
   let connections = 0;
   const socket = Bun.listen({
     unix: join(codexHome, "app-server-control", "app-server-control.sock"),
-    socket: { open: () => void connections++, data: () => undefined },
+    socket: {
+      open: () => {
+        connections++;
+      },
+      data: () => undefined,
+    },
   });
   const terminal = surfacesOf(codex(kit)).find((each) => each.id === "terminal");
   const older = recorder("codex-old", "Usage: codex [OPTIONS]");

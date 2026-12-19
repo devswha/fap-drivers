@@ -165,8 +165,8 @@ test("a video turn on a thread without Video Understanding is refused, and other
 
   expect(attachesVideo(video)).toBe(true);
   const refused = spec().admit({ ...input, ...video }, answering(listing({})));
-  expect(refused).rejects.toBeInstanceOf(StartRefused);
-  expect(refused).rejects.toThrow("Video Understanding is unavailable");
+  await expect(refused).rejects.toBeInstanceOf(StartRefused);
+  await expect(refused).rejects.toThrow("Video Understanding is unavailable");
   await spec().admit({ ...input, ...requiredPrompt("see", undefined, [png]) }, unasked);
   await spec().admit(input, unasked);
 });

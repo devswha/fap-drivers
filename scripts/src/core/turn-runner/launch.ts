@@ -111,8 +111,8 @@ export const ensureRunner = async (
       if (published !== undefined && !accepted) await withdrawSlot(threadDir, published);
       throw refusedEnv(handed);
     });
-    if (held === "taken") return;
-    return ensureRunner(settings, threadDir, published, accepted);
+    if (held !== "taken") await ensureRunner(settings, threadDir, published, accepted);
+    return;
   }
   // Values that were handed and never taken: this call's own slot goes, and it is refused by
   // name. Without values the stored turn stays for a later start.

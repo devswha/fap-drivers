@@ -12,14 +12,11 @@ import { configPath } from "../../core/env-secrets/folders.ts";
 // them against the real package.
 
 export const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
-export const SDK_PIN = "0.3.332";
+export const SDK_PIN = "0.3.353";
 export const SDK_ENV = "FAP_DRIVERS_CLAUDE_SDK";
 export const SDK_INSTALL = `bun add --cwd ~/.config/fap-drivers ${SDK_PACKAGE}@${SDK_PIN}`;
-/**
- * The versions this surface accepts: the pin it was recorded and tested against, and later patch
- * and minor releases of the same 0.x line, whose query, forkSession and startup keep their shape.
- */
-export const SDK_RANGE = `>=${SDK_PIN} <0.4.0`;
+// The recorded baseline stays supported when the install pin advances within the 0.3 line.
+export const SDK_RANGE = ">=0.3.332 <0.4.0";
 
 export type Uuid = `${string}-${string}-${string}-${string}-${string}`;
 

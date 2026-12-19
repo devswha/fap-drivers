@@ -125,11 +125,19 @@ export const pipeSubscription = (
   const lose = (phase: Phase): void => {
     feed = undefined;
     if (ended !== undefined) return;
-    if (dial.closed()) return finish();
+    if (dial.closed()) {
+      finish();
+      return;
+    }
     const next = resume.lost(handed ?? start, phase);
-    if (next === "lost") return finish(linkFailure(dial.device, phase));
-    if (next === "cursor_unknown")
-      return finish(linkFailure(dial.device, "unanswered", "cursor_unknown"));
+    if (next === "lost") {
+      finish(linkFailure(dial.device, phase));
+      return;
+    }
+    if (next === "cursor_unknown") {
+      finish(linkFailure(dial.device, "unanswered", "cursor_unknown"));
+      return;
+    }
     // What was buffered past what the consumer took is asked for again; a start it has not taken
     // yet stays first in line.
     queue.splice(0, queue.length, ...queue.filter((entry) => entry.value.kind === "cursor"));
@@ -139,8 +147,8 @@ export const pipeSubscription = (
   const redial = async (options: FollowOptions, pause_ms: number): Promise<void> => {
     if (pause_ms > 0) await dial.clock.after(pause_ms, stopping.signal);
     if (ended !== undefined) return;
-    if (dial.closed()) return finish();
-    await run(options);
+    if (dial.closed()) finish();
+    else await run(options);
   };
 
   const listen = (own: Feed): Listener => ({
