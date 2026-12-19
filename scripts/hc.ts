@@ -120,6 +120,8 @@ export async function connectHc(socketPath: string, options: HcRpcOptions = {}) 
           {
             ...request,
             terminal: address,
+            cols: current.cols,
+            rows: current.rows,
             observe,
             resize_notifications: observe && !!request.resize_notifications,
           },

@@ -22,7 +22,7 @@ type Api = {
   components: { schemas: Record<string, Schema> };
 };
 
-// Deliberately exclude administrative calls like server.stop and machine.add.
+// Deliberately exclude destructive or membership-changing calls like server.stop and machine.add.
 const methods = [
   "hello",
   "events.subscribe",
