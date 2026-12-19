@@ -11,6 +11,17 @@
       ]
     },
     {
+      "id": "terminal-ready",
+      "spec": "specs/tla/terminal-ready.tla.ts",
+      "watch": [
+        "scripts/src/bridges/terminal-start.ts",
+        "scripts/src/bridges/hc-terminal.ts",
+        "scripts/tests/terminal-start.test.ts",
+        "scripts/tests/terminal-ready.test.ts",
+        "scripts/tests/support/hc-rpc.ts"
+      ]
+    },
+    {
       "id": "terminal-dispatch",
       "spec": "specs/tla/terminal-dispatch.tla.ts",
       "watch": [

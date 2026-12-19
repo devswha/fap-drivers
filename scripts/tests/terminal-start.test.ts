@@ -115,3 +115,24 @@ test("an interrupted or unanswered dialog stays blocked", async () => {
   }
   expect(log).toEqual([]);
 });
+
+for (const state of ["working", "error", "unknown", "idle", "done"]) {
+  test(`recovered terminal leaving setup in ${state} requires an input-ready status`, async () => {
+    const states = ["working", "working", "blocked", "blocked", state];
+    const actions: string[] = [];
+    const hc: Hc = async (verb = "") => {
+      if (verb === "get")
+        return { code: 0, out: JSON.stringify({ status: { state: states.shift() } }) };
+      actions.push(verb);
+      return { code: 0, out: "{}" };
+    };
+    const failed = await startTerminal("t", ["agent"], "/repo", {
+      hc,
+      pause: () => Promise.resolve(),
+    });
+    expect(actions).toEqual(["interrupt", "wait"]);
+    expect(states).toEqual([]);
+    if (state === "idle" || state === "done") expect(failed).toBeUndefined();
+    else expect(failed).toContain(`is ${state}`);
+  });
+}
