@@ -27,20 +27,16 @@ export function close() {
 export function bellError() {
   if (phase !== "open") return;
   failed = true;
-  phase = "rejected";
+  phase = "joining";
 }
 export function drain() {
   if (phase !== "joining" || scan === "running") return;
-  if (scan === "failed") {
-    phase = "rejected";
-    return;
-  }
   queued = false;
   phase = "writing";
 }
 export function finish() {
   if (phase !== "writing" || write === "pending") return;
-  if (write !== "failed") unanswered = false;
+  unanswered = false;
   phase = failed ? "rejected" : "resolved";
 }
 const ended = () => phase === "rejected" || phase === "resolved";
