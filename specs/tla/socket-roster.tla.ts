@@ -20,6 +20,13 @@ export function malformed() {
   reply = "invalid";
   error = true;
 }
+// A command response with empty streams is not a valid empty roster.
+export function execResult() {
+  if (phase !== "reading") return;
+  phase = "decoded";
+  reply = "command";
+  error = true;
+}
 export function empty() {
   if (phase !== "reading") return;
   phase = "decoded";
@@ -43,5 +50,7 @@ export function retry() {
   error = false;
   rows = 0;
 }
-export const available = () => phase !== "published" || error === (reply === "closed" || reply === "invalid");
+export const available = () =>
+  phase !== "published" ||
+  error === (reply === "closed" || reply === "invalid" || reply === "command");
 export const accurate = () => phase !== "published" || (rows === 1) === (reply === "valid");

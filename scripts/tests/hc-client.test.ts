@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
 import {
+  hcCliExecOutput,
   hcMachineExec,
   hcMachineList,
   hcTerminalGet,
@@ -125,6 +126,55 @@ for (const [name, reply] of [
   });
 }
 
+const cutNotice = "[hc] output cut: kept the first 8 MB of stdout, 1 MB of stderr\n";
+const timeNotice = "[hc] timed out after 250 ms: ended\n";
+for (const [name, code, signal, truncated, timed_out, exit_code, notice] of [
+  ["empty", 0, null, false, false, 0, ""],
+  ["signal", null, 15, false, false, 143, ""],
+  ["cut", 0, null, true, false, 0, cutNotice],
+  ["timeout", null, 15, false, true, 124, timeNotice],
+  ["both", 1, null, true, true, 124, cutNotice + timeNotice],
+] as const) {
+  test(`machine.exec ${name} preserves CLI output over the socket without replay`, async () => {
+    const socket = join(rig.base, "exec.sock");
+    const stdout = name === "cut" ? "partial" : "";
+    const stderr = name === "both" ? "warning\n" : "";
+    const reply = {
+      code,
+      signal,
+      truncated,
+      timed_out,
+      ms: 250,
+      stdout: Buffer.from(stdout).toString("base64"),
+      stderr: Buffer.from(stderr).toString("base64"),
+    };
+    const methods: string[] = [];
+    await listenRpc(socket, (method) => {
+      methods.push(method);
+      return reply;
+    });
+    const env = { ...testEnv(rig), PATH: barePath(), HC_SOCKET: socket };
+    const client = connect({ env, home: rig.base });
+    const expected = { exit_code, stdout, stderr: stderr + notice };
+    expect(hcCliExecOutput({ exit_code: 0, stdout: JSON.stringify(reply), stderr: "" })).toEqual(
+      expected,
+    );
+    const output = await runOn(client.settings, { device: "box-1", script: "true", timeout_s: 5 });
+    expect(methods).toEqual(["machine.exec"]);
+    expect(output).toEqual(expected);
+  });
+}
+
+test("a socket exit without output fields still has empty streams", async () => {
+  const sock = join(rig.base, "empty.sock");
+  await listenRpc(sock, () => ({ code: 1 }));
+  expect(await hcMachineExec(sock, { on: "box-1", argv: ["false"], timeout: 5 })).toEqual({
+    exit_code: 1,
+    stdout: "",
+    stderr: "",
+  });
+});
+
 test("hcMachineList and hcMachineExec talk directly over Unix socket without hc on PATH", async () => {
   const sock = join(rig.base, "hc.sock");
   const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
@@ -176,7 +226,7 @@ test("hcMachineList and hcMachineExec talk directly over Unix socket without hc 
   });
 
   const timed = await hcMachineExec(sock, { on: "timeout-box", argv: ["sleep", "5"], timeout: 1 });
-  expect(timed.exit_code).toBe(124);
+  expect(timed).toEqual({ exit_code: 124, stdout: "", stderr: "[hc] timed out: ended\n" });
 
   const missing = await hcMachineExec(sock, { on: "missing", argv: ["true"], timeout: 5 });
   expect(missing.exit_code).toBe(4);

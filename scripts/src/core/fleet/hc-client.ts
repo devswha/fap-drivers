@@ -15,7 +15,13 @@ const execOutput = (reply: Record<string, unknown>): HcOutput => {
   const signal = typeof reply["signal"] === "number" ? reply["signal"] : undefined;
   const exit_code =
     reply["timed_out"] === true ? 124 : (code ?? (signal === undefined ? 1 : 128 + signal));
-  return { exit_code, stdout, stderr };
+  const cut =
+    reply["truncated"] === true
+      ? "[hc] output cut: kept the first 8 MB of stdout, 1 MB of stderr\n"
+      : "";
+  const after = typeof reply["ms"] === "number" ? ` after ${reply["ms"]} ms` : "";
+  const timed = reply["timed_out"] === true ? `[hc] timed out${after}: ended\n` : "";
+  return { exit_code, stdout, stderr: `${stderr}${cut}${timed}` };
 };
 
 /** `hc exec --json` keeps a started command's output inside the result, off hc's own stderr. */
@@ -38,12 +44,7 @@ export const hcCliExecOutput = (output: HcOutput): HcOutput => {
     typeof reply["ms"] !== "number"
   )
     return output;
-  const decoded = execOutput(reply);
-  const cut = reply["truncated"]
-    ? "[hc] output cut: kept the first 8 MB of stdout, 1 MB of stderr\n"
-    : "";
-  const timed = reply["timed_out"] ? `[hc] timed out after ${reply["ms"]} ms: ended\n` : "";
-  return { ...decoded, stderr: `${decoded.stderr}${cut}${timed}` };
+  return execOutput(reply);
 };
 
 export type HcMachineExecParams = {
