@@ -8,7 +8,8 @@ import {
   postControl,
   type Control,
 } from "../src/core/requests/controls.ts";
-import { bellSocket } from "../src/core/thread-store/inbox-bell.ts";
+import { waitForFile, writeJson } from "../src/core/disk/files.ts";
+import { bellSocket, ringBell } from "../src/core/thread-store/inbox-bell.ts";
 import { TurnId } from "../src/core/primitives/ids.ts";
 
 // core/requests/controls.ts (plan seam S2): a caller's process writes a control under the running turn's
@@ -94,4 +95,25 @@ test("a control for another turn is never offered to this one", async () => {
   await controls.close();
   expect(readdirSync(controlsDir(dir, TURN))).toEqual([]);
   expect(existsSync(controlsDir(dir, other))).toBe(true);
+});
+
+test("a buffered control is never offered after close has refused it", async () => {
+  const folder = controlsDir(dir, TURN);
+  mkdirSync(folder);
+  for (const id of ["one", "two"]) await writeJson(join(folder, `${id}.json`), answer);
+  const controls = openControls({ threadDir: dir, turn: TURN });
+  const iterator = controls.items[Symbol.asyncIterator]();
+  try {
+    const first = await iterator.next();
+    if (first.done) throw new Error("missing first control");
+    await first.value.settle({ ok: true });
+    // A malformed control posted after the first read is settled on a later scan.
+    // That scan cannot begin until both controls from the first listing were queued.
+    await writeJson(join(folder, "barrier.json"), {});
+    await ringBell(dir, "controls");
+    expect(await waitForFile(join(folder, "barrier.settled.json"), 10_000)).toBe(true);
+  } finally {
+    await controls.close();
+  }
+  expect(await iterator.next()).toEqual({ done: true, value: undefined });
 });
