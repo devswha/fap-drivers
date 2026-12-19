@@ -41,3 +41,27 @@ test("a steer offered but never taken by the harness when the inbox closes becom
 
   expect((await readSteer(dir, slot))?.outcome).toEqual({ delivery: "follow_up", turn_id: slot });
 });
+
+test("a read racing close cannot take a queued steer from the follow-up drain", async () => {
+  const dir = await rig.thread({ mode: "rpc" });
+  await rig.queue(dir, "a");
+  const first = await openSteer(dir, { target: T1, message: "first" });
+  const second = await openSteer(dir, { target: T1, message: "second" });
+  const inbox = openInbox({
+    threadDir: dir,
+    target: T1,
+    model: "m1",
+    accepts: () => true,
+    onApplied: () => undefined,
+  });
+  // The scanner offers in order: the second marker proves the first item is buffered.
+  const scanned = await waitForFile(turnFiles(dir, second.slot).steer_state, WAIT_MS);
+  const closing = inbox.close();
+  const late = await inbox.steers[Symbol.asyncIterator]().next();
+  await closing;
+  expect(scanned).toBe(true);
+  expect(late.done).toBe(true);
+  for (const { slot } of [first, second]) {
+    expect((await readSteer(dir, slot))?.outcome).toEqual({ delivery: "follow_up", turn_id: slot });
+  }
+});

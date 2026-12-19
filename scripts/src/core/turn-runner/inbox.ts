@@ -156,13 +156,13 @@ export const openInbox = (options: InboxOptions): Inbox => {
   const scanning = scan();
   async function* steers(): AsyncGenerator<SteerOffer> {
     for (;;) {
+      if (closed) return;
       const next = queue.shift();
       if (next !== undefined) {
         if (options.accepts(next.check)) yield next.offer;
         else next.offer.refuse();
         continue;
       }
-      if (closed) return;
       await new Promise<void>((resolve) => {
         wake = resolve;
       });
