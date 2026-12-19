@@ -43,8 +43,9 @@ try {
 }
 ```
 
-`observeThread` requires a full thread ID, an HC reference and live matching
-`fap.thread` and `fap.instance` labels on that core. It checks the identity again in
+`observeThread` requires a full thread ID, an HC reference and a verified match
+on that core. Owned terminals use the `fap.thread` and `fap.instance` labels.
+[Borrowed terminals](borrowed-terminals.md) use the local owner's live grant. It checks the identity again in
 the attach reply before exposing any bytes. It requires observer resize support.
 If the reference is missing, stale or unsupported, keep the transcript open.
 A thread reference exposes no input or handoff method.

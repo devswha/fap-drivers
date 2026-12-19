@@ -85,6 +85,10 @@ A trusted local app can [watch an interactive worker](references/hc.md) through
 herdr-core, then streams the PTY in observation mode. The existing FAP calls,
 permission checks and terminal runner keep their behavior.
 
+To let a thread work in a terminal the user already opened, see
+[Borrow an existing terminal](references/borrowed-terminals.md). The app keeps
+control of input and returns the terminal to the user without restarting it.
+
 ## Pairing with `omo-skills`
 
 `fap-drivers` hands omo's skill catalog and memory index to non-omo children automatically, and it pairs with [`code-yeongyu/omo-skills`](https://github.com/code-yeongyu/omo-skills) so non-omo agents read live skills and standing memory blocks from the installed omo.
