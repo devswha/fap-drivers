@@ -2,6 +2,15 @@
   "version": 1,
   "models": [
     {
+      "id": "terminal-framing",
+      "spec": "specs/tla/terminal-framing.tla.ts",
+      "watch": [
+        "scripts/src/bridges/hc-terminal.ts",
+        "scripts/src/link/pipe.ts",
+        "scripts/tests/terminal-utf8.test.ts"
+      ]
+    },
+    {
       "id": "record-lease",
       "spec": "specs/tla/record-lease.tla.ts",
       "watch": [

@@ -12,6 +12,7 @@ import {
   hcTerminalWait,
 } from "../core/fleet/hc-client.ts";
 import { existingHcSocket } from "../core/fleet/hc-socket.ts";
+import { linesOf } from "../link/pipe.ts";
 import { readAnswer } from "./screen.ts";
 import { verifiedHc } from "./terminal-owner.ts";
 import { terminalName } from "./terminal-name.ts";
@@ -334,15 +335,10 @@ const handle = async (frame: Frame): Promise<void> => {
 
 // A turn runs while later frames (an abort) are still read, so frames are not awaited in order.
 const pending: Promise<void>[] = [];
-let rest = "";
-for await (const chunk of Bun.stdin.stream()) {
-  const lines = (rest + new TextDecoder().decode(chunk)).split("\n");
-  rest = lines.pop() ?? "";
-  for (const line of lines) {
-    if (line.trim() === "") continue;
-    const frame = json(line);
-    if (Object.keys(frame).length === 0) process.stderr.write(`not a FAP frame: ${line}\n`);
-    else pending.push(handle(frame));
-  }
+for await (const line of linesOf(Bun.stdin.stream())) {
+  if (line.trim() === "") continue;
+  const frame = json(line);
+  if (Object.keys(frame).length === 0) process.stderr.write(`not a FAP frame: ${line}\n`);
+  else pending.push(handle(frame));
 }
 await Promise.all(pending);

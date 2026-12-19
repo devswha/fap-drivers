@@ -1,11 +1,14 @@
 // Startup wait and leftover recovery both lead to a fresh status observation.
 // A dialog may resolve to a non-input state. Only an interactive bridge can
 // announce ready with a pending dialog, and it still holds the prompt.
-let phase = "start";
+let phase = "readingHello";
 let interactive = false;
 let state = "missing";
 let ready = false;
 let sent = false;
+export function helloNewline() {
+  if (phase === "readingHello") phase = "start";
+}
 export function launch() {
   if (phase === "start") phase = "observe";
 }
@@ -54,3 +57,4 @@ export function submit() {
 export const handshake = () => !ready || interactive || state === "idle" || state === "done";
 export const admission = () => !sent || (ready && (state === "idle" || state === "done"));
 export const available = () => phase !== "refused" || (state !== "idle" && state !== "done");
+export const completeHello = () => phase !== "readingHello" || (!ready && !sent);
