@@ -134,7 +134,22 @@ Answers one of three shapes:
 
 **Checks.** When a turn ends, whatever its status, the thread's runner (never the child) runs each check with `/bin/sh -c` in its `cwd` and writes `checks: [{ id, exit_code, input_hash, output_hash, artifact_hash, reused, ran_at, error? }]` into the turn's result, so `thread_read`'s `turn` shows them. `input_hash` covers the check's definition and the content on disk of every file its `inputs` name (a folder takes every file under it, a glob matches no dot file unless it names one, a missing path counts as missing), so an uncommitted edit changes it as much as a commit. `output_hash` covers the captured stdout and stderr; `artifact_hash` covers the files `artifacts` names after the run. A check whose `input_hash` and `artifact_hash` equal its last receipt's is not run again: that receipt comes back with `reused: true` and its own `ran_at`. A check that ran past its `timeout_ms` is killed with its process group and recorded `exit_code: 124` with `error: "timed_out: ..."`; one that could not start is `exit_code: 127` with `error: "not_started: ..."`; neither is ever reused. Receipts are observations beside the turn: a failing check never changes the turn's `status`.
 
-A thread view holds `thread`, `name`, `alias?`, `harness`, `surface?` (absent on threads created before surfaces), `status` (`running`, `idle`, `archived`), `cwd`, `model`, `reasoning?`, `permission_preset`, `requests?`, `parent_thread?`, `origin?`, `handed_skills`, `memory_dirs`, `session_id?`, `turns`, `queued`, `last_turn?`, `created_at`, `updated_at`.
+A thread view holds `thread`, `name`, `alias?`, `harness`, `surface?` (absent on threads created before surfaces), `status` (`running`, `idle`, `archived`), `cwd`, `model`, `reasoning?`, `permission_preset`, `requests?`, `parent_thread?`, `origin?`, `handed_skills`, `memory_dirs`, `session_id?`, `terminal_ref?`, `turns`, `queued`, `last_turn?`, `created_at`, `updated_at`.
+
+On `thread_read` and `thread_list`, a terminal bridge can report `terminal_ref` for the live agent
+on the answering host. Its shape follows [the proposed FAP extension](https://github.com/sisyphuslabs/fap/pull/32).
+
+```json
+{"provider":"herdr-core","terminal_id":"t7","instance_id":"01900000-0000-7000-8000-000000000001","ownership":"owned"}
+```
+
+Recheck the host, terminal address and matching hc labels (`fap.thread` is the full thread ID,
+`fap.instance` is the instance ID) before showing it. The reference grants no control. The
+bridge keeps its own creation receipt and never adopts a terminal by name. A lost receipt or
+a terminal from before this change requires a person to inspect the terminal in hc. Read and
+list omit the reference for closed threads, missing or finished terminals, and when the local
+socket cannot confirm the labels. The runner's own terminal and the agent's `session_id` are
+separate from this reference.
 
 ### `thread_send({ thread, message?, content?, delivery?, expected_turn_id?, summary?, sender?, idempotency_key?, mcp_values?, all_scope? })`
 

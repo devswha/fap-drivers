@@ -108,7 +108,7 @@ export type { Interrupted, InterruptParams } from "./src/core/calls/stop.ts";
 export type { Closed, CloseParams } from "./src/core/calls/close.ts";
 export type { Item } from "./src/core/events/transcript.ts";
 export type { TurnStatus, Usage } from "./src/core/thread-store/turns.ts";
-export type { ThreadStatus, ThreadView, TurnView } from "./src/core/views/views.ts";
+export type { TerminalRef, ThreadStatus, ThreadView, TurnView } from "./src/core/views/views.ts";
 export type { DeviceCalls, DeviceClient, Params } from "./src/device/client.ts";
 export type {
   DeviceClosed,
