@@ -114,16 +114,30 @@ const memoryIntro = (root: string, found: boolean): string[] => [
   ...(found ? [] : ["No memory folder exists yet for this working directory.", ""]),
 ];
 
-const withinBudget = (lines: readonly string[], budget: number): string => {
+// Keep every complete line that fits. Only an actual overflow needs room for
+// a notice, whose size can change as more lines are dropped.
+const withinBudget = (
+  lines: readonly string[],
+  budget: number,
+  notice: (omitted: number) => string,
+): string => {
   const kept: string[] = [];
   let bytes = 0;
   for (const line of lines) {
-    bytes += Buffer.byteLength(line) + 1;
-    if (bytes > budget) {
-      kept.push("", "The index is cut here. List the memory folders above for the rest.");
+    const cost = Buffer.byteLength(line) + 1;
+    if (bytes + cost >= budget) break;
+    kept.push(line);
+    bytes += cost;
+  }
+  while (kept.length < lines.length) {
+    const tail = notice(lines.length - kept.length);
+    if (bytes + Buffer.byteLength(tail) + 1 < budget) {
+      kept.push(tail);
       break;
     }
-    kept.push(line);
+    const removed = kept.pop();
+    if (removed === undefined) return "";
+    bytes -= Buffer.byteLength(removed) + 1;
   }
   return `${kept.join("\n")}\n`;
 };
@@ -138,6 +152,7 @@ export const renderContext = (context: Context, budget: number = BUDGET_BYTES): 
       ...context.memory.flatMap(memorySection),
     ],
     budget,
+    () => "\nThe index is cut here. List the memory folders above for the rest.",
   );
 
 // A harness with omo's own memory and skills still has no other way to learn who started it,
@@ -183,19 +198,11 @@ export const renderIndex = (context: Context, skills: readonly DescribedSkill[])
     "path shown and follow it:",
     "",
   ].join("\n");
-  const lines = skills.map(skillLine);
-  const whole = `${head}\n${lines.join("\n")}\n`;
-  if (Buffer.byteLength(whole) < BUDGET_BYTES) return whole;
-  let bytes = Buffer.byteLength(head) + Buffer.byteLength(leftOutNotice(skills.length)) + 1;
-  const kept: string[] = [];
-  for (const line of lines) {
-    const cost = Buffer.byteLength(line) + 1;
-    if (bytes + cost >= BUDGET_BYTES) break;
-    bytes += cost;
-    kept.push(line);
-  }
-  const leftOut = lines.length - kept.length;
-  return `${head}\n${kept.join("\n")}${kept.length > 0 ? "\n" : ""}${leftOutNotice(leftOut)}\n`;
+  const prefix = `${head}\n`;
+  return (
+    prefix +
+    withinBudget(skills.map(skillLine), BUDGET_BYTES - Buffer.byteLength(prefix), leftOutNotice)
+  );
 };
 
 // agy loads AGENTS.md from every workspace folder as an always-on rule, and the handover folder
