@@ -140,6 +140,8 @@ export type Recovered<State> =
 export type RpcSpec<State> = Identity &
   Reducer<State> & {
     readonly command: (thread: ThreadContext, ref?: SessionRef) => RpcCommand;
+    /** A fresh child needs the parent paragraph even when its runner was reused. */
+    readonly context_per_child?: true;
     /** Frames that carry encoded bytes, masked before they are stored (SpawnCommand.encoded). */
     readonly encoded?: EncodedFrames;
     /** `thread` is what the child is launched for, so the probe can declare what it serves. */

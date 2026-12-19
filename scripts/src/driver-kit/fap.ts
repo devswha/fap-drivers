@@ -102,9 +102,12 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     const [first = "", ...rest] = spec.command.with(at, thread.binary);
     return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
   };
-  // The thread's context goes in front of the first message, as for every native handover.
-  const driver = kit.rpcDriver(fapWire(identity, launch, spec.env ?? {}));
-  const open = contextFirst(driver.open);
+  // A terminal outlives its bridge. A FAP process without a session starts fresh.
+  const wire = fapWire(identity, launch, spec.env ?? {});
+  const open =
+    spec.wire === "terminal"
+      ? contextFirst(kit.rpcDriver(wire).open)
+      : kit.rpcDriver({ ...wire, context_per_child: true }).open;
   return {
     ...identity,
     ...(spec.wire === "terminal"

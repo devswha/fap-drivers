@@ -15,6 +15,7 @@ export function launch() {
   if (child !== "stopped") return;
   child = "ready";
   fresh = !session;
+  pending = !session;
 }
 export function interruptBeforeSend() {
   if (child === "ready") child = "retry";
