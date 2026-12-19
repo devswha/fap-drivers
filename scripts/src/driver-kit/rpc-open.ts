@@ -16,13 +16,21 @@ export const openUnlessInterrupted = async (
     (ref): Opened => ({ kind: "opened", ref }),
     (error: unknown): Opened => ({ kind: "failed", error }),
   );
-  const cut = Promise.withResolvers<Opened>();
-  const stop = (): void => cut.resolve({ kind: "interrupted" });
-  if (interrupted.aborted) stop();
-  else interrupted.addEventListener("abort", stop, { once: true });
+  return (await untilInterrupted(settled, interrupted)) ?? { kind: "interrupted" };
+};
+
+// Readiness, session opening and admission can all wait for a silent harness.
+export const untilInterrupted = async <T>(
+  pending: Promise<T>,
+  signal: AbortSignal,
+): Promise<T | undefined> => {
+  const cut = Promise.withResolvers<undefined>();
+  const stop = (): void => cut.resolve(undefined);
+  if (signal.aborted) stop();
+  else signal.addEventListener("abort", stop, { once: true });
   try {
-    return await Promise.race([settled, cut.promise]);
+    return await Promise.race([pending, cut.promise]);
   } finally {
-    interrupted.removeEventListener("abort", stop);
+    signal.removeEventListener("abort", stop);
   }
 };

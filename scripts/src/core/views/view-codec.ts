@@ -154,6 +154,14 @@ export const THREAD = {
     preamble: opt("text"),
     memory_dirs: { list: "text" },
     session_id: opt("text"),
+    terminal_ref: opt({
+      fields: {
+        provider: "text",
+        terminal_id: "text",
+        instance_id: "text",
+        ownership: ["owned", "borrowed"] as const,
+      },
+    }),
     turns: "number",
     queued: "number",
     last_turn: opt(TURN),

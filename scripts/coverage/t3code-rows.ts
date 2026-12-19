@@ -66,10 +66,17 @@ const levels = [
   "omo-compatible",
   "claude/print",
   "codex/exec",
-  "agy",
+  "agy/default",
   "agy-acp/acp-v1",
 ];
-const all = [...levels, "omo", "claude/terminal", "codex/terminal"];
+const modelSelection = [...levels, "omo", "claude/terminal", "codex/terminal"];
+// The native CLI selects the model in its own terminal.
+const all = [
+  ...modelSelection,
+  "agy/terminal-interactive",
+  "claude/terminal-interactive",
+  "codex/terminal-interactive",
+];
 const sdk = "tests/sdk.test.ts";
 
 export const rows: Row[] = [
@@ -77,7 +84,7 @@ export const rows: Row[] = [
     "model",
     "applyModelSelection, t3_thread_configure",
     "Set the model for the next turn; a live conversation takes it without restarting.",
-    works("thread_set_model", all, sdk, { proofMark: "--model", live: fork }),
+    works("thread_set_model", modelSelection, sdk, { proofMark: "--model", live: fork }),
   ),
   row(
     "reasoning",

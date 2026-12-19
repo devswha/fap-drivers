@@ -20,6 +20,8 @@ It ships built-in drivers for Antigravity (`agy`, `agy-acp`), Claude Code (`clau
 | `opencode` | OpenCode over ACP (`opencode acp`) | `acp-v1` | no | prompted |
 | `t3code` | T3 Code thread on any provider T3 runs | `mcp` | yes | native |
 
+For a person watching a herdr-core terminal, `agy`, `claude` and `codex` also offer [`terminal-interactive`](references/harnesses.md#interactive-terminal). Only an explicit selection starts it. The CLI keeps its own permission settings and the person handles prompts in the terminal.
+
 Run `harnesses()` on any machine to see which drivers and modes are available there, what binary each uses, and why any unavailable mode failed to probe. Pass `{ account: true }` to inspect sign-in state without spending a turn.
 
 ## Install

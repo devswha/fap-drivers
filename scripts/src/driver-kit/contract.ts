@@ -165,6 +165,8 @@ export type HarnessEvent =
 export type FinalStatus = "success" | "error" | "canceled" | "interrupted";
 
 export type TurnOutcome = {
+  /** Known to have been interrupted before the prompt was sent. */
+  readonly undispatched?: true;
   readonly status: FinalStatus;
   readonly response: string;
   readonly session_ref?: SessionRef;

@@ -55,6 +55,7 @@ export type HcMachineExecParams = {
 
 export type HcTerminalRunParams = {
   readonly name: string;
+  readonly labels?: Readonly<Record<string, string>>;
   readonly argv: readonly string[];
   readonly cwd?: string;
   readonly on?: string;
@@ -134,6 +135,7 @@ export const hcTerminalRun = (
     "terminal.run",
     {
       name: params.name,
+      ...(params.labels === undefined ? {} : { labels: params.labels }),
       argv: [...params.argv],
       ...(params.cwd === undefined ? {} : { cwd: params.cwd }),
       ...(params.on === undefined ? {} : { on: params.on }),

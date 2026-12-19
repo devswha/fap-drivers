@@ -1,5 +1,5 @@
 import type { HarnessEvent } from "./contract.ts";
-import type { RpcChild } from "./rpc-child.ts";
+import { onChildEnd, type RpcChild } from "./rpc-child.ts";
 import type { Answered, Frame } from "./specs.ts";
 
 /** Waits that a test can drive: `sleep` resolves after `ms`, or at once when `signal` aborts. */
@@ -47,7 +47,7 @@ export const answerFrames = (
   const stall = Promise.withResolvers<string>();
   const unread = new Set<Answered>();
   let ready = false;
-  void child.child.exited.then(() => {
+  void onChildEnd(child.child, () => {
     done.abort();
   });
   child.listen((frame) => {

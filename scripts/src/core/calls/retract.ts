@@ -1,16 +1,16 @@
+import { cancelAndAnnounce } from "../events/events.ts";
 import { existsSync } from "node:fs";
 import type { Infer } from "../../../vendor/surface/index.ts";
 import type { inputs } from "../../ops/fields.ts";
 import type { Parsed } from "../../ops/parse.ts";
 import type { Settings } from "../env-secrets/env.ts";
-import { openEventLog } from "../events/events.ts";
 import { asText, CorruptStateError, type Json } from "../disk/files.ts";
 import { isTurnId, ThreadId, TurnId } from "../primitives/ids.ts";
 import { keyedCall, replayed } from "../receipts/keyed.ts";
 import { Refusal } from "../primitives/result.ts";
 import { threadPath } from "../thread-store/store.ts";
 import { STATUS } from "../views/view-codec.ts";
-import { cancelTurn, readTurns, turnFiles, type TurnStatus } from "../thread-store/turns.ts";
+import { readTurns, turnFiles, type TurnStatus } from "../thread-store/turns.ts";
 
 /** thread_retract's input as its parser hands it over (`ops/fields.ts`). */
 export type RetractParams = Parsed<Infer<typeof inputs.thread_retract>>;
@@ -37,9 +37,7 @@ const statusOf = async (dir: string, turn: TurnId): Promise<TurnStatus | undefin
 export const withdrawTurn = async (dir: string, turn: TurnId): Promise<Withdrawal | undefined> => {
   const before = await statusOf(dir, turn);
   if (before === undefined) return undefined;
-  if (before === "queued" && (await cancelTurn(dir, turn))) {
-    // Ended here, as a runner ends the turns it runs: no runner will ever announce this one.
-    openEventLog(dir).end(turn, { kind: "turn_ended", status: "canceled", response: "" });
+  if (before === "queued" && (await cancelAndAnnounce(dir, turn))) {
     return { retracted: true, status: "canceled" };
   }
   return { retracted: false, status: (await statusOf(dir, turn)) ?? before };

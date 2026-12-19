@@ -94,6 +94,28 @@
               "models": "listed",
               "placement": "local"
             }
+          },
+          {
+            "id": "terminal-interactive",
+            "label": "Antigravity CLI (agy) with approvals in the terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Antigravity CLI (agy) and sign in once interactively, or pass bins[\"agy\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "tool_calls_unreported": true,
+              "interactive_terminal": true,
+              "add_dirs": false
+            }
           }
         ]
       },
@@ -255,6 +277,28 @@
               "placement": "local",
               "tool_calls_unreported": true
             }
+          },
+          {
+            "id": "terminal-interactive",
+            "label": "Claude Code with approvals in the terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Claude Code and sign in once interactively, or pass bins[\"claude\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "tool_calls_unreported": true,
+              "interactive_terminal": true,
+              "add_dirs": false
+            }
           }
         ]
       },
@@ -368,6 +412,28 @@
               "models": "free",
               "placement": "local",
               "tool_calls_unreported": true
+            }
+          },
+          {
+            "id": "terminal-interactive",
+            "label": "OpenAI Codex CLI (codex) with approvals in the terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "tool_calls_unreported": true,
+              "interactive_terminal": true,
+              "add_dirs": false
             }
           }
         ]
@@ -910,6 +976,28 @@
               "models": "listed",
               "placement": "local"
             }
+          },
+          {
+            "id": "terminal-interactive",
+            "label": "Antigravity CLI (agy) with approvals in the terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Antigravity CLI (agy) and sign in once interactively, or pass bins[\"agy\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "tool_calls_unreported": true,
+              "interactive_terminal": true,
+              "add_dirs": false
+            }
           }
         ]
       },
@@ -1071,6 +1159,28 @@
               "placement": "local",
               "tool_calls_unreported": true
             }
+          },
+          {
+            "id": "terminal-interactive",
+            "label": "Claude Code with approvals in the terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install Claude Code and sign in once interactively, or pass bins[\"claude\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "tool_calls_unreported": true,
+              "interactive_terminal": true,
+              "add_dirs": false
+            }
           }
         ]
       },
@@ -1184,6 +1294,28 @@
               "models": "free",
               "placement": "local",
               "tool_calls_unreported": true
+            }
+          },
+          {
+            "id": "terminal-interactive",
+            "label": "OpenAI Codex CLI (codex) with approvals in the terminal",
+            "available": false,
+            "reason": "not_located",
+            "next_action": "Install OpenAI Codex CLI (codex) and sign in once interactively, or pass bins[\"codex\"].",
+            "capabilities": {
+              "steer": false,
+              "resume": true,
+              "fork": false,
+              "structured_output": "prompted",
+              "usage": "none",
+              "presets": ["full-access"],
+              "reasoning": [],
+              "handover": "native",
+              "models": "free",
+              "placement": "local",
+              "tool_calls_unreported": true,
+              "interactive_terminal": true,
+              "add_dirs": false
             }
           }
         ]

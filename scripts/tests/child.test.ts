@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { startRpcChild } from "../src/driver-kit/rpc-child.ts";
 import {
   closeSync,
   mkdirSync,
@@ -181,11 +182,14 @@ test("a failed stderr copy reports failure only after the child can no longer wr
     { stdout: join(base, "raw"), stderr, onLine: () => undefined },
   );
   try {
+    const rpc = startRpcChild(child, { model: "m", reasoning: undefined });
     rmSync(stderr);
     mkdirSync(stderr);
     child.stdin?.write("start\n");
     const [exit] = await Promise.allSettled([child.exited, child.drained]);
     expect(exit.status === "rejected" && hasCode(exit.reason, "EISDIR")).toBe(true);
+    expect(rpc.alive()).toBe(false);
+    expect(rpc.send({ type: "stale" })).toBe(false);
     expect(isAlive(child.pid)).toBe(false);
   } finally {
     signalGroup(child.pid, "SIGKILL");

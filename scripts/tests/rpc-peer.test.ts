@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { requestPolicy } from "../src/core/requests/requests.ts";
 import type { HarnessEvent, ThreadContext, TurnInput } from "../src/driver-kit/contract.ts";
+import { contextFirst } from "../src/driver-kit/context-first.ts";
 import { rpcDriver } from "../src/driver-kit/rpc.ts";
 import type { Frame, Peer, PeerIo, RpcSpec } from "../src/driver-kit/specs.ts";
 import { controlQueue } from "./support/control-queue.ts";
@@ -299,5 +300,94 @@ test("a child that dies closes its peer, and the next child gets a new one", asy
   await second.wrote("prompt");
   expect(seen.made).toBe(2);
   await conversation.close();
+  expect(seen.closed).toBe(2);
+});
+
+for (const when of ["before launch", "while silent", "with ready"] as const) {
+  test(`an interrupt ${when} cannot strand a starting child or open its session`, async () => {
+    const seen: Seen = { made: 0, closed: 0 };
+    const child = scriptedChild(() => {});
+    const driver = rpcDriver(
+      {
+        ...spec(seen),
+        prompt: (input, id) => ({ send: { type: "prompt", id, text: input.message } }),
+      },
+      manualClock().clock,
+    );
+    const conversation = contextFirst(driver.open)({ ...THREAD, context: "parent" });
+    const cut = new AbortController();
+    const hello = child.wrote("hello");
+    if (when === "before launch") cut.abort();
+    const running = conversation.run(turn("t1"), {
+      ...ioFor(child.handle, []),
+      interrupted: cut.signal,
+    });
+    try {
+      if (when !== "before launch") {
+        await hello;
+        if (when === "with ready") child.out({ type: "ready" });
+        cut.abort();
+      }
+      const outcome = await Promise.race([
+        running,
+        new Promise<"still waiting">((resolve) => setImmediate(() => resolve("still waiting"))),
+      ]);
+      expect(outcome).toMatchObject({ status: "interrupted", undispatched: true });
+      expect(seen.opened).toBeUndefined();
+      expect(seen.made).toBe(when === "before launch" ? 0 : 1);
+      expect(seen.closed).toBe(seen.made);
+      expect(child.sent.map((frame) => frame["type"])).toEqual(
+        when === "before launch" ? [] : ["hello"],
+      );
+      const next = scriptedChild((frame, out) => {
+        if (frame["type"] === "hello") out({ type: "ready" });
+        if (frame["type"] === "prompt") out({ type: "done", answer: frame["text"] });
+      });
+      expect(await conversation.run(turn("t2"), ioFor(next.handle, []))).toMatchObject({
+        status: "success",
+        response: "parent\n\ngo",
+      });
+    } finally {
+      child.handle.stdin?.end();
+      await running;
+      await conversation.close();
+    }
+  });
+}
+
+test("a failed child drain retires the peer before the next turn", async () => {
+  const seen: Seen = { made: 0, closed: 0 };
+  const child = scriptedChild(() => {});
+  const failure = new Error("output sink failed");
+  const handle = {
+    ...child.handle,
+    exited: child.handle.exited.then(() => {
+      throw failure;
+    }),
+  };
+  const conversation = rpcDriver(
+    { ...spec(seen), answer: () => undefined },
+    manualClock().clock,
+  ).open(THREAD);
+  const hello = child.wrote("hello");
+  const running = conversation.run(turn("t1"), ioFor(handle, []));
+  await hello;
+  child.handle.stdin?.end();
+  const [result] = await Promise.allSettled([running]);
+  expect(result.status === "rejected" && result.reason === failure).toBe(true);
+  expect(seen.io?.ended.aborted).toBe(true);
+  expect(seen.closed).toBe(1);
+  const next = scriptedChild((frame, out) => {
+    if (frame["type"] === "hello") out({ type: "ready" });
+    if (frame["type"] === "prompt") out({ type: "done", answer: "ok" });
+  });
+  try {
+    expect(await conversation.run(turn("t2"), ioFor(next.handle, []))).toMatchObject({
+      status: "success",
+    });
+  } finally {
+    await conversation.close();
+  }
+  expect(seen.made).toBe(2);
   expect(seen.closed).toBe(2);
 });

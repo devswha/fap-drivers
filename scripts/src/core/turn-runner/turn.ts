@@ -61,7 +61,7 @@ const readRecorded = async (threadDir: string, turn: TurnId): Promise<Recorded> 
   return { lines: raw.split("\n").filter((line) => line !== ""), stderr, steps };
 };
 
-async function* noSteers(): AsyncGenerator<SteerOffer> {}
+async function* empty<T>(): AsyncGenerator<T> {}
 
 // The runner, not the child, runs the thread's checks once the turn ended, whatever its status;
 // the receipts sit beside that status and never change it.
@@ -100,7 +100,7 @@ const attempt = async (step: Step, input: TurnInput, io: TurnIo): Promise<Ended>
 };
 
 /** Runs one claimed turn (or recovers one) and writes its result and events. */
-export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
+export const runTurn = async (job: TurnJob, recover?: Step): Promise<void> => {
   const { lifetime, request } = job;
   // A live_reconfigure surface takes the thread's settings as they are when the turn starts, so a
   // change made while the turn waited reaches it; any other surface runs what was queued.
@@ -126,20 +126,26 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
   };
   lifetime.log.append(turn_id, { kind: "turn_started", model });
   if (existsSync(turnFiles(lifetime.threadDir, turn_id).interrupt)) {
-    await finish({ status: "interrupted", response: "" });
+    // A recovering runner cannot tell whether its predecessor already dispatched.
+    await finish({
+      status: "interrupted",
+      response: "",
+      ...(recover === undefined && { undispatched: true }),
+    });
     return;
   }
-  const interrupt = armInterrupt(job);
-  const inbox = openSteers(job);
   // Opened by the first reader: only a driver whose harness raises requests reads its controls.
   let controls: Controls | undefined;
+  let acceptingControls = true;
   const posted: AsyncIterable<Control> = {
-    [Symbol.asyncIterator]: () =>
-      (controls ??= openControls({
+    [Symbol.asyncIterator]: () => {
+      if (!acceptingControls) return empty<Control>();
+      return (controls ??= openControls({
         threadDir: lifetime.threadDir,
         turn: turn_id,
         rescan_ms: rescanOf(lifetime.env),
-      })).items[Symbol.asyncIterator](),
+      })).items[Symbol.asyncIterator]();
+    },
   };
   let sessions: Promise<void> = Promise.resolve();
   // A session ref is stored, named in the lineage and handed back on a resume: one holding a
@@ -160,79 +166,86 @@ export const runTurn = async (job: TurnJob, step: Step): Promise<void> => {
       .then(() => saveSession(lifetime.threadDir, ref))
       .then(() => recordSessionAlias(lifetime.threadDir, ref.id, lifetime.machine));
   };
-  lifetime.turn = turn_id;
-  const io: TurnIo = {
-    emit: routed(
-      (lifetime.subagents ??= openSubagents(job.record, lifetime.threadDir, lifetime.machine)),
-      narrator.emit,
-      turn_id,
-    ),
-    recorded: () => readRecorded(lifetime.threadDir, turn_id),
-    record: (entry) => appendStep(turnFiles(lifetime.threadDir, turn_id).steps, entry),
-    session: saveRef,
-    spawn: (command) => {
-      const child = spawnFor(lifetime, command, turn_id, request.env);
-      interrupt.check();
-      return child;
-    },
-    get interrupted() {
-      return interrupt.signal();
-    },
-    interruptAnswered: async (answer) => {
-      // A confirmed stop is terminal even if the local collector is still draining its step.
-      if (answer.interrupted) {
-        lifetime.subagents?.onParentInterrupt(narrator.emit);
-        narrator.flush();
-        const outcome = { status: "interrupted", response: "" } as const;
-        const files = turnFiles(lifetime.threadDir, turn_id);
-        const result = resultOf(job, outcome, narrator);
-        // A terminal control receipt is also a recoverable result, independent of the slot.
-        const warning = await persistenceWarning(() => writeJson(files.stopped, result));
-        if (warning) await finishTurn(lifetime.threadDir, { ...result, warning });
-        else await persistenceWarning(() => finishTurn(lifetime.threadDir, result));
-        stopPublished = true;
-        lifetime.log.append(turn_id, { kind: "turn_ended", ...outcome });
-        return;
-      }
-      await interrupt.answered(answer);
-    },
-    interruptTaken: interrupt.taken,
-    steers: inbox?.steers ?? noSteers(),
-    controls: posted,
-  };
-  // The skills line and, after a lost session, a notice: what the first message an agent really
-  // receives must carry (first-message.ts).
-  const first = await firstMessage(lifetime.threadDir, job.record, turn_id);
-  if (first.session_replaced)
-    narrator.emit({
-      type: "notice",
-      text: "The agent no longer had this thread's session; this turn runs in a new session, with the thread's context sent again.",
-    });
-  const sent: Prompt = {
-    message: request.message,
-    ...(request.content === undefined ? {} : { content: request.content }),
-  };
-  const asked = first.resend ? withFirstHeader(job.record, sent) : sent;
-  const input: TurnInput = {
-    turn_id,
-    ...(prompted(job) ? withSchema(asked, job.json_schema) : asked),
-    model,
-    ...(job.record.reasoning === undefined ? {} : { reasoning: job.record.reasoning }),
-    ...(job.record.config === undefined ? {} : { config: job.record.config }),
-  };
   let stopPublished = false;
   let outcome: Ended;
+  let inbox: Inbox | undefined;
+  const interrupt = armInterrupt(job);
   try {
-    outcome = await attempt(step, input, io);
+    inbox = openSteers(job);
+    lifetime.turn = turn_id;
+    const io: TurnIo = {
+      emit: routed(
+        (lifetime.subagents ??= openSubagents(job.record, lifetime.threadDir, lifetime.machine)),
+        narrator.emit,
+        turn_id,
+      ),
+      recorded: () => readRecorded(lifetime.threadDir, turn_id),
+      record: (entry) => appendStep(turnFiles(lifetime.threadDir, turn_id).steps, entry),
+      session: saveRef,
+      spawn: (command) => {
+        const child = spawnFor(lifetime, command, turn_id, request.env);
+        interrupt.check();
+        return child;
+      },
+      get interrupted() {
+        return interrupt.signal();
+      },
+      interruptAnswered: async (answer) => {
+        // A confirmed stop is terminal even if the local collector is still draining its step.
+        if (answer.interrupted) {
+          lifetime.subagents?.onParentInterrupt(narrator.emit);
+          narrator.flush();
+          const stopped = { status: "interrupted", response: "" } as const;
+          const files = turnFiles(lifetime.threadDir, turn_id);
+          const result = resultOf(job, stopped, narrator);
+          // A terminal control receipt is also a recoverable result, independent of the slot.
+          const warning = await persistenceWarning(() => writeJson(files.stopped, result));
+          if (warning) await finishTurn(lifetime.threadDir, { ...result, warning });
+          else await persistenceWarning(() => finishTurn(lifetime.threadDir, result));
+          stopPublished = true;
+          lifetime.log.append(turn_id, { kind: "turn_ended", ...stopped });
+          return;
+        }
+        await interrupt.answered(answer);
+      },
+      interruptTaken: interrupt.taken,
+      steers: inbox?.steers ?? empty<SteerOffer>(),
+      controls: posted,
+    };
+    // The skills line and, after a lost session, a notice: what the first message an agent really
+    // receives must carry (first-message.ts).
+    const first = await firstMessage(lifetime.threadDir, job.record, turn_id);
+    if (first.session_replaced)
+      narrator.emit({
+        type: "notice",
+        text: "The agent no longer had this thread's session; this turn runs in a new session, with the thread's context sent again.",
+      });
+    const sent: Prompt = {
+      message: request.message,
+      ...(request.content === undefined ? {} : { content: request.content }),
+    };
+    const asked = first.resend ? withFirstHeader(job.record, sent) : sent;
+    const input: TurnInput = {
+      turn_id,
+      ...(prompted(job) ? withSchema(asked, job.json_schema) : asked),
+      model,
+      ...(job.record.reasoning === undefined ? {} : { reasoning: job.record.reasoning }),
+      ...(job.record.config === undefined ? {} : { config: job.record.config }),
+    };
+    outcome = await attempt(recover ?? job.conversation.run, input, io);
   } finally {
     // The interrupt's and the inbox's watches and the inbox's bell end with the turn, however the
     // step ended.
+    acceptingControls = false;
     lifetime.turn = undefined;
     try {
       await interrupt.disarm();
     } finally {
-      await inbox?.close();
-      await controls?.close();
+      try {
+        await inbox?.close();
+      } finally {
+        await controls?.close();
+      }
     }
   }
   if (!stopPublished && outcome.status === "interrupted") {

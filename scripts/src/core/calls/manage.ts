@@ -1,6 +1,7 @@
 import type { Infer } from "../../../vendor/surface/index.ts";
 import type { inputs } from "../../ops/fields.ts";
 import type { Parsed } from "../../ops/parse.ts";
+import { implicitDefault } from "../../driver-kit/surfaces.ts";
 import { requireCapability } from "../../driver-kit/capabilities.ts";
 import type { Driver, Model, Reconfigure } from "../../driver-kit/contract.ts";
 import {
@@ -26,6 +27,7 @@ import {
   type ThreadRecord,
 } from "../thread-store/store.ts";
 import { checkNames, requireOpen, type Located } from "../thread-store/target.ts";
+import { liveThreadView } from "./reading.ts";
 import { threadView, type ThreadView } from "../views/views.ts";
 
 type Address = {
@@ -60,7 +62,7 @@ export const listThreads = async (settings: Settings, params: ListParams): Promi
     (record) => everywhere || record.workspace === settings.workspace,
   );
   const wanted = params.state ?? ["running", "idle"];
-  const views = await Promise.all(records.map((record) => threadView(settings.stateDir, record)));
+  const views = await Promise.all(records.map((record) => liveThreadView(settings, record)));
   return {
     threads: views.filter((view) => wanted.includes(view.status)),
     scope: everywhere ? "all" : "workspace",
@@ -175,8 +177,7 @@ export const listModels = async (settings: Settings, params: ModelsParams): Prom
   const source = await modelSurface(settings, driver);
   if ("reasons" in source) {
     // A driver without surfaces answers as it always did: a missing binary is its own refusal.
-    if (driver.surfaces === undefined && driver.models !== undefined)
-      harnessBinary(settings, driver);
+    if (implicitDefault(driver) && driver.models !== undefined) harnessBinary(settings, driver);
     throw new Refusal(
       "unsupported",
       `No surface of the ${driver.id} harness can list models here.`,

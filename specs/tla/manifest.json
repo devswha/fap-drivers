@@ -105,6 +105,175 @@
         "scripts/src/driver-kit/frames.ts",
         "scripts/src/core/process/masked-tail.ts"
       ]
+    },
+    {
+      "id": "rpc-start",
+      "spec": "specs/tla/rpc-start.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/rpc-start.ts",
+        "scripts/src/driver-kit/rpc-open.ts",
+        "scripts/src/driver-kit/rpc-child.ts",
+        "scripts/src/driver-kit/rpc-peer.ts",
+        "scripts/src/driver-kit/rpc-answers.ts"
+      ]
+    },
+    {
+      "id": "rpc-admit",
+      "spec": "specs/tla/rpc-admit.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/rpc-open.ts",
+        "scripts/src/driver-kit/rpc-follow.ts",
+        "scripts/src/drivers/codex-app/spec.ts",
+        "scripts/src/drivers/codex-app/video-tool.ts"
+      ]
+    },
+    {
+      "id": "writes-handoff",
+      "spec": "specs/tla/writes-handoff.tla.ts",
+      "watch": [
+        "scripts/src/core/create/writes.ts",
+        "scripts/src/core/thread-store/store.ts",
+        "scripts/src/core/process/writers.ts",
+        "scripts/src/ops/lane.ts",
+        "scripts/src/lane/handoff.test.ts"
+      ]
+    },
+    {
+      "id": "rpc-reap",
+      "spec": "specs/tla/rpc-reap.tla.ts",
+      "watch": [
+        "scripts/src/core/process/child.ts",
+        "scripts/src/driver-kit/rpc-child.ts",
+        "scripts/src/driver-kit/rpc-peer.ts",
+        "scripts/src/driver-kit/rpc-answers.ts",
+        "scripts/src/driver-kit/rpc.ts"
+      ]
+    },
+    {
+      "id": "watch-outage",
+      "spec": "specs/tla/watch-outage.tla.ts",
+      "watch": [
+        "scripts/tests/device-streams.test.ts",
+        "scripts/tests/support/reach.ts",
+        "scripts/tests/support/rig.ts",
+        "scripts/src/device/streams.ts",
+        "scripts/src/device/pointers.ts"
+      ]
+    },
+    {
+      "id": "context-first",
+      "spec": "specs/tla/context-first.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/context-first.ts",
+        "scripts/src/core/content/content.ts",
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/wire/acp/prompt.ts",
+        "scripts/src/driver-kit/fap.ts",
+        "scripts/src/handover/context.ts"
+      ]
+    },
+    {
+      "id": "first-dispatch",
+      "spec": "specs/tla/first-dispatch.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/contract.ts",
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/context-first.ts",
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/turn-runner/runner.ts",
+        "scripts/src/core/turn-runner/recover.ts",
+        "scripts/src/core/turn-runner/turn-result.ts",
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/core/thread-store/turns.ts"
+      ]
+    },
+    {
+      "id": "inbox-close",
+      "spec": "specs/tla/inbox-close.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/inbox.ts",
+        "scripts/src/core/requests/controls.ts",
+        "scripts/src/core/thread-store/inbox-bell.ts",
+        "scripts/src/core/thread-store/steers.ts",
+        "scripts/src/core/turn-runner/turn.ts"
+      ]
+    },
+    {
+      "id": "control-lifetime",
+      "spec": "specs/tla/control-lifetime.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/requests/controls.ts",
+        "scripts/src/core/turn-runner/inbox.ts",
+        "scripts/src/core/thread-store/inbox-bell.ts"
+      ]
+    },
+    {
+      "id": "turn-preparation",
+      "spec": "specs/tla/turn-preparation.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/turn-runner/turn-interrupt.ts",
+        "scripts/src/core/turn-runner/first-message.ts",
+        "scripts/src/core/turn-runner/inbox.ts"
+      ]
+    },
+    {
+      "id": "inbox-failure",
+      "spec": "specs/tla/inbox-failure.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/inbox.ts",
+        "scripts/src/core/thread-store/inbox-bell.ts",
+        "scripts/src/core/thread-store/steers.ts",
+        "scripts/src/core/turn-runner/turn.ts"
+      ]
+    },
+    {
+      "id": "child-context",
+      "spec": "specs/tla/child-context.tla.ts",
+      "watch": [
+        "scripts/src/driver-kit/fap.ts",
+        "scripts/src/driver-kit/rpc.ts",
+        "scripts/src/driver-kit/context-first.ts",
+        "scripts/src/driver-kit/specs.ts",
+        "scripts/src/driver-kit/fap-frames.ts"
+      ]
+    },
+    {
+      "id": "interrupt-rearm",
+      "spec": "specs/tla/interrupt-rearm.tla.ts",
+      "watch": [
+        "scripts/src/core/turn-runner/turn-interrupt.ts",
+        "scripts/src/core/turn-runner/turn.ts",
+        "scripts/src/core/calls/stop.ts",
+        "scripts/src/driver-kit/relay-interrupt.ts"
+      ]
+    },
+    {
+      "id": "cancel-events",
+      "spec": "specs/tla/cancel-events.tla.ts",
+      "watch": [
+        "scripts/src/core/thread-store/turns.ts",
+        "scripts/src/core/turn-runner/runner.ts",
+        "scripts/src/core/calls/close-partial.ts",
+        "scripts/src/core/calls/retract.ts",
+        "scripts/src/core/events/events.ts",
+        "scripts/src/core/events/transcript.ts",
+        "scripts/src/core/events/event-append.ts",
+        "scripts/src/core/turn-runner/recover.ts"
+      ]
+    },
+    {
+      "id": "handover-budget",
+      "spec": "specs/tla/handover-budget.tla.ts",
+      "watch": [
+        "scripts/src/handover/context.ts",
+        "scripts/src/handover/skills.ts",
+        "scripts/src/handover/memory.ts",
+        "scripts/src/handover/build.ts"
+      ]
     }
   ]
 }

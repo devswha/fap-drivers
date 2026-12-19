@@ -96,12 +96,13 @@ const surfaces = appServerSurfaces(kit);
 const attach = need(surfaces[0]);
 const own = need(surfaces[1]);
 
-test("codex offers its surfaces richest first, ending with the legacy pair", () => {
+test("codex offers its surfaces richest first, keeping the interactive terminal last", () => {
   expect(codexDriver(kit).surfaces?.map((surface) => surface.id)).toEqual([
     "app-server",
     "app-server-own",
     "exec",
     "terminal",
+    "terminal-interactive",
   ]);
 });
 

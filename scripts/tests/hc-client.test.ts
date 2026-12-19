@@ -18,13 +18,13 @@ import {
 } from "../src/core/fleet/hc-client.ts";
 import { HcRpcError } from "../src/core/fleet/hc-rpc.ts";
 import { existingHcSocket, hcSocketCandidates, hcSocketPath } from "../src/core/fleet/hc-socket.ts";
-import { isRecord } from "../src/core/disk/files.ts";
+import { isRecord, type Json } from "../src/core/disk/files.ts";
 import { runOn, transportOf } from "../src/device/reach.ts";
 import { reachRoster } from "../src/device/roster.ts";
 import { fapDriver } from "../src/driver-kit/fap.ts";
 import { kit } from "../src/driver-kit/kit.ts";
 import type { FapSpec } from "../src/driver-kit/fap-spec.ts";
-import { ok, testEnv } from "./support/client.ts";
+import { ok, quiet, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
 
 let rig: Rig;
@@ -310,6 +310,7 @@ test("terminal.* helpers and terminal driver close_thread/locate work with socke
     which: (name: string) => Bun.which(name, { PATH: pathWithAgent }) ?? undefined,
   };
   expect(driver.locate(host)).toBe(fakeAgent);
+  const prior = methods.length;
   await driver.close_thread?.(
     {
       thread: "t1",
@@ -324,19 +325,22 @@ test("terminal.* helpers and terminal driver close_thread/locate work with socke
     },
     host,
   );
-  expect(methods.slice(-2)).toEqual(["terminal.kill", "terminal.rm"]);
+  // A name without the original receipt cannot authorize a close.
+  expect(methods).toHaveLength(prior);
 });
 
 test("hc-terminal bridge completes a hello+prompt turn via HC_SOCKET without hc binary", async () => {
   const sock = join(rig.base, "bridge.sock");
   let readCalls = 0;
   let running = false;
+  let labels: unknown;
   await listenRpc(sock, (method, params) => {
     switch (method) {
       case "terminal.get":
         if (!running) throw new HcRpcError("not found", -32000, { kind: "not_found" });
-        return { name: params["terminal"], state: "live", status: { state: "idle" } };
+        return { address: "t1", labels, state: "live", status: { state: "idle" } };
       case "terminal.run":
+        labels = params["labels"];
         running = true;
         return { address: "t1", state: "live" };
       case "terminal.wait":
@@ -430,3 +434,92 @@ test("hc-terminal bridge completes a hello+prompt turn via HC_SOCKET without hc 
     { type: "turn_ended", status: "success", response: "BRIDGE-SOCKET-OK" },
   ]);
 });
+
+test.each([true, false])(
+  "reads and lists follow the agent PTY and close checks ownership, instance change %s",
+  async (changed) => {
+    const sock = join(rig.base, "owner.sock");
+    const env = { ...testEnv(rig), HC_SOCKET: sock };
+    writeFileSync(
+      join(rig.base, "drivers", "worker.json"),
+      JSON.stringify({
+        fap: 1,
+        id: "worker",
+        label: "Worker",
+        wire: "terminal",
+        command: ["claude"],
+      }),
+    );
+    let labels: Json = {};
+    let state = "live";
+    const reads: string[] = [];
+    const changes: string[] = [];
+    await listenRpc(sock, (method, params) => {
+      const target = String(params["terminal"]);
+      switch (method) {
+        case "terminal.run":
+          if (isRecord(params["labels"])) labels = params["labels"];
+          changes.push("run");
+          return { address: "t8", state: "live" };
+        case "terminal.get":
+          reads.push(target);
+          return { address: "t8", labels, state, status: { state: "idle" } };
+        case "terminal.wait":
+          return { ended: true, status: "idle" };
+        case "terminal.read":
+          return { text: "ready", complete: true };
+        case "terminal.kill":
+          state = "finished";
+          changes.push("kill:" + target);
+          return { state };
+        case "terminal.rm":
+          changes.push("rm:" + target);
+          return { removed: target };
+        case "terminal.send":
+          changes.push("send:" + target);
+          return { wait: { ended: true, status: "idle" } };
+        default:
+          changes.push(method + ":" + target);
+          return {};
+      }
+    });
+    const client = connect({ env, home: rig.base });
+    const { thread } = ok(await client.thread_create({ harness: "worker", prompt: "one" })).thread;
+    const read = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+    expect(read.turn?.status).toBe("success");
+    await quiet(client, thread);
+    expect(labels["fap.thread"]).toBe(thread);
+    expect(labels["fap.instance"]).toBeString();
+    const ref = {
+      provider: "herdr-core",
+      terminal_id: "t8",
+      ownership: "owned",
+      instance_id: String(labels["fap.instance"]),
+    } as const;
+    expect(read.thread.terminal_ref).toEqual(ref);
+    expect(read.thread.session_id).not.toBe(ref.terminal_id);
+    const listedRef = async () => {
+      const row = ok(await client.thread_list()).threads[0];
+      expect(row).toBeDefined();
+      return row && "terminal_ref" in row ? row.terminal_ref : undefined;
+    };
+    expect(await listedRef()).toEqual(ref);
+    ok(await client.thread_send({ thread, message: "two" }));
+    expect(ok(await client.thread_read({ thread, wait_ms: WAIT_MS })).turn?.status).toBe("success");
+    await quiet(client, thread);
+    expect(new Set(reads)).toEqual(new Set(["t8"]));
+    if (changed) {
+      labels = { ...labels, "fap.instance": Bun.randomUUIDv7() };
+      expect(ok(await client.thread_read({ thread })).thread.terminal_ref).toBeUndefined();
+      expect(await listedRef()).toBeUndefined();
+    }
+    ok(await client.thread_close({ thread }));
+    expect(changes).toEqual([
+      "run",
+      "send:t8",
+      "send:t8",
+      ...(changed ? [] : ["kill:t8", "rm:t8"]),
+    ]);
+    expect(ok(await client.thread_read({ thread })).thread.terminal_ref).toBeUndefined();
+  },
+);

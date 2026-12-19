@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Refusal } from "../src/core/primitives/result.ts";
+import { renderContext, renderIndex, writeContext } from "../src/handover/context.ts";
 import {
   buildHandover,
   type Handed,
@@ -244,4 +245,44 @@ test("handover none hands no skill over but still writes the rule", async () => 
   expect(handed.skipped).toEqual([]);
   expect(existsSync(join(threadDir, "handover", "AGENTS.md"))).toBe(true);
   expect(existsSync(join(threadDir, "handover", ".agents"))).toBe(false);
+});
+
+test("the memory cut notice fits in AGENTS.md without splitting a UTF-8 line", async () => {
+  const notes = Array.from({ length: 80 }, (_, i) => ({
+    path: `/memory/system/${i}.md`,
+    description: "한".repeat(68),
+  }));
+  const context = {
+    memory_root: "/memory",
+    memory: [{ dir: "/memory", standing: notes, notes: [], topics: [] }],
+  };
+  const pad = { path: "/memory/system/pad.md", description: "끝" };
+  notes.push(pad);
+  pad.description += "x".repeat(19999 - Buffer.byteLength(renderContext(context, 30000)));
+  const fitting = renderContext(context);
+  expect(Buffer.byteLength(fitting)).toBe(19999);
+  expect(fitting).toContain(pad.description);
+  notes.push({ path: "/memory/system/overflow.md", description: "한".repeat(68) });
+  await writeContext(threadDir, context);
+  const text = readFileSync(join(threadDir, "AGENTS.md"), "utf8");
+  expect(text).toContain("The index is cut here.");
+  expect(Buffer.byteLength(text)).toBeLessThan(20000);
+  expect(text).not.toContain(pad.path);
+  expect(text).toContain(notes[0]?.description ?? "missing note");
+});
+
+test("the skill notice and both surrounding newlines count toward the index cap", () => {
+  const context = { memory_root: "/memory", memory: [] };
+  const first = { name: "alpha", path: "/skills/alpha", description: "한" };
+  const last = { name: "beta", path: "/skills/beta", description: "x".repeat(20000) };
+  const render = () => renderIndex(context, [first, last]);
+  first.description += "x".repeat(19999 - Buffer.byteLength(render()));
+  const fitting = render();
+  expect(Buffer.byteLength(fitting)).toBe(19999);
+  expect(fitting).toContain("1 handed skills");
+  first.description += "x";
+  const cut = render();
+  expect(Buffer.byteLength(cut)).toBeLessThan(20000);
+  expect(cut).not.toContain("- alpha:");
+  expect(cut).toContain("2 handed skills");
 });

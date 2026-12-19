@@ -213,9 +213,9 @@ export const openControls = (options: ControlsOptions): Controls => {
   );
   async function* items(): AsyncGenerator<Control> {
     for (;;) {
+      if (closed) return;
       const next = queue.shift();
       if (next !== undefined) yield next;
-      else if (closed) return;
       else
         await new Promise<void>((resolve) => {
           wake = resolve;
@@ -230,6 +230,7 @@ export const openControls = (options: ControlsOptions): Controls => {
       await unhang();
       wake?.();
       const broke = await scanning;
+      queue.length = 0;
       const left = unavailable("The turn ended before it took the answer.");
       for (const name of await readdir(dir)) {
         const id = idOf(name);

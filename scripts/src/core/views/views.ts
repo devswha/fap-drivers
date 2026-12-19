@@ -41,6 +41,14 @@ export type TurnView = {
   readonly checks?: readonly CheckReceipt[];
 };
 
+/** A particular agent terminal on the answering host. A reference grants no control. */
+export type TerminalRef = {
+  readonly provider: string;
+  readonly terminal_id: string;
+  readonly instance_id: string;
+  readonly ownership: "owned" | "borrowed";
+};
+
 export type ThreadView = {
   readonly thread: ThreadId;
   readonly name: string;
@@ -67,6 +75,8 @@ export type ThreadView = {
   readonly preamble?: string;
   readonly memory_dirs: readonly string[];
   readonly session_id?: string;
+  /** Only on a fresh read or list while the host can verify the terminal. */
+  readonly terminal_ref?: TerminalRef;
   readonly turns: number;
   readonly queued: number;
   readonly last_turn?: TurnView;

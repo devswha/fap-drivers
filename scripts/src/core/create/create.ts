@@ -1,3 +1,4 @@
+import { findSurface, onSurface } from "../../driver-kit/surfaces.ts";
 import { relayTarget } from "../../device/machines.ts";
 import { mkdir } from "node:fs/promises";
 import type { Skipped } from "../../handover/skills.ts";
@@ -118,7 +119,14 @@ export const createThread = async (
   }
   if (route.device !== undefined) refuseChecks(input, "on a relay harness");
   // A device create is checked on the device, which knows its own paths.
-  checkDriver(settings, loaded.driver);
+  const explicit =
+    input.surface === undefined ? undefined : findSurface(loaded.driver, input.surface);
+  checkDriver(
+    settings,
+    explicit?.capabilities.interactive_terminal
+      ? onSurface(loaded.driver, explicit)
+      : loaded.driver,
+  );
   const call = createCall(input, route.device);
   const asked = promptOf("prompt", input.prompt, input.content, input.attachments);
   await mkdir(settings.stateDir, { recursive: true });

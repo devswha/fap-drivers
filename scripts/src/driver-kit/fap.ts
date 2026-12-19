@@ -1,7 +1,6 @@
 import { join } from "node:path";
-import { terminalName } from "../bridges/terminal-name.ts";
+import { endTerminal } from "../bridges/terminal-owner.ts";
 import { bunBinary } from "../core/env-secrets/env.ts";
-import { hcTerminalKill, hcTerminalRm } from "../core/fleet/hc-client.ts";
 import { existingHcSocket } from "../core/fleet/hc-socket.ts";
 import { LEVELS, PRESETS, type Capabilities } from "./capabilities.ts";
 import {
@@ -19,27 +18,6 @@ import type { Frame, RpcSpec } from "./specs.ts";
 
 export const which = (host: Host, program: string): string | undefined =>
   program.includes("/") ? (Bun.file(program).size > 0 ? program : undefined) : host.which(program);
-
-/** The herdr-core bridge (bridges/hc-terminal.ts) that speaks FAP for an agent in a terminal. */
-const endTerminal = async (thread: string, host: Host): Promise<void> => {
-  const name = terminalName(thread);
-  const socket = existingHcSocket(host.env, host.home);
-  if (socket !== undefined) {
-    await hcTerminalKill(socket, name).catch(() => undefined);
-    await hcTerminalRm(socket, name).catch(() => undefined);
-    return;
-  }
-  const hc = host.which("hc");
-  if (hc === undefined) return;
-  for (const verb of ["kill", "rm"]) {
-    const child = Bun.spawn([hc, verb, name], {
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-    await child.exited;
-  }
-};
 
 export const TERMINAL_BRIDGE = join(import.meta.dir, "..", "bridges", "hc-terminal.ts");
 
@@ -74,7 +52,7 @@ const capabilitiesOf = (spec: FapSpec): Capabilities => ({
 });
 
 /** The driver a spec file describes: either wire runs as one FAP child per runner. */
-export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
+export const fapDriver = (spec: FapSpec, kit: DriverKit, interactive = false): Driver => {
   // The thread's binary is the agent's own, so harnesses() reports it and a caller's `bins` entry
   // names it; an interpreter or the bridge only runs it.
   const at = agentAt(spec.command);
@@ -83,7 +61,9 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     id: spec.id,
     contract_version: CONTRACT_VERSION,
     label: spec.label,
-    capabilities: capabilitiesOf(spec),
+    capabilities: interactive
+      ? { ...capabilitiesOf(spec), interactive_terminal: true as const, add_dirs: false as const }
+      : capabilitiesOf(spec),
     default_model: spec.default_model ?? "default",
     hidden_env: envSecrets(spec),
     locate: (host: Host): string | undefined => {
@@ -100,17 +80,24 @@ export const fapDriver = (spec: FapSpec, kit: DriverKit): Driver => {
   const launch = (thread: ThreadContext): Launch => {
     if (spec.wire !== "terminal") return launchOf(spec.command, thread);
     const [first = "", ...rest] = spec.command.with(at, thread.binary);
-    return { program: bunBinary(), argv: [TERMINAL_BRIDGE, "--", first, ...rest] };
+    const mode = thread.session === undefined ? "--interactive" : "--interactive-resume";
+    return {
+      program: bunBinary(),
+      argv: [TERMINAL_BRIDGE, ...(interactive ? [mode] : []), "--", first, ...rest],
+    };
   };
-  // The thread's context goes in front of the first message, as for every native handover.
-  const driver = kit.rpcDriver(fapWire(identity, launch, spec.env ?? {}));
-  const open = contextFirst(driver.open);
+  // A terminal outlives its bridge. A FAP process without a session starts fresh.
+  const wire = fapWire(identity, launch, spec.env ?? {}, spec.wire === "terminal");
+  const open =
+    spec.wire === "terminal"
+      ? contextFirst(kit.rpcDriver(wire).open)
+      : kit.rpcDriver({ ...wire, context_per_child: true }).open;
   return {
     ...identity,
     ...(spec.wire === "terminal"
       ? {
           env_to_agent: false,
-          close_thread: (thread: ThreadContext, host: Host) => endTerminal(thread.thread, host),
+          close_thread: (thread: ThreadContext, host: Host) => endTerminal(thread, host),
         }
       : {}),
     open,
@@ -125,6 +112,7 @@ export const fapWire = (
   identity: Omit<Driver, "open">,
   launch: (thread: ThreadContext) => Launch,
   env: Env,
+  terminal = false,
 ): RpcSpec<Fap> => ({
   ...identity,
   command: (thread, ref) => ({
@@ -133,6 +121,12 @@ export const fapWire = (
       ...env,
       FAP_VERSION: String(FAP_VERSION),
       FAP_THREAD: thread.thread,
+      ...(terminal
+        ? {
+            FAP_TERMINAL_DIR: thread.thread_dir,
+            FAP_TERMINAL_RESUME: ref === undefined ? "0" : "1",
+          }
+        : {}),
       FAP_MODEL: thread.model,
       FAP_PRESET: thread.preset,
       ...(thread.reasoning === undefined ? {} : { FAP_REASONING: thread.reasoning }),
@@ -177,5 +171,14 @@ export const fapWire = (
   abort: () => ({ type: "abort" }),
   // The turn's own turn_ended, as reduce took it: a dropped late frame settles nothing.
   settled: (state) => state.ended !== undefined,
-  finish: (state) => Promise.resolve(outcomeOf(state)),
+  finish: (state) => {
+    const outcome = outcomeOf(state);
+    // Only the bundled interactive bridge can attest to an abort before typing. Preserve the
+    // first turn's activation header for the next prompt in that case.
+    const held =
+      identity.capabilities.interactive_terminal &&
+      outcome.status === "interrupted" &&
+      state.ended?.["undispatched"] === true;
+    return Promise.resolve(held ? { ...outcome, undispatched: true } : outcome);
+  },
 });
